@@ -13,6 +13,8 @@ Writes to crates/space-app/resources/:
   AppIcon.icon/  the Icon Composer bundle (source of truth for the bundled app)
   Assets.car     compiled from it by Xcode's actool; scripts/bundle.sh ships it
   AppIcon.png    flattened and pre-masked; the Dock icon for a bare `cargo run` binary
+and crates/space-server/resources/MenuBarIcon.png: the S alone, black on transparent, for the
+server's menu bar item (a template image: macOS tints it to match the menu bar).
 Needs Pillow and Xcode.  Run: python3 scripts/make_app_icon.py
 
 macOS caches icons per bundle id; if the old one keeps showing:
@@ -97,6 +99,19 @@ def s_layer():
     return big.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def menu_bar_icon(mark):
+    """The S alone, centred in a square with a little room, at 3x an 18 pt menu bar icon."""
+    box = mark.getbbox()
+    glyph = mark.crop(box)
+    side = 54
+    inner = 46  # the S's larger dimension: like the menu bar's own symbols, not edge to edge
+    scale = inner / max(glyph.size)
+    glyph = glyph.resize((round(glyph.width * scale), round(glyph.height * scale)), Image.LANCZOS)
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.alpha_composite(glyph, ((side - glyph.width) // 2, (side - glyph.height) // 2))
+    return out
+
+
 def premasked(flat):
     """Flattened art on the standard macOS icon grid (824 px body), for the bare-binary Dock icon."""
     body = 824
@@ -114,6 +129,9 @@ def main():
     flat = Image.new("RGBA", (SIZE, SIZE), TILE + (255,))
     flat.alpha_composite(mark)
     premasked(flat).save(OUT / "AppIcon.png")
+    menu_bar = ROOT / "crates/space-server/resources"
+    menu_bar.mkdir(parents=True, exist_ok=True)
+    menu_bar_icon(mark).save(menu_bar / "MenuBarIcon.png")
 
     bundle = OUT / "AppIcon.icon"
     shutil.rmtree(bundle, ignore_errors=True)
