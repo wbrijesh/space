@@ -139,4 +139,4 @@ vendor/gpui-base        patched copy of a GPUI dependency (SPACE_PATCH.md)
 packaging/, scripts/    release, cask, notices, app icon (scripts/make_app_icon.py)
 ```
 
-More: [writing a plugin](docs/plugins.md) · [working on the UI](docs/ui-development.md).
+More: [writing a plugin](docs/plugins.md) · [working on the UI](docs/ui-development.md) · [Space building Space](docs/self-hosting.md).
