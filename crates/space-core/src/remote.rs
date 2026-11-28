@@ -157,6 +157,18 @@ pub struct LiveSession {
     /// A turn is running.
     pub running: bool,
     pub mode: String,
+    /// Messages waiting for the turn to end, oldest first.
+    #[serde(default)]
+    pub queued: Vec<Queued>,
+}
+
+/// A message waiting for its session's turn to end: the server sends it then (once the turn
+/// ended normally), even with no app open.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Queued {
+    /// The message's id (it's the `UserMessage`'s once sent).
+    pub id: String,
+    pub input: crate::session::UserInput,
 }
 
 /// Terminal output (`data` in base64).

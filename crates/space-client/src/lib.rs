@@ -671,6 +671,27 @@ impl Session {
         Ok(())
     }
 
+    /// Keep `input` (message `id`) to send when the running turn ends normally; the server sends
+    /// it even if this app has gone.
+    pub async fn enqueue(&self, id: &str, input: UserInput) -> Result<()> {
+        self.host().request("session.enqueue", json!([self.id(), remote::Queued { id: id.to_string(), input }])).await
+    }
+
+    /// Take a waiting message back.
+    pub fn unqueue(&self, id: &str) {
+        self.host().note("session.unqueue", json!([self.id(), id]));
+    }
+
+    /// Drop every waiting message (they went back into the composer).
+    pub fn clear_queue(&self) {
+        self.host().note("session.clear_queue", json!([self.id()]));
+    }
+
+    /// Send the oldest waiting message now (the turn isn't running).
+    pub fn send_queued(&self) {
+        self.host().note("session.send_queued", json!([self.id()]));
+    }
+
     pub async fn configure(&self, request: ConfigureSession) -> Result<SpaceStatus> {
         self.host().request("session.configure", json!([self.id(), request])).await
     }

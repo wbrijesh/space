@@ -251,6 +251,9 @@ impl Thread {
 
 impl SpaceApp {
     pub(crate) fn apply_session_event(&mut self, key: u64, event: &SessionEvent, cx: &mut Context<Self>) {
+        if let SessionEvent::UserMessage { id: Some(id), steered: false, .. } = event {
+            self.sent_from_queue(key, id);
+        }
         if let SessionEvent::Status(status) = event {
             // What the agent offers, for the Settings page.
             if let Some(models) = &status.available_models {

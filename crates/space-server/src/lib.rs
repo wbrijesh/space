@@ -16,7 +16,7 @@ use futures::FutureExt as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use space_core::remote::{self, AgentInfo, HostState, LiveSession, TerminalData, Welcome};
+use space_core::remote::{self, AgentInfo, HostState, LiveSession, Queued, TerminalData, Welcome};
 use space_core::{AgentHandle, EventReceiver, Host, HostEvent, Session};
 use space_plugin::rpc::{self, Peer, RpcError};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -46,6 +46,8 @@ pub struct Server {
     config: Mutex<SavedConfig>,
     /// A new build on its way or ready ([`updates`]).
     update: Mutex<Option<remote::Update>>,
+    /// Messages waiting for each session's turn to end.
+    queues: Mutex<HashMap<String, Vec<Queued>>>,
     /// What `server.apply_update` does (`true`: when idle).
     on_apply: OnceLock<Box<dyn Fn(bool) + Send + Sync>>,
 }
@@ -96,6 +98,8 @@ pub struct SavedSession {
     pub thread_id: Option<String>,
     pub cwd: PathBuf,
     pub mode: String,
+    #[serde(default)]
+    pub queued: Vec<Queued>,
 }
 
 /// How a server is set up.
@@ -125,6 +129,7 @@ impl Server {
             config_file: options.config_file,
             update: Mutex::new(None),
             on_apply: OnceLock::new(),
+            queues: Mutex::new(HashMap::new()),
         });
         {
             let weak = Arc::downgrade(&server);
@@ -201,6 +206,9 @@ impl Server {
             let Some(agent) = agents.get(&s.plugin_id) else { continue };
             let session = agent.adopt_session(&s.session_id, &s.cwd, s.thread_id.as_deref());
             session.set_permission_mode(s.mode.clone());
+            if !s.queued.is_empty() {
+                self.queues.lock().unwrap().insert(s.session_id.clone(), s.queued.clone());
+            }
             let entry = Entry { session, plugin_id: s.plugin_id, thread_id: s.thread_id, cwd: s.cwd };
             self.sessions.lock().unwrap().insert(s.session_id, entry);
         }
@@ -283,7 +291,14 @@ impl Server {
                     }
                     continue;
                 }
-                HostEvent::Session { session_id, .. } => {
+                HostEvent::Session { session_id, event: inner } => {
+                    // A turn that ended normally: the next waiting message goes.
+                    if let space_core::SessionEvent::TurnEnded { stop_reason, .. } = inner
+                        && stop_reason != "cancelled"
+                        && stop_reason != "error"
+                    {
+                        self.send_next(session_id);
+                    }
                     let thread = self.host.session_thread(session_id);
                     for conn in conns.iter().filter(|c| c.wants(thread.as_deref())) {
                         conn.notify(remote::EVENT, &event);
@@ -402,7 +417,26 @@ impl Server {
         }
     }
 
+    /// Send session `id`'s oldest waiting message, unless a turn runs there.
+    fn send_next(&self, id: &str) {
+        let Ok(session) = self.session(id) else { return };
+        if session.is_running() {
+            return;
+        }
+        let next = {
+            let mut queues = self.queues.lock().unwrap();
+            let Some(queue) = queues.get_mut(id).filter(|q| !q.is_empty()) else { return };
+            queue.remove(0)
+        };
+        self.write_sessions();
+        tokio::spawn(async move {
+            // A failure ends the turn with the error, which the thread shows.
+            let _ = session.prompt_with(next.input).await;
+        });
+    }
+
     fn live_sessions(&self) -> Vec<LiveSession> {
+        let queues = self.queues.lock().unwrap().clone();
         let sessions = self.sessions.lock().unwrap();
         let mut live: Vec<_> = sessions
             .values()
@@ -414,6 +448,7 @@ impl Server {
                 cwd: e.cwd.clone(),
                 running: e.session.is_running(),
                 mode: e.session.permission_mode(),
+                queued: queues.get(e.session.id()).cloned().unwrap_or_default(),
             })
             .collect();
         live.sort_by(|a, b| a.session_id.cmp(&b.session_id));
@@ -425,7 +460,7 @@ impl Server {
         let saved: Vec<SavedSession> = self
             .live_sessions()
             .into_iter()
-            .map(|s| SavedSession { session_id: s.session_id, plugin_id: s.plugin_id, thread_id: s.thread_id, cwd: s.cwd, mode: s.mode })
+            .map(|s| SavedSession { session_id: s.session_id, plugin_id: s.plugin_id, thread_id: s.thread_id, cwd: s.cwd, mode: s.mode, queued: s.queued })
             .collect();
         let tmp = file.with_extension("tmp");
         let written = serde_json::to_vec_pretty(&saved).map_err(anyhow::Error::from).and_then(|b| Ok(std::fs::write(&tmp, b)?)).and_then(|()| Ok(std::fs::rename(&tmp, file)?));
@@ -445,6 +480,7 @@ impl Server {
             cwd: cwd.clone(),
             running: session.is_running(),
             mode: session.permission_mode(),
+            queued: Vec::new(),
         };
         self.sessions.lock().unwrap().insert(live.session_id.clone(), Entry { session, plugin_id: plugin_id.to_string(), thread_id, cwd });
         self.write_sessions();
@@ -567,6 +603,22 @@ impl Server {
             "session.seed_history" => {
                 let Ok((id, items)) = args::<(String, Vec<space_core::TranscriptItem>)>(params) else { return };
                 match self.session(&id) { Ok(s) => s, Err(_) => return }.seed_history(&items);
+            }
+            "session.unqueue" => {
+                let Ok((id, message)) = args::<(String, String)>(params) else { return };
+                if let Some(queue) = self.queues.lock().unwrap().get_mut(&id) {
+                    queue.retain(|q| q.id != message);
+                }
+                self.write_sessions();
+            }
+            "session.clear_queue" => {
+                let Ok((id,)) = args::<(String,)>(params) else { return };
+                self.queues.lock().unwrap().remove(&id);
+                self.write_sessions();
+            }
+            "session.send_queued" => {
+                let Ok((id,)) = args::<(String,)>(params) else { return };
+                self.send_next(&id);
             }
             "session.release" => {
                 let Ok((id,)) = args::<(String,)>(params) else { return };
@@ -726,6 +778,15 @@ impl Server {
                 }
                 .map_err(internal)?;
                 ok(self.add_session(conn, session, &plugin_id, thread_id, cwd))
+            }
+            "session.enqueue" => {
+                let (id, queued): (String, Queued) = args(params)?;
+                self.session(&id)?;
+                self.queues.lock().unwrap().entry(id.clone()).or_default().push(queued);
+                self.write_sessions();
+                // The turn ended before this arrived: it goes now.
+                self.send_next(&id);
+                ok(())
             }
             "session.prompt" => {
                 let (id, input): (String, space_core::UserInput) = args(params)?;

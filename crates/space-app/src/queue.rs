@@ -1,7 +1,8 @@
 //! Messages typed while the agent works.
 //!
-//! ⏎ queues a message for when the turn is done: Space keeps it and sends it once the turn ends
-//! normally. Each queued message is its own turn, oldest first. ⌘⏎ sends it after the current step: it
+//! ⏎ queues a message for when the turn is done: the server keeps it and sends it once the turn
+//! ends normally, even if the app has quit by then. Each queued message is its own turn, oldest
+//! first; it leaves the queue here when it shows in the transcript. ⌘⏎ sends it after the current step: it
 //! goes to the agent at once (`Session::steer`), which hands it to the model before its next
 //! request; it joins the transcript then. An agent that can't steer gets it when done instead.
 //!
@@ -51,10 +52,33 @@ impl SpaceApp {
         let when = if when == When::Step && can_steer { When::Step } else { When::Done };
         let Some(thread) = self.thread_mut(key) else { return };
         thread.pending.push(Pending { id: id.clone(), message, when });
-        if when == When::Step {
-            self.steer(key, &id, cx);
+        match when {
+            When::Step => self.steer(key, &id, cx),
+            When::Done => self.enqueue(key, &id, cx),
         }
         cx.notify();
+    }
+
+    /// Hand a queued message to the server, to send when the turn is done.
+    fn enqueue(&mut self, key: u64, id: &str, cx: &mut Context<Self>) {
+        let Some(thread) = self.thread(key) else { return };
+        let (Some(session), Some(p)) = (thread.session.clone(), thread.pending.iter().find(|p| p.id == id).cloned()) else { return };
+        let dir = crate::attach::thread_attachments_dir(Some(thread));
+        cx.spawn(async move |this, cx| {
+            let (images, pastes) = (p.message.images.clone(), p.message.pastes.clone());
+            let saved = cx.background_spawn(async move { crate::paste::save_all(&images, &pastes, &dir) }).await;
+            let result = match saved {
+                Ok((images, texts)) => session.enqueue(&p.id, p.message.input(images, texts)).await,
+                Err(e) => Err(anyhow::anyhow!("couldn't save an attachment: {e}")),
+            };
+            if let Err(e) = result {
+                let _ = this.update(cx, |this, cx| {
+                    this.banner = Some(format!("Couldn't queue the message: {e:#}"));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     /// Hand a queued message to the agent for its next step. If it can't take it (the turn just
@@ -73,19 +97,19 @@ impl SpaceApp {
             if let Err(e) = result {
                 tracing::info!("steer {}: {e:#}; sending it when the turn is done", p.id);
                 let _ = this.update(cx, |this, cx| {
-                    let delivered = {
+                    let waiting = {
                         let Some(t) = this.thread_mut(key) else { return };
                         match t.pending.iter_mut().find(|q| q.id == p.id) {
                             Some(q) => {
                                 q.when = When::Done;
-                                false
+                                true
                             }
-                            None => true,
+                            None => false,
                         }
                     };
-                    // The turn ended while it was on its way: send it now.
-                    if !delivered && this.thread(key).is_some_and(|t| !t.state.running) {
-                        this.flush_pending(key, cx);
+                    // It waits for the turn instead (the server sends it at once if it ended).
+                    if waiting {
+                        this.enqueue(key, &p.id, cx);
                     }
                     cx.notify();
                 });
@@ -103,8 +127,8 @@ impl SpaceApp {
         cx.notify();
     }
 
-    /// A turn ended: send what's queued (it ended normally), hand it back (it was stopped), or
-    /// keep it (it failed).
+    /// A turn ended. Normally the server sends what's queued; steered messages the agent didn't
+    /// get join that queue. Stopped: it all goes back into the composer. Failed: it's kept.
     pub(crate) fn turn_ended_with_queue(&mut self, key: u64, stop_reason: &str, cx: &mut Context<Self>) {
         let Some(thread) = self.thread(key) else { return };
         if thread.pending.is_empty() {
@@ -115,34 +139,48 @@ impl SpaceApp {
                 self.unsteer(key, cx);
                 if let Some(t) = self.thread_mut(key) {
                     t.restore_pending = true;
-                }
-            }
-            "error" => {
-                // Steered ones the agent no longer has: they wait like the rest.
-                if let Some(t) = self.thread_mut(key) {
-                    for p in &mut t.pending {
-                        p.when = When::Done;
+                    if let Some(session) = &t.session {
+                        session.clear_queue();
                     }
                 }
             }
-            _ => self.flush_pending(key, cx),
+            _ => {
+                // Steered ones the agent no longer has: they wait like the rest.
+                let steered: Vec<String> = {
+                    let Some(t) = self.thread_mut(key) else { return };
+                    let ids = t.pending.iter().filter(|p| p.when == When::Step).map(|p| p.id.clone()).collect();
+                    for p in &mut t.pending {
+                        p.when = When::Done;
+                    }
+                    ids
+                };
+                for id in steered {
+                    self.enqueue(key, &id, cx);
+                }
+            }
         }
         cx.notify();
     }
 
-    /// Send the oldest queued message as its own turn (a steered one the agent didn't get counts
-    /// too). The rest follow one by one, each when the turn before it ends.
-    pub(crate) fn flush_pending(&mut self, key: u64, cx: &mut Context<Self>) {
-        let Some(thread) = self.thread_mut(key) else { return };
-        if thread.pending.is_empty() || thread.state.running || thread.live_session().is_none() {
+    /// Send the oldest queued message now (after a failed turn): the server sends it, and the
+    /// rest follow one by one, each when the turn before it ends.
+    pub(crate) fn flush_pending(&mut self, key: u64, _cx: &mut Context<Self>) {
+        let Some(thread) = self.thread(key) else { return };
+        if thread.pending.is_empty() || thread.state.running {
             return;
         }
-        let p = thread.pending.remove(0);
-        let mut message = p.message;
-        message.text = message.text.trim().to_string();
-        self.prompt(key, message, cx);
+        if let Some(session) = thread.live_session() {
+            session.send_queued();
+        }
         if self.selected == Some(key) {
             self.transcript_scroll.jump_to_bottom();
+        }
+    }
+
+    /// A message sent from the queue shows in the transcript: it leaves the queue.
+    pub(crate) fn sent_from_queue(&mut self, key: u64, id: &str) {
+        if let Some(t) = self.thread_mut(key) {
+            t.pending.retain(|p| p.id != id);
         }
     }
 
@@ -173,6 +211,11 @@ impl SpaceApp {
             return;
         }
         let p = thread.pending.remove(ix);
+        if p.when == When::Done
+            && let Some(session) = &thread.session
+        {
+            session.unqueue(&p.id);
+        }
         // The agent can only drop all steered messages at once: take them back, then steer the
         // ones that stay again.
         if p.when == When::Step {
@@ -242,4 +285,18 @@ impl SpaceApp {
         let pending = std::mem::take(&mut thread.pending);
         self.restore_to_composer(key, pending, window, cx);
     }
+}
+
+/// A message the server keeps queued (from an earlier app), as this app shows it.
+pub(crate) fn pending_from_server(q: &space_core::remote::Queued) -> Pending {
+    let input = &q.input;
+    let message = Outgoing {
+        text: input.text.clone(),
+        quote: input.quote.clone(),
+        attachments: input.attachments.clone(),
+        images: input.images.iter().filter_map(crate::images::load_saved).collect(),
+        pastes: input.texts.iter().filter_map(|t| std::fs::read_to_string(&t.path).ok()).map(crate::paste::Paste::new).collect(),
+        id: q.id.clone(),
+    };
+    Pending { id: q.id.clone(), message, when: When::Done }
 }

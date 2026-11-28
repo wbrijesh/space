@@ -177,8 +177,10 @@ impl SpaceApp {
         for live in self.host.live_sessions() {
             let Some(key) = live.thread_id.as_ref().and_then(|id| self.threads.iter().find(|t| &t.id == id)).map(|t| t.key) else { continue };
             let Some(session) = self.host.adopt_session(&live) else { continue };
+            let pending: Vec<_> = live.queued.iter().map(crate::queue::pending_from_server).collect();
             if let Some(thread) = self.thread_mut(key) {
                 thread.adopted = Some(session);
+                thread.pending = pending;
             }
             self.ensure_loaded(key, cx);
         }
