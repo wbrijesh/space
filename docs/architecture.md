@@ -273,13 +273,16 @@ one per turn, oldest first, as each turn ends. Steered ones (⌘⏎) go to the a
 returns it to the composer. Agents without `space/steer` get steered messages as queued ones.
 
 **Terminals.** The `terminal` provider (bundled: `plugins/terminal`) owns the shells; the app owns the
-screens. Each terminal is a login shell on its own PTY, in the thread's folder. Output arrives as
+screens. Each terminal is a login shell in the thread's folder, kept in a private, invisible tmux
+(`<spaceDir>/tmux.sock`, one session per terminal) whose client runs on the plugin's PTY, so shells
+outlive plugin, server and app restarts and only Quit Server ends them (without tmux, or without a
+Space folder: a shell on its own PTY that stops with the plugin). Output arrives as
 numbered `terminal/output` notifications, handed to the app's `TerminalSink` on the plugin's
 connection (off the UI thread) and parsed by `space-terminal`; the app only redraws terminals on
 screen. The plugin keeps recent output, so `terminal/attach` can draw a terminal from scratch and the
 numbering joins the replay to the live stream without gaps or repeats. When the plugin restarts, the
-app attaches again to the terminals it still runs. A shell that exits closes its tab; closing a thread
-or deleting it stops its shells.
+app attaches again to the terminals it still runs (a new plugin attaches to tmux's sessions first). A
+shell that exits closes its tab; closing a thread or deleting it stops its shells.
 
 **Traces.** Agents send `_space/trace` batches as they work. The host adds what only it knows: the
 user's message (`prompt`) and the hidden context it sent (`context`, with each section's plugin) before
@@ -381,7 +384,7 @@ space/
 │  ├─ session-store/    # Rust service plugin: saved threads in ~/.space/threads
 │  ├─ titles/           # Rust service plugin: thread titles from the thread's agent model
 │  ├─ trajectory/       # Rust service plugin: every thread's trace, for the Trajectory tab
-│  └─ terminal/         # Rust service plugin: shells on PTYs for the terminal pane
+│  └─ terminal/         # Rust service plugin: shells (in a private tmux) for the terminal pane
 ├─ vendor/gpui-base/    # patched GPUI dependency (SPACE_PATCH.md)
 ├─ packaging/           # cask template, release notes
 ├─ scripts/             # bundle, release check, publish, notices, app icon

@@ -320,6 +320,7 @@ impl Server {
 
     /// Quit Server: tell the apps, finish writing, then stop the keeper and everything with it.
     pub async fn quit(&self) {
+        end_shells(self.host.space_dir());
         for conn in self.conns() {
             conn.notify(remote::QUITTING, ());
         }
@@ -811,6 +812,20 @@ impl Server {
             }
             other => Err(RpcError::method_not_found(other)),
         }
+    }
+}
+
+/// Quit Server ends the shells too: the terminal plugin keeps them in a private tmux server
+/// (`<spaceDir>/tmux.sock`) that outlives the plugin and the server.
+fn end_shells(space_dir: Option<&Path>) {
+    let Some(sock) = space_dir.map(|d| d.join("tmux.sock")).filter(|s| s.exists()) else { return };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let tmux = std::env::split_paths(&path)
+        .map(|d| d.join("tmux"))
+        .chain(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].map(PathBuf::from))
+        .find(|p| p.is_file());
+    if let Some(tmux) = tmux {
+        let _ = std::process::Command::new(tmux).arg("-S").arg(&sock).arg("kill-server").stderr(std::process::Stdio::null()).status();
     }
 }
 

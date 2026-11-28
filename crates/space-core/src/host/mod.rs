@@ -307,6 +307,11 @@ impl Host {
         &self.inner.options.project_dir
     }
 
+    /// Space's own folder ([`HostOptions::space_dir`]).
+    pub fn space_dir(&self) -> Option<&Path> {
+        self.inner.options.space_dir.as_deref()
+    }
+
     /// Stop every plugin, each before what it requires (Space is quitting): agents first,
     /// then services, whose dependents stop before them.
     pub fn shutdown(&self) {
