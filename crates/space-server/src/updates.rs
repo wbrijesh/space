@@ -26,6 +26,11 @@ use crate::Server;
 
 /// How often the checkout is looked at for a new commit.
 const WATCH_EVERY: Duration = Duration::from_secs(3);
+/// How often GitHub is asked for a newer release (and at start, and on wake: a sleep is a long
+/// gap between two looks).
+const RELEASES_EVERY: Duration = Duration::from_secs(3 * 3600);
+/// Where releases are published.
+const RELEASES: &str = "https://api.github.com/repos/wbrijesh/space/releases/latest";
 /// How long a relaunched app has to come up before the one before it comes back.
 const APP_GRACE: Duration = Duration::from_secs(25);
 
@@ -73,9 +78,72 @@ impl Updater {
         self.server.set_update(update);
     }
 
-    /// Follow the checkout's branch (development builds) for new commits, building each.
+    /// Follow GitHub Releases (a release build) for a newer release, downloading it.
+    async fn watch_releases(self: Arc<Self>) {
+        let mut tried: Option<String> = None;
+        loop {
+            let started = std::time::Instant::now();
+            match latest_release().await {
+                Ok((version, url)) if newer(&version, &self.running.version) && tried.as_deref() != Some(version.as_str()) => {
+                    tried = Some(version.clone());
+                    self.set(Some(Update { version: version.clone(), stage: UpdateStage::Getting, kind: None, waiting_for_idle: false, error: None }));
+                    match self.download(&version, &url).await {
+                        Ok(staged) => self.ready(staged),
+                        Err(e) => {
+                            tracing::warn!("downloading Space {version}: {e:#}");
+                            self.set(Some(Update { version, stage: UpdateStage::Failed, kind: None, waiting_for_idle: false, error: Some(format!("{e:#}")) }));
+                        }
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => tracing::info!("checking for a release: {e:#}"),
+            }
+            // Wake after a sleep counts: look again soon after.
+            while started.elapsed() < RELEASES_EVERY {
+                let before = std::time::SystemTime::now();
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                if std::time::SystemTime::now().duration_since(before).unwrap_or_default() > Duration::from_secs(10 * 60) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Download release `version` (its zip at `url`), check its signature and stage it.
+    async fn download(&self, version: &str, url: &str) -> Result<Staged> {
+        let builds = self.builds();
+        std::fs::create_dir_all(&builds)?;
+        let zip = builds.join(format!("Space-{version}.zip"));
+        let dest = builds.join(version);
+        let log = self.space_dir.join("logs").join(format!("download-{version}.log"));
+        run_logged(&builds, "/usr/bin/curl", &["-fsSL", "-A", "Space-updater", "-o", &zip.display().to_string(), url], &log)
+            .await
+            .with_context(|| format!("Space {version} didn't download; see {}", log.display()))?;
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::create_dir_all(&dest)?;
+        run_logged(&builds, "/usr/bin/ditto", &["-x", "-k", &zip.display().to_string(), &dest.display().to_string()], &log).await.context("unpacking the release")?;
+        let _ = std::fs::remove_file(&zip);
+        let app = dest.join("Space.app");
+        // Everything in it is as it was signed (ad hoc for now: intact, not who made it).
+        run_logged(&builds, "/usr/bin/codesign", &["--verify", "--deep", "--strict", &app.display().to_string()], &log)
+            .await
+            .with_context(|| format!("Space {version}'s signature doesn't check out; see {}", log.display()))?;
+        warm_up(&app).await;
+        let components: Option<Components> = std::fs::read(app.join("Contents/Resources/components.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        let kind = match &components {
+            Some(c) => c.kind_from(self.running_components.as_ref()).unwrap_or(UpdateKind::App),
+            None => UpdateKind::Agent,
+        };
+        Ok(Staged { version: version.to_string(), app, components, kind })
+    }
+
+    /// Follow updates: the checkout's branch for a development build (building each new commit),
+    /// GitHub Releases for a release.
     pub async fn watch(self: Arc<Self>) {
-        let Some(checkout) = self.running.checkout.clone().filter(|_| !self.running.is_release()) else { return };
+        if self.running.is_release() {
+            return self.watch_releases().await;
+        }
+        let Some(checkout) = self.running.checkout.clone() else { return };
         let mut tried: Option<String> = self.running.commit.clone();
         loop {
             tokio::time::sleep(WATCH_EVERY).await;
@@ -300,6 +368,40 @@ async fn warm_up(app: &Path) {
     }
 }
 
+/// The latest release: its version ("0.1.9") and its zip's download URL.
+async fn latest_release() -> Result<(String, String)> {
+    let out = tokio::process::Command::new("/usr/bin/curl")
+        .args(["-fsSL", "-A", "Space-updater", "-H", "Accept: application/vnd.github+json", RELEASES])
+        .stdin(Stdio::null())
+        .output()
+        .await?;
+    if !out.status.success() {
+        bail!("GitHub didn't answer: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    release_from(&serde_json::from_slice(&out.stdout)?)
+}
+
+/// A release's version and its macOS zip, from GitHub's answer.
+fn release_from(release: &serde_json::Value) -> Result<(String, String)> {
+    let tag = release["tag_name"].as_str().context("a release without a tag")?;
+    let version = tag.trim_start_matches('v').to_string();
+    let url = release["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with("-arm64.zip")))
+        .and_then(|a| a["browser_download_url"].as_str())
+        .context("the release has no app to download")?
+        .to_string();
+    Ok((version, url))
+}
+
+/// Whether release `candidate` ("0.1.10") is newer than `running` ("0.1.9").
+fn newer(candidate: &str, running: &str) -> bool {
+    let parse = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    parse(candidate) > parse(running)
+}
+
 /// The `Space.app` this server runs from, when it runs from one.
 pub fn running_bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -366,4 +468,20 @@ async fn run_logged(dir: &Path, program: &str, args: &[&str], log: &Path) -> Res
         bail!("{program} failed ({status})");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{newer, release_from};
+
+    #[test]
+    fn releases_compare_by_number_and_name_their_zip() {
+        assert!(newer("0.1.10", "0.1.9") && newer("0.2.0", "0.1.9") && !newer("0.1.9", "0.1.9") && !newer("0.1.8", "0.1.9"));
+        let answer = serde_json::json!({"tag_name": "v0.1.9", "assets": [
+            {"name": "notes.txt", "browser_download_url": "https://x/notes.txt"},
+            {"name": "Space-0.1.9-arm64.zip", "browser_download_url": "https://x/Space-0.1.9-arm64.zip"}
+        ]});
+        assert_eq!(release_from(&answer).unwrap(), ("0.1.9".to_string(), "https://x/Space-0.1.9-arm64.zip".to_string()));
+        assert!(release_from(&serde_json::json!({"tag_name": "v1", "assets": []})).is_err());
+    }
 }

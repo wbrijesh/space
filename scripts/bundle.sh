@@ -8,6 +8,8 @@
 #                                           its manifest; Space expands ${target} to Helpers)
 #   Contents/Resources/plugins/<dir>/       the bundled plugins' manifests
 #   Contents/Resources/Assets.car           the icon
+#   Contents/Resources/components.json      what each part is (comparing two says what an
+#                                           update between them costs; scripts/components.sh)
 #   Contents/Resources/THIRD_PARTY_NOTICES.md
 #
 # Signed ad hoc (no Developer ID yet): each helper, then the app. Prints the zip and its sha256.
@@ -37,6 +39,8 @@ for manifest in "$root"/plugins/*/space-plugin.toml; do
     cp "$manifest" "$app/Contents/Resources/plugins/$dir/space-plugin.toml"
     cp "$out/$binary" "$app/Contents/Helpers/$binary"
 done
+
+"$root/scripts/components.sh" > "$app/Contents/Resources/components.json"
 
 # The server and the keeper, which the app starts and which outlive it.
 for binary in space-server space-keeper; do
