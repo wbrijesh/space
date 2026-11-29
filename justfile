@@ -42,6 +42,14 @@ self-host:
 look scenario script="":
     @scripts/look.sh {{scenario}} {{script}}
 
+# Serve the shared-thread viewer (web/share) here, with its headers, as Cloudflare would
+share-site-dev:
+    cd web/share && wrangler dev
+
+# Deploy the shared-thread viewer to space.brijesh.dev (needs `wrangler login` once)
+share-site:
+    cd web/share && wrangler deploy
+
 # Show whether Space and SpaceTest run, on which build, and whether it's the latest
 apps-status:
     @scripts/dev-apps.sh status

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <title>Space</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/viewer.css">
+</head>
+<body>
+  <header id="bar" class="bar" aria-hidden="true">
+    <div id="bar-title" class="bar-title"></div>
+    <div class="bar-actions">
+      <button id="toggle-all" class="quiet-button" hidden>Expand all</button>
+      <a class="download" href="https://github.com/wbrijesh/space/releases" target="_blank" rel="noopener noreferrer">
+        <svg class="space-mark" aria-hidden="true" viewBox="3.65 0 39.56 36.20" fill="none" stroke="currentColor" stroke-width="7.3" stroke-linecap="butt" stroke-linejoin="round"><path d="M3.65 32.55 L4.17 32.55 L4.70 32.55 L5.22 32.55 L5.75 32.55 L6.27 32.55 L6.80 32.55 L7.32 32.55 L7.85 32.55 L8.37 32.55 L8.90 32.55 L9.42 32.55 L9.95 32.55 L10.47 32.55 L10.98 32.54 L11.48 32.50 L11.98 32.44 L12.48 32.36 L12.97 32.25 L13.46 32.12 L13.94 31.97 L14.41 31.79 L14.88 31.59 L15.33 31.37 L15.77 31.13 L16.21 30.87 L16.62 30.58 L17.03 30.28 L17.42 29.96 L17.79 29.62 L18.15 29.26 L18.49 28.89 L18.81 28.50 L19.11 28.10 L19.39 27.68 L19.65 27.25 L19.90 26.80 L20.12 26.35 L20.32 25.89 L20.50 25.41 L20.69 24.94 L20.88 24.47 L21.07 24.00 L21.26 23.53 L21.45 23.06 L21.64 22.58 L21.83 22.11 L22.01 21.64 L22.20 21.17 L22.39 20.70 L22.58 20.22 L22.77 19.75 L22.96 19.28 L23.15 18.81 L23.34 18.34 L23.52 17.86 L23.71 17.39 L23.90 16.92 L24.09 16.45 L24.28 15.98 L24.47 15.50 L24.66 15.03 L24.85 14.56 L25.03 14.09 L25.22 13.62 L25.41 13.14 L25.60 12.67 L25.79 12.20 L25.98 11.73 L26.17 11.26 L26.36 10.79 L26.54 10.31 L26.74 9.85 L26.96 9.40 L27.20 8.95 L27.47 8.52 L27.75 8.10 L28.05 7.70 L28.37 7.31 L28.71 6.94 L29.07 6.58 L29.44 6.24 L29.83 5.92 L30.24 5.62 L30.65 5.33 L31.08 5.07 L31.53 4.83 L31.98 4.61 L32.45 4.41 L32.92 4.23 L33.40 4.08 L33.89 3.95 L34.38 3.84 L34.88 3.76 L35.38 3.70 L35.88 3.66 L36.39 3.65 L36.91 3.65 L37.44 3.65 L37.96 3.65 L38.49 3.65 L39.01 3.65 L39.54 3.65 L40.06 3.65 L40.58 3.65 L41.11 3.65 L41.63 3.65 L42.16 3.65 L42.68 3.65 L43.21 3.65"/></svg>
+        <span>Download Space</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="column">
+    <section id="intro" class="intro"></section>
+    <div id="transcript" aria-live="polite">
+      <div class="state">Loading thread…</div>
+    </div>
+    <footer id="footer" class="footer" hidden><span>Shared from Space</span></footer>
+  </main>
+
+  <div id="viewer" class="viewer" hidden></div>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="/vendor/marked.min.js"></script>
+  <script src="/vendor/purify.min.js"></script>
+  <script src="/vendor/highlight.min.js"></script>
+  <script src="/icons.js"></script>
+  <script src="/viewer.js"></script>
+</body>
+</html>
