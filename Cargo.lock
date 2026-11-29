@@ -6571,7 +6571,7 @@ dependencies = [
 
 [[package]]
 name = "space-alerts"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "serde_json",
  "space-plugin",
@@ -6580,7 +6580,7 @@ dependencies = [
 
 [[package]]
 name = "space-app"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6615,7 +6615,7 @@ dependencies = [
 
 [[package]]
 name = "space-client"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "futures",
@@ -6633,7 +6633,7 @@ dependencies = [
 
 [[package]]
 name = "space-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -6655,7 +6655,7 @@ dependencies = [
 
 [[package]]
 name = "space-keeper"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "libc",
@@ -6669,7 +6669,7 @@ dependencies = [
 
 [[package]]
 name = "space-plugin"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "futures",
  "serde",
@@ -6680,7 +6680,7 @@ dependencies = [
 
 [[package]]
 name = "space-protocol"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "agent-client-protocol",
  "base64 0.22.1",
@@ -6694,7 +6694,7 @@ dependencies = [
 
 [[package]]
 name = "space-server"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6718,7 +6718,7 @@ dependencies = [
 
 [[package]]
 name = "space-session-store"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "serde_json",
  "space-core",
@@ -6729,7 +6729,7 @@ dependencies = [
 
 [[package]]
 name = "space-share"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -6742,14 +6742,14 @@ dependencies = [
 
 [[package]]
 name = "space-terminal"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "alacritty_terminal",
 ]
 
 [[package]]
 name = "space-terminal-plugin"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "libc",
  "portable-pty",
@@ -6762,7 +6762,7 @@ dependencies = [
 
 [[package]]
 name = "space-titles"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "serde_json",
  "space-core",
@@ -6773,7 +6773,7 @@ dependencies = [
 
 [[package]]
 name = "space-trajectory"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "serde_json",
  "space-core",
@@ -6784,7 +6784,7 @@ dependencies = [
 
 [[package]]
 name = "space-ui"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "chrono",
  "gpui-kit",
