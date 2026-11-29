@@ -21,6 +21,8 @@ use space_core::{AgentHandle, EventReceiver, Host, HostEvent, Session};
 use space_plugin::rpc::{self, Peer, RpcError};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+#[cfg(target_os = "macos")]
+pub mod awake;
 pub mod keeper_host;
 pub mod mobile;
 pub mod updates;
@@ -66,6 +68,9 @@ pub struct SavedConfig {
     /// threads started without the app (on a phone).
     #[serde(default)]
     pub thread_defaults: Option<space_protocol::ConfigureSession>,
+    /// Keep Mac Awake is on (the menu bar item's switch).
+    #[serde(default)]
+    pub keep_awake: bool,
 }
 
 struct Entry {
@@ -181,6 +186,15 @@ impl Server {
             self.host.set_text_settings(&id, values);
         }
         self.host.start_services().await;
+    }
+
+    /// Keep Mac Awake, as last set.
+    pub fn keep_awake(&self) -> bool {
+        self.config.lock().unwrap().keep_awake
+    }
+
+    pub fn set_keep_awake(&self, on: bool) {
+        self.save_config(|c| c.keep_awake = on);
     }
 
     fn save_config(&self, change: impl FnOnce(&mut SavedConfig)) {

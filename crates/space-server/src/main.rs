@@ -87,7 +87,11 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
         });
     }
     tokio::spawn(updater.clone().watch());
-    tokio::spawn(keep_menu_current(server.clone(), menu));
+    // Keep Mac Awake, as it was left.
+    let mut awake = space_server::awake::Awake::default();
+    awake.set(server.keep_awake());
+    menu.lock().unwrap().keep_awake = server.keep_awake();
+    tokio::spawn(keep_menu_current(server.clone(), menu.clone()));
     {
         let server = server.clone();
         tokio::spawn(async move {
@@ -100,6 +104,11 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
                     }
                     Action::UpdateNow => {
                         tokio::spawn(updater.clone().apply(false));
+                    }
+                    Action::KeepAwake(on) => {
+                        awake.set(on);
+                        server.set_keep_awake(on);
+                        menu.lock().unwrap().keep_awake = awake.is_on();
                     }
                 }
             }

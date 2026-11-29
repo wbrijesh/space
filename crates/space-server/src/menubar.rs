@@ -1,4 +1,5 @@
-//! The server's menu bar item: what the server is doing, Open Space, Quit Server…. It runs on the
+//! The server's menu bar item: what the server is doing, Keep Mac Awake (a switch), Open Space,
+//! Quit Server…. It runs on the
 //! process's main thread (AppKit's), redrawn each second from a [`Menu`] the server keeps current;
 //! choices go back to the server as [`Action`]s.
 
@@ -7,8 +8,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{AllocAnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSAlert, NSApplication, NSApplicationActivationPolicy, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength};
-use objc2_foundation::{NSData, NSSize, NSString, NSTimer};
+use objc2_app_kit::{
+    NSAlert, NSApplication, NSApplicationActivationPolicy, NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSImage, NSMenu, NSMenuItem, NSStatusBar,
+    NSStatusItem, NSSwitch, NSTextField, NSVariableStatusItemLength, NSView,
+};
+use objc2_foundation::{NSData, NSPoint, NSRect, NSSize, NSString, NSTimer};
 use tokio::sync::mpsc;
 
 /// What the menu shows.
@@ -20,6 +24,8 @@ pub struct Menu {
     pub update: Vec<(String, Action)>,
     /// What Quit Server would stop, for its confirmation ("2 threads working and 3 terminals").
     pub stops: Option<String>,
+    /// Keep Mac Awake is on.
+    pub keep_awake: bool,
 }
 
 /// A choice in the menu.
@@ -31,6 +37,8 @@ pub enum Action {
     /// Switch now.
     UpdateNow,
     QuitServer,
+    /// Keep Mac Awake turned on (`true`) or off.
+    KeepAwake(bool),
 }
 
 /// The app icon's S alone, black on transparent (from `scripts/make_app_icon.py`), drawn as a
@@ -60,6 +68,11 @@ define_class!(
         #[unsafe(method(updateNow:))]
         fn update_now(&self, _sender: &AnyObject) {
             send(Action::UpdateNow);
+        }
+
+        #[unsafe(method(keepAwake:))]
+        fn keep_awake(&self, sender: &NSSwitch) {
+            send(Action::KeepAwake(sender.state() == NSControlStateValueOn));
         }
 
         #[unsafe(method(quitServer:))]
@@ -161,10 +174,44 @@ fn fill(menu: &NSMenu, target: &Target, model: &Menu, mtm: MainThreadMarker) {
             Action::UpdateNow => sel!(updateNow:),
             Action::OpenSpace => sel!(openSpace:),
             Action::QuitServer => sel!(quitServer:),
+            Action::KeepAwake(_) => sel!(keepAwake:),
         };
         add(title, Some(selector));
     }
     menu.addItem(&NSMenuItem::separatorItem(mtm));
+    menu.addItem(&switch_item("Keep Mac Awake", model.keep_awake, sel!(keepAwake:), target, mtm));
+    menu.addItem(&NSMenuItem::separatorItem(mtm));
     add("Open Space", Some(sel!(openSpace:)));
     add("Quit Server…", Some(sel!(quitServer:)));
+}
+
+/// A menu item that's a label and a switch, as Tailscale's item has: flipping the switch sends
+/// `action` (with the switch) and leaves the menu open.
+fn switch_item(title: &str, on: bool, action: objc2::runtime::Sel, target: &Target, mtm: MainThreadMarker) -> Retained<NSMenuItem> {
+    // Menu items' text starts 14 pt in; the switch ends as far from the right.
+    const WIDTH: f64 = 240.0;
+    const HEIGHT: f64 = 30.0;
+    const INSET: f64 = 14.0;
+    let view = NSView::initWithFrame(NSView::alloc(mtm), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, HEIGHT)));
+    let label = NSTextField::labelWithString(&NSString::from_str(title), mtm);
+    label.setFont(Some(&NSFont::menuFontOfSize(0.0)));
+    label.sizeToFit();
+    let size = label.frame().size;
+    label.setFrameOrigin(NSPoint::new(INSET, ((HEIGHT - size.height) / 2.0).round()));
+    view.addSubview(&label);
+    let switch = NSSwitch::initWithFrame(NSSwitch::alloc(mtm), NSRect::ZERO);
+    switch.setControlSize(NSControlSize::Small);
+    switch.sizeToFit();
+    let ss = switch.frame().size;
+    switch.setFrameOrigin(NSPoint::new(WIDTH - INSET - ss.width, ((HEIGHT - ss.height) / 2.0).round()));
+    switch.setState(if on { NSControlStateValueOn } else { NSControlStateValueOff });
+    unsafe {
+        switch.setTarget(Some(target));
+        switch.setAction(Some(action));
+    }
+    view.addSubview(&switch);
+    let item = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &NSString::from_str(title), None, &NSString::from_str("")) };
+    item.setView(Some(&view));
+    item.setToolTip(Some(&NSString::from_str("Your Mac doesn't sleep on its own while this is on, so agents keep working and your phone can reach it. The display may still sleep; closing the lid still sleeps the Mac.")));
+    item
 }
