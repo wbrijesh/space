@@ -21,13 +21,16 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use space_core::protocol::ModelInfo;
 use space_core::protocol::service::{CatalogEntry, DAYS, DAYS_NEVER, SettingPage};
+use space_core::remote::{MobileState, Tailscale};
 
 use super::composer::{Handler, IndexHandler};
+use super::tip::TipExt as _;
 use super::widgets::pill_button;
 use crate::format;
 use crate::theme::{color, radius, size, text};
 
 pub type ToggleHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub type TextHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App)>;
 pub type ModelHandler = Rc<dyn Fn(Option<ModelInfo>, &mut Window, &mut App)>;
 pub type LevelHandler = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 /// A number of days; `None`: never.
@@ -178,6 +181,16 @@ pub struct SettingsHandlers {
     pub on_plugin_approval: PluginToggleHandler,
     /// What a two-finger swipe shows and hides (an index of [`SWIPE_CHOICES`]).
     pub on_swipe: IndexHandler,
+    /// Space on your phone turned on or off.
+    pub on_mobile: ToggleHandler,
+    /// Look at Tailscale again.
+    pub on_mobile_check: Handler,
+    /// Show a pairing code (`true`), or take it away.
+    pub on_mobile_pair: ToggleHandler,
+    /// Forget a paired phone (its id).
+    pub on_mobile_forget: TextHandler,
+    /// Open a web page (Tailscale's download or admin pages).
+    pub on_open_link: TextHandler,
 }
 
 /// The choices of "Swipe with two fingers to show or hide", in order.
@@ -200,6 +213,11 @@ impl Default for SettingsHandlers {
             on_plugin_enabled: Rc::new(|_, _, _, _| {}),
             on_plugin_approval: Rc::new(|_, _, _, _| {}),
             on_swipe: Rc::new(|_, _, _| {}),
+            on_mobile: Rc::new(|_, _, _| {}),
+            on_mobile_check: Rc::new(|_, _| {}),
+            on_mobile_pair: Rc::new(|_, _, _| {}),
+            on_mobile_forget: Rc::new(|_, _, _| {}),
+            on_open_link: Rc::new(|_, _, _| {}),
         }
     }
 }
@@ -229,8 +247,19 @@ pub struct SettingsPage {
     version: SharedString,
     /// About: when a development build was made, and whether from edits ("24 Nov 2026, 00:41 · edited").
     built: Option<SharedString>,
+    /// Space on your phone.
+    mobile: Option<MobileView>,
     /// The page shown (the sidebar lists them).
     tab: SettingsTab,
+}
+
+/// Space on your phone, as the Mobile page shows it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MobileView {
+    pub state: MobileState,
+    /// The pairing code's QR code, its modules row by row (dark: `true`), while one is shown.
+    pub qr: Option<Vec<Vec<bool>>>,
+    pub now_ms: u64,
 }
 
 /// A page of Settings: the sidebar lists them while Settings is open, and shows the chosen one.
@@ -243,6 +272,8 @@ pub enum SettingsTab {
     Threads,
     /// Whether macOS lets Space notify, and plugins' notification settings (alerts).
     Notifications,
+    /// Space on your phone: Tailscale, pairing, the phones paired.
+    Mobile,
     /// The plugins, and the settings of each that don't belong anywhere else.
     Plugins,
     /// Plugins' settings for working on Space (traces), when there are any.
@@ -269,6 +300,7 @@ impl SettingsTab {
             SettingsTab::General => "General",
             SettingsTab::Threads => "Threads",
             SettingsTab::Notifications => "Notifications",
+            SettingsTab::Mobile => "Mobile",
             SettingsTab::Plugins => "Plugins",
             SettingsTab::Developer => "Developer",
             SettingsTab::About => "About",
@@ -276,14 +308,15 @@ impl SettingsTab {
     }
 
     /// The pages there are, in order; one with nothing on it isn't listed. `threads`: threads
-    /// are saved (so done ones are kept a while); `plugins`: any are installed; `placed`: the
-    /// pages plugin fields are on.
-    pub fn all(threads: bool, plugins: bool, placed: impl IntoIterator<Item = SettingsTab>) -> Vec<SettingsTab> {
+    /// are saved (so done ones are kept a while); `plugins`: any are installed; `mobile`: the
+    /// server can serve phones; `placed`: the pages plugin fields are on.
+    pub fn all(threads: bool, plugins: bool, mobile: bool, placed: impl IntoIterator<Item = SettingsTab>) -> Vec<SettingsTab> {
         let placed: Vec<SettingsTab> = placed.into_iter().collect();
         [
             SettingsTab::General,
             SettingsTab::Threads,
             SettingsTab::Notifications,
+            SettingsTab::Mobile,
             SettingsTab::Plugins,
             SettingsTab::Developer,
             SettingsTab::About,
@@ -293,6 +326,7 @@ impl SettingsTab {
             SettingsTab::Threads => threads || placed.contains(tab),
             SettingsTab::Plugins => plugins || placed.contains(tab),
             SettingsTab::Developer => placed.contains(tab),
+            SettingsTab::Mobile => mobile,
             SettingsTab::General | SettingsTab::Notifications | SettingsTab::About => true,
         })
         .collect()
@@ -315,8 +349,14 @@ impl SettingsPage {
             swipe: 0,
             version: SharedString::default(),
             built: None,
+            mobile: None,
             tab: SettingsTab::default(),
         }
+    }
+
+    pub fn mobile(mut self, mobile: MobileView) -> Self {
+        self.mobile = Some(mobile);
+        self
     }
 
     pub fn tab(mut self, tab: SettingsTab) -> Self {
@@ -413,6 +453,7 @@ impl RenderOnce for SettingsPage {
             }
             SettingsTab::Threads => vec![self.keep_done.iter().map(|days| any(keep_done_row(*days, h.on_keep_done.clone(), window))).collect()],
             SettingsTab::Notifications => vec![vec![any(permission_row(self.permission, h))]],
+            SettingsTab::Mobile => self.mobile.as_ref().map(|m| mobile_cards(m, h, window)).unwrap_or_default(),
             // Each plugin's own settings under its row.
             SettingsTab::Plugins => vec![
                 self.plugins
@@ -999,6 +1040,133 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
     ]
 }
 
+// ----- Mobile ------------------------------------------------------------------------------------
+
+/// Where to get Tailscale, and where its tailnet's DNS settings (MagicDNS, HTTPS) are.
+const TAILSCALE_DOWNLOAD: &str = "https://tailscale.com/download/mac";
+const TAILSCALE_DNS: &str = "https://login.tailscale.com/admin/dns";
+
+/// Space on your phone: whether Tailscale can carry it, the switch, pairing, the phones paired.
+fn mobile_cards(m: &MobileView, h: &SettingsHandlers, window: &Window) -> Vec<Vec<AnyElement>> {
+    let state = &m.state;
+    let link = |id: &'static str, label: &'static str, url: &'static str| {
+        let open = h.on_open_link.clone();
+        pill_button(id, label, false).on_click(move |_, w, cx| open(url.into(), w, cx)).into_any_element()
+    };
+    let check = {
+        let f = h.on_mobile_check.clone();
+        pill_button("mobile-check", "Check again", false).on_click(move |_, w, cx| f(w, cx)).into_any_element()
+    };
+    let ready = matches!(state.tailscale, Tailscale::Ready { .. });
+    // A state that needs something done says so, with the button that does it.
+    let (status, detail, action): (SharedString, &str, Option<AnyElement>) = match &state.tailscale {
+        Tailscale::Unknown => ("Checking…".into(), "", None),
+        Tailscale::NotInstalled => ("".into(), "Not installed. Your phone reaches this Mac through Tailscale.", Some(link("mobile-get", "Get Tailscale", TAILSCALE_DOWNLOAD))),
+        Tailscale::Off => ("".into(), "Not connected. Connect from Tailscale's menu bar item, then check again.", Some(check)),
+        Tailscale::NoHttps => ("".into(), "HTTPS is off. Turn on MagicDNS and HTTPS Certificates for your tailnet.", Some(link("mobile-dns", "Open DNS settings", TAILSCALE_DNS))),
+        Tailscale::Ready { host } => (host.clone().into(), "", None),
+    };
+    let value = |s: SharedString| div().text_size(text::MD).text_color(color::text_2()).truncate().child(s).into_any_element();
+    let mut first = vec![
+        row("Tailscale", detail, Some(action.unwrap_or_else(|| value(status.clone())))).into_any_element(),
+    ];
+    let on = state.enabled;
+    let switch_detail = if on || !ready {
+        "Use Space from your iPhone, over Tailscale."
+    } else {
+        "This gets the Mac an HTTPS certificate: its name and your tailnet's are then in public certificate logs."
+    };
+    let switch = toggle("mobile-on", on, h.on_mobile.clone(), window).disabled(!on && !ready);
+    first.push(row("Space on your phone", switch_detail, Some(switch.into_any_element())).into_any_element());
+    if let Some(error) = &state.error {
+        first.push(div().px_4().py_2().text_size(text::SM).text_color(color::red()).child(error.clone()).into_any_element());
+    }
+    let mut cards = vec![first];
+    if on && let Some(address) = &state.address {
+        let pair = h.on_mobile_pair.clone();
+        let rows = match (&state.pairing, &m.qr) {
+            (Some(pairing), Some(qr)) => {
+                let cancel = pill_button("mobile-pair-cancel", "Done", false).on_click(move |_, w, cx| pair(false, w, cx));
+                vec![pairing_panel(qr, &pairing.code, address, cancel.into_any_element()).into_any_element()]
+            }
+            _ => {
+                let show = pill_button("mobile-pair", "Show code", true).on_click(move |_, w, cx| pair(true, w, cx));
+                vec![row("Pair a phone", "Shows a code to scan in Space on your phone.", Some(show.into_any_element())).into_any_element()]
+            }
+        };
+        cards.push(rows);
+    }
+    if !state.devices.is_empty() {
+        cards.push(
+            state
+                .devices
+                .iter()
+                .map(|d| {
+                    let seen = if d.connected {
+                        "Connected".to_string()
+                    } else {
+                        d.last_seen_ms.map_or_else(|| format!("Paired {}", format::time_ago(d.paired_ms, m.now_ms)), |t| format!("Last seen {}", format::time_ago(t, m.now_ms)))
+                    };
+                    let (forget, id) = (h.on_mobile_forget.clone(), SharedString::from(d.id.clone()));
+                    let remove = pill_button(SharedString::from(format!("mobile-forget-{}", d.id)), "Remove", false)
+                        .tip("It can't connect until it's paired again")
+                        .on_click(move |_, w, cx| forget(id.clone(), w, cx));
+                    row(d.name.clone(), seen, Some(remove.into_any_element())).into_any_element()
+                })
+                .collect(),
+        );
+    }
+    cards
+}
+
+/// The pairing code: its QR code, and the same to type (with the Mac's address).
+fn pairing_panel(qr: &[Vec<bool>], code: &str, address: &str, done: AnyElement) -> Div {
+    let line = |label: &'static str, value: String, mono: bool| {
+        div()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(div().text_size(text::SM).text_color(color::text_3()).child(label))
+            .child(div().text_size(text::MD).text_color(color::text()).when(mono, |d| d.font_family(text::MONO_FONT)).child(value))
+    };
+    div()
+        .flex()
+        .items_start()
+        .gap_5()
+        .p_4()
+        .child(qr_code(qr, px(4.)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .min_w_0()
+                .child(div().text_size(text::MD).text_color(color::text()).child("Scan this in Space on your phone"))
+                .child(
+                    div()
+                        .text_size(text::SM)
+                        .text_color(color::text_2())
+                        .child("Open space.brijesh.dev on the iPhone, add it to the Home Screen, open it from there and tap Pair. It works for five minutes."),
+                )
+                .child(line("Or type", code.to_string(), true))
+                .child(line("Mac", address.trim_start_matches("wss://").trim_start_matches("ws://").to_string(), true))
+                .child(div().flex().child(done)),
+        )
+}
+
+/// A QR code: dark modules on white, with the quiet zone around it the standard asks for.
+pub fn qr_code(modules: &[Vec<bool>], module: Pixels) -> Div {
+    const QUIET: f32 = 4.;
+    div()
+        .flex_none()
+        .p(module * QUIET)
+        .bg(gpui::white())
+        .rounded(radius::LG)
+        .children(modules.iter().map(|row| {
+            div().flex().children(row.iter().map(|dark| div().size(module).when(*dark, |d| d.bg(gpui::black()))))
+        }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{SettingPage, SettingsTab};
@@ -1006,10 +1174,10 @@ mod tests {
     #[test]
     fn pages_with_nothing_on_them_arent_listed() {
         use SettingsTab::*;
-        assert_eq!(SettingsTab::all(false, false, []), [General, Notifications, About]);
-        assert_eq!(SettingsTab::all(true, true, []), [General, Threads, Notifications, Plugins, About]);
+        assert_eq!(SettingsTab::all(false, false, false, []), [General, Notifications, About]);
+        assert_eq!(SettingsTab::all(true, true, false, []), [General, Threads, Notifications, Plugins, About]);
         // Plugin fields bring their page, in the pages' order.
-        assert_eq!(SettingsTab::all(false, true, [Developer, Threads, Notifications]), [General, Threads, Notifications, Plugins, Developer, About]);
+        assert_eq!(SettingsTab::all(false, true, false, [Developer, Threads, Notifications]), [General, Threads, Notifications, Plugins, Developer, About]);
     }
 
     #[test]

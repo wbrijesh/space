@@ -1,0 +1,345 @@
+// Generated from crates/space-mobile by `just mobile-protocol`. Do not edit: change the Rust types.
+
+export const MOBILE_PROTOCOL = 1;
+export const HELLO = "hello";
+export const PAIR = "pair";
+export const SIGN_IN = "signIn";
+export const THREADS = "threads";
+export const OPEN = "open";
+export const CLOSE = "close";
+export const NEW_THREAD = "newThread";
+export const SEND = "send";
+export const STOP = "stop";
+export const UNQUEUE = "unqueue";
+export const ANSWER = "answer";
+export const UPDATE = "update";
+export const CONFIGURE = "configure";
+export const PROJECTS = "projects";
+export const PING = "ping";
+export const THREADS_CHANGED = "threadsChanged";
+export const THREAD_CHANGED = "threadChanged";
+export const NOT_SIGNED_IN = -32010;
+export const BAD_CODE = -32011;
+export const UNKNOWN_DEVICE = -32012;
+export const NO_THREAD = -32013;
+export const CANT_NOW = -32014;
+export const SLOW_DOWN = -32015;
+
+/**
+ * The app's first message: `{"space":"hello"}`.
+ */
+
+export type Hello = { space: string, };
+
+/**
+ * The server's answer, sent to anyone who says hello: nothing in it is private.
+ */
+
+export type Welcome = { space: string, 
+/**
+ * The [`crate::MOBILE_PROTOCOL`] this Mac speaks.
+ */
+protocol: number, 
+/**
+ * Space's build on this Mac ("0.1.7", or a commit for a development build).
+ */
+build: string, 
+/**
+ * A newer build of Space is ready on this Mac (the app suggests switching to it).
+ */
+updateReady: boolean, };
+
+export type PairParams = { 
+/**
+ * The code the Mac shows (in its QR code, or typed).
+ */
+code: string, 
+/**
+ * What the Mac lists the phone as ("iPhone", from the app).
+ */
+deviceName: string, };
+
+export type Paired = { 
+/**
+ * Signs in from now on ([`SIGN_IN`]). Kept on the phone; the Mac keeps only its hash.
+ */
+token: string, 
+/**
+ * The Mac's name, to list it by on the phone.
+ */
+macName: string, };
+
+export type SignInParams = { token: string, };
+
+export type SignedIn = { macName: string, 
+/**
+ * What the agent offers, for the model and effort pickers.
+ */
+agent: AgentOffer, };
+
+/**
+ * The models and efforts the agent offers ([`ConfigureParams`] picks from them).
+ */
+
+export type AgentOffer = { models: Array<Choice>, efforts: Array<Choice>, };
+
+/**
+ * One choice in a picker.
+ */
+
+export type Choice = { id: string, 
+/**
+ * As the Mac shows it ("Opus 5.5", "Medium").
+ */
+label: string, };
+
+export type ThreadsParams = { 
+/**
+ * The phone's time zone, minutes ahead of UTC: the list's date headers are by its days.
+ * Also used for [`THREADS_CHANGED`] on this connection.
+ */
+utcOffsetMinutes: number, };
+
+/**
+ * The sidebar, as the Mac shows it: open threads (pinned first, then newest first) and done
+ * ones (last done first), each with the date header of the section it starts, if any.
+ */
+
+export type ThreadList = { open: Array<ThreadRow>, done: Array<ThreadRow>, };
+
+export type ThreadRow = { id: string, title: string, 
+/**
+ * The folder it works in, with `~` for home.
+ */
+project: string, 
+/**
+ * The folder's name.
+ */
+projectName: string, 
+/**
+ * The date section this row starts ("Today", "Pinned", "October"), if it starts one.
+ */
+header: string | null, pinned: boolean, 
+/**
+ * When it was marked done (Unix ms); `None`: open.
+ */
+doneMs: number | null, 
+/**
+ * A turn is running.
+ */
+running: boolean, 
+/**
+ * It waits for an answer to a permission request.
+ */
+needsYou: boolean, };
+
+export type ThreadRef = { threadId: string, };
+
+/**
+ * What an open thread's view became.
+ */
+
+export type ThreadChanged = { threadId: string, change: ViewChange, };
+
+export type NewThreadParams = { 
+/**
+ * One of [`PROJECTS`]'s paths.
+ */
+project: string, };
+
+export type Project = { 
+/**
+ * As [`NewThreadParams::project`] takes it.
+ */
+path: string, 
+/**
+ * With `~` for home.
+ */
+label: string, name: string, };
+
+export type SendParams = { threadId: string, 
+/**
+ * The message's id, made by the app (a UUID). A message sent twice with one id is sent once.
+ */
+messageId: string, text: string, };
+
+export type Sent = { 
+/**
+ * It waits for the running turn to end (it's in the view's `queued` until then).
+ */
+queued: boolean, };
+
+export type UnqueueParams = { threadId: string, messageId: string, };
+
+export type AnswerParams = { threadId: string, 
+/**
+ * The view's [`crate::view::Block::Permission`] `requestId`.
+ */
+requestId: number, 
+/**
+ * One of its options; `None`: dismiss it (the call doesn't run).
+ */
+optionId: string | null, };
+
+/**
+ * Changes to a thread's summary; what's absent stays.
+ */
+
+export type UpdateParams = { threadId: string, pinned: boolean | null, 
+/**
+ * `true`: mark it done (its turn stops); `false`: reopen it.
+ */
+done: boolean | null, 
+/**
+ * A name of your own (as ⌘R on the Mac).
+ */
+title: string | null, };
+
+export type ConfigureParams = { threadId: string, 
+/**
+ * One of [`AgentOffer::models`].
+ */
+model: string | null, 
+/**
+ * One of [`AgentOffer::efforts`].
+ */
+effort: string | null, };
+
+/**
+ * A thread, whole.
+ */
+
+export type ThreadView = { head: ThreadHead, blocks: Array<Block>, };
+
+/**
+ * Everything about a thread but its transcript.
+ */
+
+export type ThreadHead = { id: string, title: string, project: string, projectName: string, pinned: boolean, done: boolean, 
+/**
+ * A turn is running: the composer offers Stop, and a message sent now waits for it.
+ */
+running: boolean, 
+/**
+ * The row at the end of the transcript while it works and nothing else says so:
+ * "Working…", "Starting…", or why the request waits ("Waiting for the network…").
+ */
+activity: string | null, 
+/**
+ * Messages waiting for the turn to end, oldest first.
+ */
+queued: Array<QueuedMessage>, 
+/**
+ * The plan shown above the composer.
+ */
+plan: Array<PlanStep> | null, 
+/**
+ * The model and effort the thread is on (unknown until its agent said).
+ */
+model: Choice | null, effort: Choice | null, 
+/**
+ * Why the thread can't go on (its session couldn't be made, say).
+ */
+problem: string | null, };
+
+export type QueuedMessage = { id: string, text: string, };
+
+export type PlanStep = { text: string, 
+/**
+ * `pending`, `in_progress` or `completed`.
+ */
+status: string, };
+
+/**
+ * One block of the transcript. `key` names it for as long as it's there.
+ */
+
+export type Block = { "kind": "user", key: string, text: string, 
+/**
+ * Text it quoted from the transcript.
+ */
+quote: string | null, 
+/**
+ * Pictures and long pastes that went with it (not shown on the phone yet).
+ */
+images: number, pastes: number, 
+/**
+ * Files attached, by name.
+ */
+files: Array<string>, 
+/**
+ * It went to the running turn.
+ */
+steered: boolean, atMs: number | null, } | { "kind": "reply", key: string, markdown: string, } | { "kind": "section", key: string, 
+/**
+ * "Read 4 files, ran 3 commands +2 more" (the first three kinds).
+ */
+label: string, 
+/**
+ * Every kind, for when it's open.
+ */
+fullLabel: string, 
+/**
+ * How many of its calls failed.
+ */
+failed: number, 
+/**
+ * Its turn is at it now (a spinner, and the label in the present tense).
+ */
+live: boolean, 
+/**
+ * Open unless the phone opened or folded it by hand.
+ */
+open: boolean, rows: Array<Block>, } | { "kind": "thought", key: string, text: string, 
+/**
+ * Still coming.
+ */
+live: boolean, } | { "kind": "tool", key: string, 
+/**
+ * "Bash", "Read"…
+ */
+name: string, 
+/**
+ * The command, path or pattern.
+ */
+detail: string, 
+/**
+ * `read`, `edit`, `execute`, `search`… (`other` when unknown).
+ */
+toolKind: string, status: ToolState, 
+/**
+ * Why it was blocked or is held.
+ */
+note: string | null, 
+/**
+ * Its first lines of output.
+ */
+output: string, 
+/**
+ * Lines of output not shown.
+ */
+moreLines: number, } | { "kind": "answered", key: string, line: string, allowed: boolean, } | { "kind": "plan", key: string, steps: Array<PlanStep>, } | { "kind": "permission", key: string, requestId: number, 
+/**
+ * "Permission needed", or "Check this call" when a guard asks.
+ */
+heading: string, name: string, detail: string, 
+/**
+ * Why a guard asks.
+ */
+reason: string | null, options: Array<PermissionChoice>, } | { "kind": "error", key: string, text: string, } | { "kind": "divider", key: string, note: string, } | { "kind": "turnEnd", key: string, atMs: number | null, durationMs: number | null, tokens: number | null, };
+
+export type ToolState = "pending" | "running" | "done" | "failed" | "held" | "blocked";
+
+export type PermissionChoice = { id: string, name: string, allow: boolean, };
+
+/**
+ * What an open thread's view became.
+ */
+
+export type ViewChange = { 
+/**
+ * The new head, when it changed.
+ */
+head: ThreadHead | null, blocks: BlocksChange, };
+
+export type BlocksChange = { "kind": "same" } | { "kind": "replace", from: number, blocks: Array<Block>, } | { "kind": "appendText", index: number, text: string, };

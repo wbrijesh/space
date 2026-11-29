@@ -142,6 +142,16 @@ pub enum HostEvent {
     /// A new build of Space is on its way, ready, or gone (the app's server says; see
     /// `space_core::remote::Update`).
     UpdateChanged,
+    /// A thread's summary changed on a phone (renamed, pinned, done, reopened), or a thread was
+    /// made there (the app's server says; [`crate::remote::THREAD_META`]).
+    ThreadMetaChanged { meta: crate::protocol::service::ThreadMeta },
+    /// A phone's message opened a session for a thread (`new_conversation`: its saved one
+    /// couldn't be loaded) ([`crate::remote::SESSION_OPENED`]).
+    SessionOpened { live: crate::remote::LiveSession, agent: crate::remote::AgentInfo, new_conversation: bool },
+    /// The messages waiting for a session's turn changed ([`crate::remote::QUEUE_CHANGED`]).
+    QueueChanged { session_id: SessionId, queued: Vec<crate::remote::Queued> },
+    /// Space on your phone changed (the app's server says; [`crate::remote::MobileState`]).
+    MobileChanged,
 }
 
 /// One plugin setting as the Settings page shows it.
@@ -247,8 +257,8 @@ struct HostInner {
     launches: Mutex<HashMap<String, u64>>,
     /// Started agents by plugin id (the app owns them).
     agents: Mutex<HashMap<String, Weak<AgentInner>>>,
-    /// The session Space is frontmost on ([`Host::set_watching`]).
-    watching: Mutex<Option<SessionId>>,
+    /// The sessions someone is looking at ([`Host::set_watching_all`]).
+    watching: Mutex<std::collections::HashSet<SessionId>>,
     /// Where terminal output goes ([`Host::set_terminal_sink`]).
     terminal_sink: Mutex<Option<TerminalSink>>,
     /// Threads being saved as they happen ([`saving`]).
@@ -283,7 +293,7 @@ impl Host {
                 statuses: Mutex::new(HashMap::new()),
                 launches: Mutex::new(HashMap::new()),
                 agents: Mutex::new(HashMap::new()),
-                watching: Mutex::new(None),
+                watching: Mutex::new(Default::default()),
                 terminal_sink: Mutex::new(None),
                 savers: Mutex::new(HashMap::new()),
                 me: std::sync::OnceLock::new(),

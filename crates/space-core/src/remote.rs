@@ -30,6 +30,14 @@ pub const STATE: &str = "state";
 pub const TERMINAL_DATA: &str = "terminal.data";
 /// Notification: the server is quitting (Quit Server): the app quits too.
 pub const QUITTING: &str = "server.quitting";
+/// Notification: a thread's summary ([`crate::protocol::service::ThreadMeta`]) changed on a
+/// phone (renamed, pinned, done, reopened), or a thread was made there.
+pub const THREAD_META: &str = "thread.meta";
+/// Notification: `(LiveSession, AgentInfo, new_conversation)`: a phone's message opened a session
+/// for a thread (`new_conversation`: its saved one couldn't be loaded, so it goes on in a new one).
+pub const SESSION_OPENED: &str = "session.opened";
+/// Notification: `(session id, Vec<Queued>)`: the messages waiting for a session's turn changed.
+pub const QUEUE_CHANGED: &str = "queue.changed";
 
 /// What the app reads without asking: a copy kept current by [`STATE`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -50,6 +58,66 @@ pub struct HostState {
     pub project_dir: PathBuf,
     /// A new build of Space, while one is on its way or ready.
     pub update: Option<Update>,
+    /// Space on your phone: whether it can be used, and the phones paired.
+    #[serde(default)]
+    pub mobile: MobileState,
+}
+
+/// Space on your phone, as Settings shows it. The phone app talks to this Mac over Tailscale
+/// (`space_mobile`); the server keeps this current.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MobileState {
+    /// This server can serve phones (it keeps a Space folder): Settings has a Mobile page.
+    #[serde(default)]
+    pub available: bool,
+    /// Turned on in Settings (kept across restarts).
+    pub enabled: bool,
+    /// What Tailscale on this Mac allows, last time it was looked at.
+    pub tailscale: Tailscale,
+    /// Phones reach Space at this address (`wss://…`), while it's on and served.
+    pub address: Option<String>,
+    /// Why turning it on didn't work.
+    pub error: Option<String>,
+    /// A code to pair a phone with, while one is shown.
+    pub pairing: Option<Pairing>,
+    pub devices: Vec<MobileDevice>,
+}
+
+/// Whether Tailscale lets phones reach this Mac.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub enum Tailscale {
+    /// Not looked at yet.
+    #[default]
+    Unknown,
+    NotInstalled,
+    /// Installed, but not connected (or signed out).
+    Off,
+    /// Connected, but the tailnet doesn't issue HTTPS certificates (or MagicDNS is off).
+    NoHttps,
+    /// Ready: this Mac's name on the tailnet (`mac.tailnet.ts.net`).
+    Ready { host: String },
+}
+
+/// A pairing code, shown on the Mac until it's used or it expires.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pairing {
+    /// As typed on the phone ("K7QX-M2TD").
+    pub code: String,
+    /// What the QR code holds: the phone app's pairing link, with the Mac's address and the code.
+    pub link: String,
+    /// Unix ms.
+    pub expires_ms: u64,
+}
+
+/// A paired phone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MobileDevice {
+    pub id: String,
+    pub name: String,
+    pub paired_ms: u64,
+    pub last_seen_ms: Option<u64>,
+    /// Connected now.
+    pub connected: bool,
 }
 
 /// A new build of Space: found, being built (development) or downloaded (release), ready to

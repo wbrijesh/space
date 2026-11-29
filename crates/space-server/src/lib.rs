@@ -22,6 +22,7 @@ use space_plugin::rpc::{self, Peer, RpcError};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 pub mod keeper_host;
+pub mod mobile;
 pub mod updates;
 #[cfg(target_os = "macos")]
 pub mod menubar;
@@ -50,6 +51,10 @@ pub struct Server {
     queues: Mutex<HashMap<String, Vec<Queued>>>,
     /// What `server.apply_update` does (`true`: when idle).
     on_apply: OnceLock<Box<dyn Fn(bool) + Send + Sync>>,
+    /// Space on your phone (a server that keeps a Space folder).
+    pub(crate) mobile: OnceLock<Arc<mobile::Hub>>,
+    /// One agent start at a time (an app's and a phone's at once would make two).
+    agent_start: tokio::sync::Mutex<()>,
 }
 
 /// The plugin choices an app last gave ([`Server::config_file`]).
@@ -57,6 +62,10 @@ pub struct Server {
 pub struct SavedConfig {
     pub disabled: Vec<String>,
     pub text_settings: std::collections::BTreeMap<String, space_protocol::service::SettingValues>,
+    /// What a new thread's session is switched to (Settings' default model and effort), for
+    /// threads started without the app (on a phone).
+    #[serde(default)]
+    pub thread_defaults: Option<space_protocol::ConfigureSession>,
 }
 
 struct Entry {
@@ -76,6 +85,8 @@ struct Conn {
     last_state: Mutex<Option<HostState>>,
     /// The app's build, as it said hello.
     version: Mutex<Option<String>>,
+    /// The session this app is frontmost on.
+    watching: Mutex<Option<String>>,
 }
 
 impl Conn {
@@ -130,7 +141,12 @@ impl Server {
             update: Mutex::new(None),
             on_apply: OnceLock::new(),
             queues: Mutex::new(HashMap::new()),
+            mobile: OnceLock::new(),
+            agent_start: tokio::sync::Mutex::new(()),
         });
+        if let Some(dir) = host.space_dir() {
+            let _ = server.mobile.set(mobile::Hub::start(&server, dir));
+        }
         {
             let weak = Arc::downgrade(&server);
             host.set_terminal_sink(Arc::new(move |id, seq, data| {
@@ -150,6 +166,11 @@ impl Server {
 
     pub fn host(&self) -> &Host {
         &self.host
+    }
+
+    /// Space on your phone, for a server that keeps a Space folder.
+    pub fn mobile(&self) -> Option<&Arc<mobile::Hub>> {
+        self.mobile.get()
     }
 
     /// Give the host the plugin choices the last app made, and start the service plugins.
@@ -227,6 +248,7 @@ impl Server {
             opening: Mutex::new(HashSet::new()),
             last_state: Mutex::new(None),
             version: Mutex::new(None),
+            watching: Mutex::new(None),
         });
         let handler: rpc::RequestHandler = {
             let (server, conn) = (self.clone(), conn.clone());
@@ -245,7 +267,7 @@ impl Server {
         let notes: rpc::NotificationHandler = {
             let (server, conn) = (self.clone(), conn.clone());
             Arc::new(move |method, params| {
-                server.handle_note(&method, params);
+                server.handle_note(&conn, &method, params);
                 server.push_state(&conn);
             })
         };
@@ -254,6 +276,7 @@ impl Server {
         self.conns.lock().unwrap().push(conn.clone());
         let _ = task.await;
         self.conns.lock().unwrap().retain(|c| !Arc::ptr_eq(c, &conn));
+        self.update_watching();
         tracing::info!("an app disconnected");
     }
 
@@ -289,6 +312,9 @@ impl Server {
                             conn.opened.lock().unwrap().insert(thread_id.clone());
                         }
                     }
+                    if let Some(hub) = self.mobile.get() {
+                        hub.thread_opened(thread_id);
+                    }
                     continue;
                 }
                 HostEvent::Session { session_id, event: inner } => {
@@ -302,6 +328,9 @@ impl Server {
                     let thread = self.host.session_thread(session_id);
                     for conn in conns.iter().filter(|c| c.wants(thread.as_deref())) {
                         conn.notify(remote::EVENT, &event);
+                    }
+                    if let Some(hub) = self.mobile.get() {
+                        hub.session_event(session_id, thread.as_deref(), inner);
                     }
                     continue;
                 }
@@ -387,6 +416,7 @@ impl Server {
             has_share: host.has_share(),
             terminal_plugin: host.terminal_plugin(),
             project_dir: host.project_dir().to_path_buf(),
+            mobile: self.mobile.get().map(|m| m.state()).unwrap_or_default(),
             ..Default::default()
         };
         for p in &plugins {
@@ -431,10 +461,192 @@ impl Server {
             queue.remove(0)
         };
         self.write_sessions();
+        self.queue_changed(id);
         tokio::spawn(async move {
             // A failure ends the turn with the error, which the thread shows.
             let _ = session.prompt_with(next.input).await;
         });
+    }
+
+    // ----- shared by apps and phones ----------------------------------------------------------
+
+    /// Every app gets the state again (if it changed for it).
+    pub(crate) fn push_state_all(&self) {
+        for conn in self.conns() {
+            self.push_state(&conn);
+        }
+    }
+
+    /// A new build is ready to switch to.
+    pub(crate) fn update_ready(&self) -> bool {
+        self.update.lock().unwrap().as_ref().is_some_and(|u| u.stage == remote::UpdateStage::Ready)
+    }
+
+    /// Tell the host which sessions someone is looking at: each app's frontmost one, and the
+    /// threads open on phones.
+    pub(crate) fn update_watching(&self) {
+        let mut watched: HashSet<String> = self.conns().iter().filter_map(|c| c.watching.lock().unwrap().clone()).collect();
+        if let Some(hub) = self.mobile.get() {
+            let threads = hub.watched_threads();
+            let sessions = self.sessions.lock().unwrap();
+            watched.extend(sessions.iter().filter(|(_, e)| e.thread_id.as_ref().is_some_and(|t| threads.contains(t))).map(|(id, _)| id.clone()));
+        }
+        self.host.set_watching_all(watched);
+    }
+
+    /// Agent `plugin_id` has work: a turn running, a message waiting, a question for you, or a
+    /// phone that used it lately.
+    fn agent_busy(&self, plugin_id: &str) -> bool {
+        let queues = self.queues.lock().unwrap();
+        let hub = self.mobile.get();
+        let sessions = self.sessions.lock().unwrap();
+        hub.is_some_and(|h| h.phone_active())
+            || sessions.iter().filter(|(_, e)| e.plugin_id == plugin_id).any(|(id, e)| {
+                e.session.is_running() || queues.get(id).is_some_and(|q| !q.is_empty()) || hub.is_some_and(|h| h.waiting_in(id))
+            })
+    }
+
+    /// Agent `plugin_id`, started if it isn't running.
+    async fn running_agent(&self, plugin_id: &str) -> Result<AgentHandle> {
+        let _one = self.agent_start.lock().await;
+        if let Some(agent) = self.agents.lock().unwrap().get(plugin_id).filter(|a| a.is_running()).cloned() {
+            return Ok(agent);
+        }
+        let agent = self.host.start_agent(plugin_id).await?;
+        self.agents.lock().unwrap().insert(plugin_id.to_string(), agent.clone());
+        Ok(agent)
+    }
+
+    /// The agent threads run on: the first agent plugin that isn't turned off.
+    fn agent_plugin(&self) -> Option<String> {
+        self.host.plugins().into_iter().find(|p| p.manifest.is_agent() && !self.host.is_disabled(p.id())).map(|p| p.id().to_string())
+    }
+
+    /// Thread `thread`'s sessions that can take a message now.
+    pub(crate) fn thread_sessions(&self, thread: &str) -> Vec<Session> {
+        let sessions = self.sessions.lock().unwrap();
+        let mut found: Vec<&Entry> = sessions.values().filter(|e| e.thread_id.as_deref() == Some(thread) && e.session.agent().is_running()).collect();
+        found.sort_by(|a, b| a.session.id().cmp(b.session.id()));
+        found.into_iter().map(|e| e.session.clone()).collect()
+    }
+
+    /// Messages waiting in thread `thread`'s sessions, oldest first.
+    pub(crate) fn queued_for(&self, thread: &str) -> Vec<Queued> {
+        let ids: Vec<String> = self.thread_sessions(thread).iter().map(|s| s.id().to_string()).collect();
+        let queues = self.queues.lock().unwrap();
+        ids.iter().flat_map(|id| queues.get(id).cloned().unwrap_or_default()).collect()
+    }
+
+    /// A message waits for session `id`'s turn to end (it goes now if the turn just ended).
+    pub(crate) fn enqueue(&self, id: &str, queued: Queued) {
+        self.queues.lock().unwrap().entry(id.to_string()).or_default().push(queued);
+        self.write_sessions();
+        self.queue_changed(id);
+        self.send_next(id);
+    }
+
+    pub(crate) fn unqueue(&self, id: &str, message: &str) {
+        if let Some(queue) = self.queues.lock().unwrap().get_mut(id) {
+            queue.retain(|q| q.id != message);
+        }
+        self.write_sessions();
+        self.queue_changed(id);
+    }
+
+    /// Take every message waiting for session `id`.
+    pub(crate) fn take_queue(&self, id: &str) -> Vec<Queued> {
+        let taken = self.queues.lock().unwrap().remove(id).unwrap_or_default();
+        self.write_sessions();
+        self.queue_changed(id);
+        taken
+    }
+
+    /// Session `id`'s queue changed: the apps following its thread and the phones get it.
+    fn queue_changed(&self, id: &str) {
+        let queued = self.queues.lock().unwrap().get(id).cloned().unwrap_or_default();
+        let thread = self.host.session_thread(id);
+        for conn in self.conns().iter().filter(|c| c.wants(thread.as_deref())) {
+            conn.notify(remote::QUEUE_CHANGED, (id, &queued));
+        }
+        if let (Some(hub), Some(thread)) = (self.mobile.get(), thread) {
+            hub.thread_changed(&thread);
+        }
+    }
+
+    /// A thread's summary changed on a phone: the apps get it.
+    pub(crate) fn tell_apps_meta(&self, meta: &space_protocol::service::ThreadMeta) {
+        for conn in self.conns() {
+            conn.notify(remote::THREAD_META, meta);
+        }
+    }
+
+    /// A session for thread `meta` to send a message in: its saved conversation loaded again (or
+    /// a new one, with a divider, when that can't be), switched to the model it was on, or for a
+    /// thread's first message (`fresh`) to Settings' defaults. The apps following the thread get
+    /// it too.
+    pub(crate) async fn session_for_thread(&self, meta: &space_protocol::service::ThreadMeta, shown: Option<&space_core::SessionState>, fresh: bool) -> Result<Session> {
+        let plugin_id = self.agent_plugin().ok_or_else(|| anyhow!("no agent is installed"))?;
+        let agent = self.running_agent(&plugin_id).await?;
+        let cwd = PathBuf::from(&meta.project);
+        let thread = Some(meta.id.as_str());
+        let loaded = match &meta.session_id {
+            Some(id) if agent.can_load_session() && self.host.has_session_store() => {
+                match agent.load_session(id, &cwd, thread).await {
+                    Ok(s) => Some(s),
+                    Err(e) => {
+                        tracing::warn!("loading thread {}'s session for a phone failed: {e:#}", meta.id);
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        let new_conversation = loaded.is_none() && !fresh;
+        let session = match loaded {
+            Some(s) => s,
+            None => agent.new_session_in(&cwd, thread).await?,
+        };
+        if let Some(state) = shown.filter(|s| !s.items.is_empty()) {
+            session.seed_history(&state.items);
+        }
+        if let Some(mode) = &meta.mode {
+            session.set_permission_mode(mode.clone());
+        }
+        let request = if fresh {
+            self.config.lock().unwrap().thread_defaults.clone()
+        } else {
+            let status = shown.map(|s| s.status.clone()).unwrap_or_default();
+            let model = status.model.or_else(|| meta.model.clone());
+            (model.is_some() || status.thinking_level.is_some())
+                .then(|| space_protocol::ConfigureSession { provider: status.provider, model, thinking_level: status.thinking_level, ..Default::default() })
+        };
+        if let Some(request) = request {
+            configure_or_keep(&session, request).await;
+        }
+        let live = LiveSession {
+            session_id: session.id().to_string(),
+            plugin_id: plugin_id.clone(),
+            thread_id: Some(meta.id.clone()),
+            cwd: cwd.clone(),
+            running: session.is_running(),
+            mode: session.permission_mode(),
+            queued: Vec::new(),
+        };
+        self.sessions.lock().unwrap().insert(live.session_id.clone(), Entry { session: session.clone(), plugin_id, thread_id: Some(meta.id.clone()), cwd });
+        self.write_sessions();
+        if new_conversation {
+            // The thread goes on in a new conversation: what came before isn't in it.
+            self.host.record_event(&meta.id, &space_core::SessionEvent::NewSession);
+            if let Some(hub) = self.mobile.get() {
+                hub.session_event(&live.session_id, Some(&meta.id), &space_core::SessionEvent::NewSession);
+            }
+        }
+        let info = Self::agent_info(&agent);
+        for conn in self.conns() {
+            conn.notify(remote::SESSION_OPENED, (&live, &info, new_conversation));
+        }
+        self.update_watching();
+        Ok(session)
     }
 
     fn live_sessions(&self) -> Vec<LiveSession> {
@@ -523,7 +735,7 @@ impl Server {
 
     /// A call that needs no answer, handled at once and in order with the app's other calls
     /// (a setting before the services start, keys in the order typed).
-    fn handle_note(&self, method: &str, params: Value) {
+    fn handle_note(&self, conn: &Conn, method: &str, params: Value) {
         let host = &self.host;
         match method {
             "host.discover" => {
@@ -543,7 +755,12 @@ impl Server {
             }
             "host.set_watching" => {
                 let Ok((session_id,)) = args::<(Option<String>,)>(params) else { return };
-                host.set_watching(session_id);
+                *conn.watching.lock().unwrap() = session_id;
+                self.update_watching();
+            }
+            "host.set_thread_defaults" => {
+                let Ok((defaults,)) = args::<(Option<space_protocol::ConfigureSession>,)>(params) else { return };
+                self.save_config(|c| c.thread_defaults = defaults);
             }
             "host.answer_approval" => {
                 let Ok((id, approved)) = args::<(String, bool)>(params) else { return };
@@ -553,7 +770,10 @@ impl Server {
             }
             "host.save_thread_meta" => {
                 let Ok((meta,)) = args::<(space_protocol::service::ThreadMeta,)>(params) else { return };
-                host.save_thread_meta(meta);
+                host.save_thread_meta(meta.clone());
+                if let Some(hub) = self.mobile.get() {
+                    hub.meta_saved(meta);
+                }
             }
             "host.record_event" => {
                 let Ok((thread_id, event)) = args::<(String, space_core::SessionEvent)>(params) else { return };
@@ -573,6 +793,12 @@ impl Server {
             }
             "agent.stop" => {
                 let Ok((plugin_id,)) = args::<(String,)>(params) else { return };
+                // The app stops an agent it thinks is idle; it only sees its own threads. One a
+                // phone uses, or with work the app doesn't show, keeps going.
+                if self.agent_busy(&plugin_id) {
+                    tracing::info!("kept `{plugin_id}` running: it has work the app doesn't show");
+                    return;
+                }
                 if let Some(agent) = self.agents.lock().unwrap().remove(&plugin_id) {
                     agent.stop();
                 }
@@ -608,15 +834,11 @@ impl Server {
             }
             "session.unqueue" => {
                 let Ok((id, message)) = args::<(String, String)>(params) else { return };
-                if let Some(queue) = self.queues.lock().unwrap().get_mut(&id) {
-                    queue.retain(|q| q.id != message);
-                }
-                self.write_sessions();
+                self.unqueue(&id, &message);
             }
             "session.clear_queue" => {
                 let Ok((id,)) = args::<(String,)>(params) else { return };
-                self.queues.lock().unwrap().remove(&id);
-                self.write_sessions();
+                self.take_queue(&id);
             }
             "session.send_queued" => {
                 let Ok((id,)) = args::<(String,)>(params) else { return };
@@ -624,6 +846,11 @@ impl Server {
             }
             "session.release" => {
                 let Ok((id,)) = args::<(String,)>(params) else { return };
+                // A phone follows its thread: it stays.
+                let thread = self.host.session_thread(&id);
+                if thread.is_some_and(|t| self.mobile.get().is_some_and(|h| h.watched_threads().contains(&t))) {
+                    return;
+                }
                 let released = self.sessions.lock().unwrap().remove(&id).is_some();
                 if released {
                     self.write_sessions();
@@ -692,6 +919,35 @@ impl Server {
             "host.delete_thread" => {
                 let (id,): (String,) = args(params)?;
                 host.delete_thread(&id).await.map_err(internal)?;
+                if let Some(hub) = self.mobile.get() {
+                    hub.thread_deleted(&id);
+                }
+                ok(())
+            }
+            "mobile.check" => {
+                if let Some(hub) = self.mobile.get() {
+                    hub.check().await;
+                }
+                ok(())
+            }
+            "mobile.enable" => {
+                let (on,): (bool,) = args(params)?;
+                let hub = self.mobile.get().cloned().ok_or_else(|| RpcError::invalid_params("this server keeps no Space folder"))?;
+                hub.set_enabled(on).await;
+                ok(())
+            }
+            "mobile.pair" => {
+                let (show,): (bool,) = args(params)?;
+                if let Some(hub) = self.mobile.get() {
+                    if show { hub.new_code() } else { hub.cancel_code() }
+                }
+                ok(())
+            }
+            "mobile.forget" => {
+                let (id,): (String,) = args(params)?;
+                if let Some(hub) = self.mobile.get() {
+                    hub.forget(&id);
+                }
                 ok(())
             }
             "host.flush_saves" => {
@@ -748,15 +1004,7 @@ impl Server {
             "host.terminal_list" => ok(host.terminal_list().await.map_err(internal)?),
             "host.start_agent" => {
                 let (plugin_id,): (String,) = args(params)?;
-                let running = self.agents.lock().unwrap().get(&plugin_id).filter(|a| a.is_running()).cloned();
-                let agent = match running {
-                    Some(agent) => agent,
-                    None => {
-                        let agent = host.start_agent(&plugin_id).await.map_err(internal)?;
-                        self.agents.lock().unwrap().insert(plugin_id.clone(), agent.clone());
-                        agent
-                    }
-                };
+                let agent = self.running_agent(&plugin_id).await.map_err(internal)?;
                 ok(Self::agent_info(&agent))
             }
             "agent.logs" => {
@@ -783,6 +1031,11 @@ impl Server {
                 if let Some(t) = &thread_id {
                     conn.opened.lock().unwrap().insert(t.clone());
                 }
+                // Already open here (a phone loaded it, or the app asked again after it thought
+                // the agent slept): that one, not a second copy of the conversation.
+                if let Some(live) = self.live_sessions().into_iter().find(|s| s.session_id == session_id) {
+                    return ok(live);
+                }
                 let session = match &side_of {
                     Some(main) => agent.load_side_session(&session_id, main, &cwd, thread_id.as_deref()).await,
                     None => agent.load_session(&session_id, &cwd, thread_id.as_deref()).await,
@@ -793,10 +1046,8 @@ impl Server {
             "session.enqueue" => {
                 let (id, queued): (String, Queued) = args(params)?;
                 self.session(&id)?;
-                self.queues.lock().unwrap().entry(id.clone()).or_default().push(queued);
-                self.write_sessions();
                 // The turn ended before this arrived: it goes now.
-                self.send_next(&id);
+                self.enqueue(&id, queued);
                 ok(())
             }
             "session.prompt" => {
@@ -821,6 +1072,20 @@ impl Server {
                 ok(self.session(&id)?.configure(request).await.map_err(internal)?)
             }
             other => Err(RpcError::method_not_found(other)),
+        }
+    }
+}
+
+/// Switch a just-made session to `request`. When that fails (the model isn't offered now, say),
+/// keep the agent's model but still try the thinking level.
+async fn configure_or_keep(session: &Session, request: space_protocol::ConfigureSession) {
+    let level = request.thinking_level.clone().filter(|_| request.model.is_some());
+    if let Err(e) = session.configure(request).await {
+        tracing::info!("a phone's thread keeps the agent's model: {e:#}");
+        if let Some(level) = level
+            && let Err(e) = session.configure(space_protocol::ConfigureSession { thinking_level: Some(level), ..Default::default() }).await
+        {
+            tracing::info!("a phone's thread keeps the agent's thinking level: {e:#}");
         }
     }
 }

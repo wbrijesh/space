@@ -936,6 +936,11 @@ impl SpaceApp {
     fn on_host_event(&mut self, event: HostEvent, cx: &mut Context<Self>) {
         match event {
             HostEvent::ThreadOpened { .. } => {}
+            HostEvent::ThreadMetaChanged { meta } => self.phone_meta(meta, cx),
+            HostEvent::SessionOpened { live, agent, new_conversation } => self.phone_session(live, agent, new_conversation, cx),
+            HostEvent::QueueChanged { session_id, queued } => self.phone_queue(session_id, queued, cx),
+            // Settings ▸ Mobile shows it.
+            HostEvent::MobileChanged => cx.notify(),
             HostEvent::UpdateChanged => self.update_changed(cx),
             HostEvent::SaveFailed { message, .. } => {
                 self.banner = Some(format!("Couldn't save a thread (Space keeps trying): {message}"));

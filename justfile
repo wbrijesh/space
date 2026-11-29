@@ -159,3 +159,8 @@ smoke-stub prompt="hello, permission please":
 # Regenerate the TypeScript protocol bindings (plugins/claude-agent/src/generated) from the Rust types
 protocol:
     SPACE_WRITE_PROTOCOL=1 cargo test -p space-protocol typescript_bindings_are_current
+
+# Rewrite the phone app's TypeScript types (web/app/src/generated.ts) and protocol.lock from
+# crates/space-mobile; a change to what goes over the wire needs MOBILE_PROTOCOL bumped first
+mobile-protocol:
+    SPACE_WRITE_PROTOCOL=1 cargo test -p space-mobile typescript

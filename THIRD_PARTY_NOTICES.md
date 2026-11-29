@@ -270,6 +270,7 @@ this repository at `vendor/gpui-base`, with the changes described in its `SPACE_
 | darling | 0.24.1 | MIT |
 | darling_core | 0.24.1 | MIT |
 | darling_macro | 0.24.1 | MIT |
+| data-encoding | 2.11.1 | MIT |
 | data-url | 0.3.2 | MIT OR Apache-2.0 |
 | defmt | 1.2.0 | MIT OR Apache-2.0 |
 | defmt-macros | 1.2.0 | MIT OR Apache-2.0 |
@@ -627,6 +628,7 @@ this repository at `vendor/gpui-base`, with the changes described in its `SPACE_
 | pulp-wasm-simd-flag | 0.1.1 | MIT |
 | pxfm | 0.1.30 | BSD-3-Clause OR Apache-2.0 |
 | qoi | 0.4.1 | MIT/Apache-2.0 |
+| qrcodegen | 1.8.0 | MIT |
 | quick-error | 2.0.1 | MIT/Apache-2.0 |
 | quick-xml | 0.41.0 | MIT |
 | quinn | 0.11.12 | MIT OR Apache-2.0 |
@@ -722,6 +724,7 @@ this repository at `vendor/gpui-base`, with the changes described in its `SPACE_
 | serde_with | 3.24.0 | MIT OR Apache-2.0 |
 | serde_with_macros | 3.24.0 | MIT OR Apache-2.0 |
 | serial2 | 0.2.39 | BSD-2-Clause OR Apache-2.0 |
+| sha1 | 0.10.7 | MIT OR Apache-2.0 |
 | sha1_smol | 1.0.1 | BSD-3-Clause |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 |
 | sha2 | 0.11.1 | MIT OR Apache-2.0 |
@@ -797,6 +800,7 @@ this repository at `vendor/gpui-base`, with the changes described in its `SPACE_
 | tokio-macros | 2.7.2 | MIT |
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 |
 | tokio-socks | 0.5.3 | MIT |
+| tokio-tungstenite | 0.29.0 | MIT |
 | tokio-util | 0.7.20 | MIT |
 | toml | 0.8.23 | MIT OR Apache-2.0 |
 | toml | 0.9.12+spec-1.1.0 | MIT OR Apache-2.0 |
@@ -820,6 +824,7 @@ this repository at `vendor/gpui-base`, with the changes described in its `SPACE_
 | triomphe | 0.1.17 | MIT OR Apache-2.0 |
 | try-lock | 0.2.5 | MIT |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 |
+| tungstenite | 0.29.0 | MIT OR Apache-2.0 |
 | two-face | 0.4.5 | MIT OR Apache-2.0 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | uds_windows | 1.2.1 | MIT |

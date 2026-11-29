@@ -34,7 +34,7 @@ pub use host::{
 pub use secrets::Secrets;
 pub use session::{
     ImageRef, NEW_SESSION, PermissionDecision, PermissionKind, PermissionOption, PermissionRequest, PlanEntry, Rewind, SessionEvent, SessionId, SessionState,
-    TextRef, ToolCallInfo, ToolCallPatch, ToolStatus, TranscriptItem, UserInput, new_message_id,
+    TextRef, ToolCallInfo, ToolCallPatch, ToolStatus, TranscriptItem, UserInput, new_message_id, new_thread_id,
 };
 pub use space_protocol as protocol;
 

@@ -52,7 +52,13 @@ impl Host {
     /// The session Space is frontmost on (`None`: Settings, another app, no thread). Observers
     /// are told it (`watching`) with the events where it matters.
     pub fn set_watching(&self, session_id: Option<SessionId>) {
-        *self.inner.watching.lock().unwrap() = session_id;
+        self.set_watching_all(session_id);
+    }
+
+    /// The sessions someone is looking at: the Mac's frontmost one and the threads open on
+    /// phones (the server gathers them). Observers are told whether an event's session is one.
+    pub fn set_watching_all(&self, session_ids: impl IntoIterator<Item = SessionId>) {
+        *self.inner.watching.lock().unwrap() = session_ids.into_iter().collect();
     }
 }
 
@@ -60,7 +66,7 @@ impl HostInner {
     /// Tell observers what a session event means to them, if anything.
     pub(super) fn observe_session(&self, session_id: &str, event: &SessionEvent) {
         let id = || session_id.to_string();
-        let watching = || self.watching.lock().unwrap().as_deref() == Some(session_id);
+        let watching = || self.watching.lock().unwrap().contains(session_id);
         let finished = |status: Option<ToolStatus>| matches!(status, Some(ToolStatus::Completed | ToolStatus::Failed));
         let observed = match event {
             SessionEvent::Created { plugin_id, cwd } => Observed::SessionCreated {

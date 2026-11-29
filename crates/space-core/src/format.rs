@@ -330,6 +330,15 @@ pub fn date_headers<T>(items: impl IntoIterator<Item = T>, at: impl Fn(&T) -> u6
     items
 }
 
+/// The headers over the sidebar's open threads, one per row (pinned rows first, then the rest
+/// newest made first): "Pinned" over the first pinned one, then the date sections of the rest by
+/// when each was made ([`date_headers`]).
+pub fn open_list_headers(pinned: usize, created_ms: &[u64], now_ms: u64, offset_secs: i32) -> Vec<Option<String>> {
+    let pinned = pinned.min(created_ms.len());
+    let dates = date_headers(&created_ms[pinned..], |t| **t, now_ms, offset_secs);
+    (0..pinned).map(|ix| (ix == 0).then(|| "Pinned".to_string())).chain(dates.into_iter().map(|(_, h)| h)).collect()
+}
+
 /// The working row's label while the model request waits out a bad network.
 pub fn retry_label(retry: &crate::protocol::RetryState) -> String {
     use crate::protocol::RetryKind;
@@ -337,6 +346,36 @@ pub fn retry_label(retry: &crate::protocol::RetryState) -> String {
         RetryKind::Offline => "Waiting for the network…".into(),
         RetryKind::Retrying => format!("Connection lost · reconnecting (attempt {})…", retry.attempt),
         RetryKind::Busy => format!("Claude is busy · retrying (attempt {})…", retry.attempt),
+    }
+}
+
+/// The note on a turn's divider (a stopped turn, a new session, …).
+pub fn divider_note(reason: &str) -> String {
+    match reason {
+        "cancelled" => "Stopped".to_string(),
+        "max_tokens" | "max_turn_requests" => "Reply stopped at the output limit".to_string(),
+        "refusal" => "The model declined to continue".to_string(),
+        crate::NEW_SESSION => "Continuing in a new session, without the earlier context".to_string(),
+        other => format!("Turn ended: {other}"),
+    }
+}
+
+/// A permission card's heading: a guardrail's question, or the agent's own.
+pub fn permission_heading(request: &crate::PermissionRequest) -> &'static str {
+    if request.reason.is_some() { "Check this call" } else { "Permission needed" }
+}
+
+/// An answered permission's line ("Allow once · Bash ls"), and whether it allowed the call.
+pub fn permission_answer(request: &crate::PermissionRequest, decision: &crate::PermissionDecision) -> (String, bool) {
+    let title = request.tool_call.title.clone().unwrap_or_else(|| request.tool_call.id.clone());
+    let (name, detail) = tool_parts(&title);
+    match decision {
+        crate::PermissionDecision::Selected(id) => {
+            let opt = request.options.iter().find(|o| &o.id == id);
+            let label = opt.map_or(id.as_str(), |o| o.name.as_str());
+            (format!("{label} · {name} {detail}"), opt.is_some_and(|o| o.kind.is_allow()))
+        }
+        crate::PermissionDecision::Cancelled => (format!("Permission request cancelled · {name} {detail}"), false),
     }
 }
 

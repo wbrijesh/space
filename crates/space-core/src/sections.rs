@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use crate::{NEW_SESSION, ToolStatus, TranscriptItem};
+use crate::{NEW_SESSION, PlanEntry, SessionState, ToolStatus, TranscriptItem};
 
 /// Sections opened or folded by hand: open (`true`) or not, by the section's first item.
 pub type SectionOverrides = HashMap<usize, bool>;
@@ -110,6 +110,38 @@ pub fn work_sections(items: &[TranscriptItem], running: bool) -> Vec<WorkSection
         last.live = true;
     }
     out
+}
+
+/// A row of a section shows a spinner of its own while it's going: a thought still coming, a
+/// call running.
+pub fn row_going(item: &TranscriptItem) -> bool {
+    match item {
+        TranscriptItem::Thought(_) => true,
+        TranscriptItem::Tool(call) => call.status == ToolStatus::InProgress && tool_going(call),
+        _ => false,
+    }
+}
+
+/// The "Working…" row shows at the end of the transcript (or the retry row, while the request
+/// waits out a bad network): while a turn runs and nothing else says so. A live section shows
+/// the work going on (a spinner on its header, or on its one row while that row is going), a
+/// live thought its own "Thinking…" row, and a waiting permission its card.
+pub fn shows_working_row<'a>(state: &SessionState, sections: impl IntoIterator<Item = &'a WorkSection>) -> bool {
+    let items = &state.items;
+    state.running
+        && state.pending_permission().is_none()
+        && (state.retry.is_some() || !sections.into_iter().any(|s| s.live && s.single(items).is_none_or(|ix| row_going(&items[ix]))))
+        && (state.retry.is_some() || !matches!(items.last(), Some(TranscriptItem::Thought(_))))
+}
+
+/// The plan shown above the composer: the latest one, while it's from the last turn or has
+/// steps still to do.
+pub fn shown_plan(items: &[TranscriptItem]) -> Option<&[PlanEntry]> {
+    let at = items.iter().rposition(|i| matches!(i, TranscriptItem::Plan(_)))?;
+    let TranscriptItem::Plan(entries) = &items[at] else { return None };
+    let last_user = items.iter().rposition(|i| matches!(i, TranscriptItem::User { .. }));
+    let from_last_turn = last_user.is_none_or(|u| at > u);
+    (!entries.is_empty() && (from_last_turn || entries.iter().any(|e| e.status != "completed"))).then_some(entries.as_slice())
 }
 
 /// What a section did, by kind, in the order each kind first came: "Read 4 files, searched 2

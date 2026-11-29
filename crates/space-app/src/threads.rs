@@ -73,6 +73,8 @@ pub struct Thread {
     pub queued: Option<Queued>,
     /// Messages typed while the agent works, in order (see `queue`).
     pub pending: Vec<crate::queue::Pending>,
+    /// Messages the server was seen holding in this thread's queue (see `phone`).
+    pub server_queued: HashSet<String>,
     /// The turn was stopped: its queued messages go back into the composer when it's shown.
     pub restore_pending: bool,
     /// Permission mode picked for this thread (a `permission-modes` id); `None`: the default
@@ -177,6 +179,7 @@ impl Thread {
             attachments_dir: None,
             queued: None,
             pending: Vec::new(),
+            server_queued: HashSet::new(),
             restore_pending: false,
             mode: None,
             confirmed: HashSet::new(),
@@ -214,12 +217,7 @@ impl Thread {
     /// The plan shown above the composer: the latest one, while it's from the last turn or has
     /// steps still to do.
     pub fn shown_plan(&self) -> Option<&[PlanEntry]> {
-        let items = &self.state.items;
-        let at = items.iter().rposition(|i| matches!(i, TranscriptItem::Plan(_)))?;
-        let TranscriptItem::Plan(entries) = &items[at] else { return None };
-        let last_user = items.iter().rposition(|i| matches!(i, TranscriptItem::User { .. }));
-        let from_last_turn = last_user.is_none_or(|u| at > u);
-        (!entries.is_empty() && (from_last_turn || entries.iter().any(|e| e.status != "completed"))).then_some(entries.as_slice())
+        space_core::sections::shown_plan(&self.state.items)
     }
 
     pub fn title(&self) -> String {

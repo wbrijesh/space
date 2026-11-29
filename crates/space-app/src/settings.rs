@@ -187,6 +187,7 @@ impl SpaceApp {
         for (id, values) in &plugins.settings {
             self.host.set_text_settings(id, values.clone());
         }
+        self.send_thread_defaults();
         let host = self.host.clone();
         cx.spawn(async move |_, _| host.start_services().await).detach();
     }
@@ -194,7 +195,7 @@ impl SpaceApp {
     /// The Settings pages there are now (see `SettingsTab::all`).
     pub(crate) fn settings_tabs(&self) -> Vec<SettingsTab> {
         let placed = self.shown_plugin_settings().flat_map(|(_, states)| states.iter().map(|s| SettingsTab::from(s.field.page)));
-        SettingsTab::all(self.saving_threads(), !self.host.plugins().is_empty(), placed)
+        SettingsTab::all(self.saving_threads(), !self.host.plugins().is_empty(), self.host.mobile().available, placed)
     }
 
     /// The settings of each running plugin that's on, by plugin id.
@@ -221,7 +222,41 @@ impl SpaceApp {
 
     pub(crate) fn pick_settings_tab(&mut self, tab: SettingsTab, cx: &mut Context<Self>) {
         self.settings_tab = tab;
+        if tab == SettingsTab::Mobile {
+            self.mobile_check(cx);
+        }
         cx.notify();
+    }
+
+    // ----- Space on your phone (Settings ▸ Mobile; the server does it) --------------------------
+
+    /// Look at Tailscale again (the page was opened, or Check again).
+    pub(crate) fn mobile_check(&mut self, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        cx.spawn(async move |_, _| host.mobile_check().await).detach();
+    }
+
+    pub(crate) fn set_mobile(&mut self, on: bool, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        cx.spawn(async move |this, cx| {
+            if let Err(e) = host.mobile_enable(on).await {
+                let _ = this.update(cx, |this, cx| {
+                    this.banner = Some(format!("Couldn't change Space on your phone: {e:#}"));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn mobile_pair(&mut self, show: bool, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        cx.spawn(async move |_, _| host.mobile_pair(show).await).detach();
+    }
+
+    pub(crate) fn mobile_forget(&mut self, id: String, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        cx.spawn(async move |_, _| host.mobile_forget(&id).await).detach();
     }
 
     pub(crate) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -280,11 +315,13 @@ impl SpaceApp {
 
     pub(crate) fn set_default_model(&mut self, model: Option<ModelInfo>, cx: &mut Context<Self>) {
         self.settings.update(|s| s.new_threads.model = model.map(|m| ModelRef { provider: m.provider, id: m.id }));
+        self.send_thread_defaults();
         cx.notify();
     }
 
     pub(crate) fn set_default_thinking(&mut self, level: Option<String>, cx: &mut Context<Self>) {
         self.settings.update(|s| s.new_threads.thinking_level = level);
+        self.send_thread_defaults();
         cx.notify();
     }
 

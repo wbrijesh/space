@@ -453,10 +453,9 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
     // new-thread button shows it's the current one). Headers are drawn in a row's own element,
     // so the list keeps one element per row (⌘ numbers find rows by position).
     let listed: Vec<&Thread> = app.listed_threads().into_iter().filter_map(|key| app.thread(key)).collect();
-    let any_pinned = listed.first().is_some_and(|t| t.pinned_ms.is_some());
     let pinned = listed.iter().take_while(|t| t.pinned_ms.is_some()).count();
-    let dates = crate::pin::date_headers(&listed[pinned..], |t| t.created_ms);
-    let date_header = |ix: usize| ix.checked_sub(pinned).and_then(|i| dates.get(i)).and_then(|(_, h)| h.clone());
+    let created: Vec<u64> = listed.iter().map(|t| t.created_ms).collect();
+    let headers = format::open_list_headers(pinned, &created, crate::app::now_ms(), format::local_offset_secs());
     let rows: Vec<AnyElement> = listed
         .iter()
         .enumerate()
@@ -484,9 +483,7 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                 .on_pin(t.pinned_ms.is_some(), !t.is_empty(), cx.listener(move |this, _, _, cx| this.toggle_pin(key, cx)))
                 .on_rename(cx.listener(move |this, _, w, cx| this.rename_thread(key, w, cx)))
                 .on_done(cx.listener(move |this, _, w, cx| this.mark_done(key, w, cx)));
-            if ix == 0 && any_pinned {
-                div().child(section_header("Pinned", true)).child(row).into_any_element()
-            } else if let Some(label) = date_header(ix) {
+            if let Some(label) = headers.get(ix).cloned().flatten() {
                 div().child(section_header(label, ix == 0)).child(row).into_any_element()
             } else if ix > 0 && ix == pinned {
                 // One date section: no header, just a gap after the pinned threads.
@@ -1090,6 +1087,31 @@ fn settings(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>)
                 let _ = this.update(cx, |this, cx| this.set_keep_done_days(days, cx));
             })
         },
+        on_mobile: {
+            let this = cx.entity().downgrade();
+            Rc::new(move |on, _, cx| {
+                let _ = this.update(cx, |this, cx| this.set_mobile(on, cx));
+            })
+        },
+        on_mobile_check: {
+            let this = cx.entity().downgrade();
+            Rc::new(move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.mobile_check(cx));
+            })
+        },
+        on_mobile_pair: {
+            let this = cx.entity().downgrade();
+            Rc::new(move |show, _, cx| {
+                let _ = this.update(cx, |this, cx| this.mobile_pair(show, cx));
+            })
+        },
+        on_mobile_forget: {
+            let this = cx.entity().downgrade();
+            Rc::new(move |id, _, cx| {
+                let _ = this.update(cx, |this, cx| this.mobile_forget(id.to_string(), cx));
+            })
+        },
+        on_open_link: Rc::new(|url, _, _| crate::app::open_url(url.to_string())),
     };
     let s = &app.settings.settings;
     let page = SettingsPage::new(catalog)
@@ -1102,6 +1124,7 @@ fn settings(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>)
         .fields(fields)
         .plugins(plugin_rows)
         .build(space_core::build_info::current().version.clone(), space_core::build_info::current().detail())
+        .mobile(mobile_view(app))
         .tab(app.current_settings_tab())
         .handlers(handlers);
     div()
@@ -1118,6 +1141,15 @@ fn settings(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>)
                 .child(div().w_full().max_w(size::CONTENT_MAX_W).pt_8().pb_12().child(page)),
         )
         .into_any_element()
+}
+
+/// Space on your phone, for Settings ▸ Mobile: with the pairing link drawn as a QR code.
+fn mobile_view(app: &SpaceApp) -> space_ui::components::settings::MobileView {
+    let state = app.host.mobile();
+    let qr = state.pairing.as_ref().and_then(|p| qrcodegen::QrCode::encode_text(&p.link, qrcodegen::QrCodeEcc::Medium).ok()).map(|qr| {
+        (0..qr.size()).map(|y| (0..qr.size()).map(|x| qr.get_module(x, y)).collect()).collect()
+    });
+    space_ui::components::settings::MobileView { state, qr, now_ms: crate::app::now_ms() }
 }
 
 /// The fields of every plugin with settings that's on, each plugin's together, with the inputs

@@ -138,6 +138,16 @@ pub struct TextRef {
     pub chars: u64,
 }
 
+/// A new thread's id, which names its folder in the store: when it was made (Unix ms, in hex)
+/// and a random part ("1a2255956c3-4700fefe").
+pub fn new_thread_id() -> String {
+    use std::hash::{BuildHasher as _, Hasher as _};
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let mut random = std::collections::hash_map::RandomState::new().build_hasher();
+    random.write_u64(now);
+    format!("{now:x}-{:08x}", random.finish() as u32)
+}
+
 /// A new message id (a UUID, as agents take them).
 pub fn new_message_id() -> String {
     uuid::Uuid::new_v4().to_string()

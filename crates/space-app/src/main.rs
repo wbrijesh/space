@@ -33,6 +33,7 @@ mod devscript;
 mod drafts;
 mod notify;
 mod persist;
+mod phone;
 mod queue;
 mod recall;
 #[cfg(feature = "dev")]

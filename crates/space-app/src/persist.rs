@@ -15,7 +15,6 @@
 //! A side chat is saved the same way, its summary naming the thread it's beside (`side_of`): it
 //! isn't listed, opens with that thread, and is deleted with it.
 
-use std::hash::{BuildHasher as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -31,9 +30,7 @@ const QUIT_SAVE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// A new thread id: time-ordered and unique enough to name a folder.
 pub(crate) fn new_thread_id() -> String {
-    let mut random = std::collections::hash_map::RandomState::new().build_hasher();
-    random.write_u64(now_ms());
-    format!("{:x}-{:08x}", now_ms(), random.finish() as u32)
+    space_core::new_thread_id()
 }
 
 impl SpaceApp {

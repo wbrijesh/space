@@ -729,15 +729,8 @@ pub fn permission_card(request: &PermissionRequest, resolved: Option<&Permission
     let title = request.tool_call.title.clone().unwrap_or_else(|| request.tool_call.id.clone());
     let (name, detail) = format::tool_parts(&title);
     if let Some(decision) = resolved {
-        let (icon, line) = match decision {
-            PermissionDecision::Selected(id) => {
-                let opt = request.options.iter().find(|o| &o.id == id);
-                let allow = opt.is_some_and(|o| o.kind.is_allow());
-                let label = opt.map_or(id.as_str(), |o| o.name.as_str());
-                (if allow { IconName::Check } else { IconName::Close }, format!("{label} · {name} {detail}"))
-            }
-            PermissionDecision::Cancelled => (IconName::Close, format!("Permission request cancelled · {name} {detail}")),
-        };
+        let (line, allowed) = format::permission_answer(request, decision);
+        let icon = if allowed { IconName::Check } else { IconName::Close };
         return div()
             .flex()
             .items_center()
@@ -779,7 +772,7 @@ pub fn permission_card(request: &PermissionRequest, resolved: Option<&Permission
                 } else {
                     Icon::new(IconName::TriangleAlert).size(size::ICON)
                 })
-                .child(if request.reason.is_some() { "Check this call" } else { "Permission needed" }),
+                .child(format::permission_heading(request)),
         )
         .child(
             div()
@@ -892,13 +885,7 @@ pub fn retry_row(retry: &RetryState) -> Stateful<Div> {
 
 /// Centered hairline divider with a note (stopped turn, new session, …).
 pub fn turn_divider(reason: &str) -> Div {
-    let note = match reason {
-        "cancelled" => "Stopped".to_string(),
-        "max_tokens" | "max_turn_requests" => "Reply stopped at the output limit".to_string(),
-        "refusal" => "The model declined to continue".to_string(),
-        "new-session" => "Continuing in a new session, without the earlier context".to_string(),
-        other => format!("Turn ended: {other}"),
-    };
+    let note = format::divider_note(reason);
     div()
         .flex()
         .items_center()
@@ -1183,12 +1170,6 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
     if section.is_some_and(|(_, open)| open) {
         turn.push(section_body(section_items));
     }
-    // A section's one row shows a spinner of its own: a thought still coming, a call running.
-    let row_going = |item: &TranscriptItem| match item {
-        TranscriptItem::Thought(_) => true,
-        TranscriptItem::Tool(call) => call.status == ToolStatus::InProgress && super::turns::tool_going(call),
-        _ => false,
-    };
     // The running turn: no row until it ends.
     if !turn.is_empty() {
         out.push(div().flex().flex_col().children(turn).into_any_element());
@@ -1196,14 +1177,7 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
     if let Some((text_, extras)) = queued {
         out.push(div().mt(GAP).child(user_message(format!("pics-{key}-queued"), text_, extras, None, None)).into_any_element());
         out.push(div().mt(GAP).child(working_row("Starting agent…")).into_any_element());
-    } else if state.running
-        && state.pending_permission().is_none()
-        // A live section shows the work going on (a spinner on its header, or on its one row
-        // while that row is still going) unless the request waits.
-        && (state.retry.is_some() || !sections.values().any(|s| s.live && s.single(items).is_none_or(|ix| row_going(&items[ix]))))
-        // A live thought shows the spinner in its own "Thinking…" row (unless the request waits).
-        && (state.retry.is_some() || !matches!(items.last(), Some(TranscriptItem::Thought(_))))
-    {
+    } else if space_core::sections::shows_working_row(state, sections.values()) {
         // Spaced as a thought in its place would be.
         let gap = match prev {
             None => px(0.),

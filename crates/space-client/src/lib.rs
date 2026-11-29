@@ -419,6 +419,38 @@ impl Host {
         Ok(AgentHandle { host: self.clone(), info: Arc::new(info) })
     }
 
+    /// A proxy for a session the server opened for someone else (a phone), on `agent`.
+    pub fn session_on(&self, live: &LiveSession, agent: &AgentInfo) -> Session {
+        AgentHandle { host: self.clone(), info: Arc::new(agent.clone()) }.session_from(live)
+    }
+
+    /// The server's state for Space on your phone, and what Settings ▸ Mobile asks of it.
+    pub fn mobile(&self) -> remote::MobileState {
+        self.state(|s| s.mobile.clone())
+    }
+
+    pub async fn mobile_check(&self) -> Result<()> {
+        self.request("mobile.check", json!([])).await
+    }
+
+    pub async fn mobile_enable(&self, on: bool) -> Result<()> {
+        self.request("mobile.enable", json!([on])).await
+    }
+
+    /// Show a pairing code (`true`) or take it away.
+    pub async fn mobile_pair(&self, show: bool) -> Result<()> {
+        self.request("mobile.pair", json!([show])).await
+    }
+
+    pub async fn mobile_forget(&self, device_id: &str) -> Result<()> {
+        self.request("mobile.forget", json!([device_id])).await
+    }
+
+    /// What a new thread's session is switched to, for threads started without the app.
+    pub fn set_thread_defaults(&self, defaults: Option<ConfigureSession>) {
+        self.note("host.set_thread_defaults", json!([defaults]));
+    }
+
     /// A proxy for a session an earlier app left open.
     pub fn adopt_session(&self, live: &LiveSession) -> Option<Session> {
         let info = self.inner.welcome.agents.iter().find(|a| a.plugin_id == live.plugin_id)?;
@@ -460,12 +492,36 @@ impl Inner {
                 let _ = events.send(event);
             }
             remote::QUITTING => self.server_quitting.store(true, Ordering::SeqCst),
+            remote::THREAD_META => match serde_json::from_value(params) {
+                Ok(meta) => {
+                    let _ = events.send(HostEvent::ThreadMetaChanged { meta });
+                }
+                Err(e) => tracing::warn!("unreadable thread summary from the server: {e}"),
+            },
+            remote::SESSION_OPENED => match serde_json::from_value::<(LiveSession, AgentInfo, bool)>(params) {
+                Ok((live, agent, new_conversation)) => {
+                    let _ = events.send(HostEvent::SessionOpened { live, agent, new_conversation });
+                }
+                Err(e) => tracing::warn!("unreadable session from the server: {e}"),
+            },
+            remote::QUEUE_CHANGED => match serde_json::from_value::<(String, Vec<remote::Queued>)>(params) {
+                Ok((session_id, queued)) => {
+                    let _ = events.send(HostEvent::QueueChanged { session_id, queued });
+                }
+                Err(e) => tracing::warn!("unreadable queue from the server: {e}"),
+            },
             remote::STATE => match serde_json::from_value::<HostState>(params) {
                 Ok(state) => {
-                    let changed = self.state.lock().unwrap().update != state.update;
+                    let (changed, mobile) = {
+                        let old = self.state.lock().unwrap();
+                        (old.update != state.update, old.mobile != state.mobile)
+                    };
                     *self.state.lock().unwrap() = state;
                     if changed {
                         let _ = events.send(HostEvent::UpdateChanged);
+                    }
+                    if mobile {
+                        let _ = events.send(HostEvent::MobileChanged);
                     }
                 }
                 Err(e) => tracing::warn!("unreadable state from the server: {e}"),

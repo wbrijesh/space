@@ -1,0 +1,17 @@
+[package]
+name = "space-mobile"
+description = "What Space's phone app and the Space server say to each other, and the server's view of a thread for it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+space-core.workspace = true
+space-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# TypeScript bindings for the phone app (src/typescript.rs).
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+sha2 = "0.10"
