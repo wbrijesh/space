@@ -117,7 +117,7 @@ function Composer({ id, head }: { id: string; head: P.ThreadHead }) {
     const el = input.current;
     if (!el) return;
     el.style.height = "0px";
-    el.style.height = `${Math.min(el.scrollHeight, 8 * 22 + 16)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 8 * 22 + 14)}px`;
   }, [text]);
 
   const send = () => {
@@ -135,7 +135,7 @@ function Composer({ id, head }: { id: string; head: P.ThreadHead }) {
   const current = plan?.find((p) => p.status !== "completed");
 
   return (
-    <div className="safe-bottom shrink-0 border-t border-line bg-bg">
+    <div className="safe-bottom-tight shrink-0 border-t border-line bg-bg">
       <div className="mx-auto max-w-3xl px-3 pt-2">
         {plan && (
           <div className="mb-2">
@@ -159,14 +159,14 @@ function Composer({ id, head }: { id: string; head: P.ThreadHead }) {
             </button>
           </div>
         ))}
-        <div className="mb-2 flex items-end gap-2 rounded-[14px] border border-line bg-[#242424] py-1.5 pl-3.5 pr-1.5">
+        <div className="flex items-end gap-2 rounded-[14px] border border-line bg-[#242424] py-1.5 pl-3.5 pr-1.5">
           <textarea
             ref={input}
             rows={1}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={head.done ? "A message reopens this thread" : head.running ? "Queue a message" : "Message"}
-            className="max-h-48 min-h-[24px] flex-1 resize-none bg-transparent py-1 text-[16px] leading-[22px] text-ink outline-none placeholder:text-ink-3"
+            className="m-0 block max-h-48 min-h-9 flex-1 resize-none appearance-none border-0 bg-transparent p-0 py-[7px] text-[16px] leading-[22px] text-ink outline-none placeholder:text-ink-3"
             enterKeyHint="send"
           />
           {head.running && !text.trim() ? (

@@ -36,7 +36,9 @@ body { font-family: var(--font-sans); font-size: 15px; -webkit-font-smoothing: a
   flex-direction: column; overflow: hidden; }
 .safe-top { padding-top: env(safe-area-inset-top); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
-html.keyboard .safe-bottom { padding-bottom: 0; }
+/* Above the home indicator: it needs about 20 pt of the inset's 34, not all of it. */
+.safe-bottom-tight { padding-bottom: max(8px, calc(env(safe-area-inset-bottom) - 14px)); }
+html.keyboard .safe-bottom, html.keyboard .safe-bottom-tight { padding-bottom: 8px; }
 .scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
