@@ -190,9 +190,13 @@ pub mod size {
     /// The folder tree's column beside open files in the right pane.
     pub const PANE_TREE_W: Pixels = px(240.);
     pub const SIDEBAR_W: Pixels = px(316.);
-    /// Width reserved for the macOS traffic lights (at x=13, ~52px wide) plus a gap before
-    /// the first title-bar button.
+    /// Width reserved for the macOS traffic lights (at x=13, 60px wide) plus a gap before
+    /// the first title-bar button, while the window shows them (not in fullscreen).
     pub const TRAFFIC_LIGHTS_W: Pixels = px(76.);
+    /// The title bar's left inset in fullscreen, where macOS hides the traffic lights (they come
+    /// down with the menu bar): Back sits centered over the activity bar's icons,
+    /// `(ACTIVITY_W - ICON_BUTTON) / 2`.
+    pub const FULLSCREEN_INSET: Pixels = px((44. - 28.) / 2.);
     pub const CONTENT_MAX_W: Pixels = px(760.);
     /// The chat's narrowest: a narrowing window closes the right pane, then the sidebar, to keep it.
     pub const CHAT_MIN_W: Pixels = px(600.);
@@ -438,5 +442,11 @@ mod tests {
         let theme = super::syntax_theme();
         assert_eq!(theme.name, "Space", "fell back to the default theme");
         assert!(theme.keyword.is_some() && theme.string.is_some());
+    }
+
+    #[test]
+    fn fullscreen_inset_centers_back_over_the_activity_bar() {
+        use super::size::*;
+        assert_eq!(FULLSCREEN_INSET, (ACTIVITY_W - ICON_BUTTON) / 2.);
     }
 }

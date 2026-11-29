@@ -103,7 +103,9 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     } else {
         app.current().map(|t| t.title()).unwrap_or_default()
     };
+    // Entering and leaving fullscreen resize the window, which renders it again.
     let title_bar = TitleBar::new(title, nav, content_x)
+    .fullscreen(window.is_fullscreen())
     .when_some((!app.show_settings).then(|| app.share_view(cx)).flatten(), |b, s| b.share(s))
     .when_some((!app.show_settings).then(|| app.open_in_view(cx)).flatten(), |b, o| b.open_in(o))
     // The trajectory's button: with a trajectory plugin, on a thread that has started.

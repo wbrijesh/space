@@ -78,15 +78,18 @@ const NAV_W: f32 = 2. * 28. + 2.;
 /// The title's inset from the content's left edge.
 const TITLE_INSET: f32 = 8.;
 
-/// The window's title bar: the traffic lights' room, back and forward, the title over the
-/// content (it glides with the sidebar, but never under back and forward), then Open in, the
-/// trajectory, Share and the right pane.
+/// The window's title bar: the traffic lights' room (while the window shows them), back and
+/// forward, the title over the content (it glides with the sidebar, but never under back and
+/// forward), then Open in, the trajectory, Share and the right pane.
 #[derive(IntoElement)]
 pub struct TitleBar {
     title: SharedString,
     nav: TitleBarNav,
     /// Where the content panel starts (window x): the title lines up just inside it.
     content_x: f32,
+    /// The window is fullscreen: macOS hides the traffic lights (they come down with the menu
+    /// bar, over this bar), so their room goes too.
+    fullscreen: bool,
     /// The right pane's button: whether the pane is open, and the toggle.
     right_pane: Option<(bool, ClickHandler)>,
     /// Share the thread by link.
@@ -99,7 +102,13 @@ pub struct TitleBar {
 
 impl TitleBar {
     pub fn new(title: impl Into<SharedString>, nav: TitleBarNav, content_x: f32) -> Self {
-        Self { title: title.into(), nav, content_x, right_pane: None, share: None, open_in: None, trajectory: None }
+        Self { title: title.into(), nav, content_x, fullscreen: false, right_pane: None, share: None, open_in: None, trajectory: None }
+    }
+
+    /// In a fullscreen window: no room for the traffic lights.
+    pub fn fullscreen(mut self, fullscreen: bool) -> Self {
+        self.fullscreen = fullscreen;
+        self
     }
 
     /// The share button, between the trajectory's and the right pane's.
@@ -129,14 +138,15 @@ impl TitleBar {
 
 impl RenderOnce for TitleBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let nav_end = f32::from(size::TRAFFIC_LIGHTS_W) + NAV_W;
+        let inset = if self.fullscreen { size::FULLSCREEN_INSET } else { size::TRAFFIC_LIGHTS_W };
+        let nav_end = f32::from(inset) + NAV_W;
         let title_x = (self.content_x + TITLE_INSET).max(nav_end + TITLE_INSET);
         drag_region(div().id("titlebar"), "titlebar", window, cx)
             .h(size::TITLE_BAR_H)
             .flex_none()
             .flex()
             .items_center()
-            .pl(size::TRAFFIC_LIGHTS_W)
+            .pl(inset)
             .pr(size::PANEL_INSET)
             .child(self.nav.buttons())
             .child(div().flex_none().w(px(title_x - nav_end)))
@@ -174,9 +184,16 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
             .right_pane(false, Rc::new(|_, _, _| {}))
     };
     vec![
-        ComponentPreview::new(Area::Shell, "Title bar", "Across the window; the traffic lights sit in its left inset.")
+        ComponentPreview::new(Area::Shell, "Title bar", "Across the window; the traffic lights sit in its left inset (none in fullscreen).")
             .stacked()
             .example(Example::new("with sidebar", move |_, _| tools(false).into_any_element()).width(px(1100.)))
+            .example(Example::new("fullscreen", move |_, _| tools(false).fullscreen(true).into_any_element()).width(px(1100.)))
+            .example(
+                Example::new("fullscreen, sidebar hidden", move |_, _| {
+                    TitleBar::new(title, TitleBarNav::inert(true, true), f32::from(size::ACTIVITY_W)).fullscreen(true).into_any_element()
+                })
+                .width(px(1100.)),
+            )
             .example(Example::new("trajectory shown", move |_, _| tools(true).into_any_element()).width(px(1100.)))
             .example(
                 Example::new("sidebar hidden", move |_, _| {
