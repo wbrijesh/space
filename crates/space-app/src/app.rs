@@ -184,7 +184,8 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
             // Maximize the right pane, from anywhere (the terminal would take the key otherwise).
             KeyBinding::new("cmd-shift-enter", MaximizePane, None),
             KeyBinding::new("cmd-shift-enter", MaximizePane, Some("Terminal")),
-            KeyBinding::new("cmd-w", MarkDone, None),
+            // ⇧⌘W, not ⌘W: a stray ⌘W (meant for a tab) shouldn't send the thread away.
+            KeyBinding::new("cmd-shift-w", MarkDone, None),
             // ⌘⌫ deletes the done thread being read. Text fields keep their own ⌘⌫ (delete to
             // the line's start): bound after, at the same depth, so they win; an empty composer
             // passes it on (`view.rs`). The terminal sends it to the shell.

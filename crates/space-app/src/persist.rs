@@ -261,14 +261,14 @@ impl SpaceApp {
         .detach();
     }
 
-    /// ⌘W, the row's archive button or its menu: mark a thread done. It leaves the sidebar at
+    /// ⇧⌘W, the row's archive button or its menu: mark a thread done. It leaves the sidebar at
     /// once, and the notice offers Undo. Only when threads aren't saved (it couldn't be reopened)
     /// does it ask first. A thread with nothing in it just goes.
     pub(crate) fn mark_done(&mut self, key: u64, window: &mut Window, cx: &mut Context<Self>) {
         // A done thread opened to read is done already.
         let Some(thread) = self.thread(key).filter(|t| t.done_ms.is_none()) else { return };
         if thread.is_empty() {
-            // ⌘W on a new thread: nothing to keep (the empty thread would only come back).
+            // ⇧⌘W on a new thread: nothing to keep (the empty thread would only come back).
             if self.threads.iter().any(|t| t.key != key) {
                 self.finish_thread(key, window, cx);
             }
@@ -299,7 +299,7 @@ impl SpaceApp {
         self.done_notice(id, title, stopped, cx);
     }
 
-    /// ⌘W: mark the selected thread done.
+    /// ⇧⌘W: mark the selected thread done.
     pub(crate) fn mark_current_done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(key) = self.selected.filter(|_| !self.show_settings) {
             self.mark_done(key, window, cx);

@@ -242,7 +242,7 @@ every 2 s and says so in the banner; the conversation goes on. A
 thread that fails to open is read again when next opened, and nothing is sent into it meanwhile. At launch the sidebar lists
 saved threads; opening one reads its events and replays them through `SessionState::apply` (a turn cut
 short ends as cancelled, so no card waits). Writing in it loads its session again (`session/load`); if
-that fails, it goes on in a new session (a divider says so). Marking a thread done (⌘W, or
+that fails, it goes on in a new session (a divider says so). Marking a thread done (⇧⌘W, or
 the row's archive button) stops its turn and terminals at once and saves it with `doneMs` (read from
 the older `closedMs` too); the notice offers Undo (⌘Z) while the thread shown after it is. It's listed
 under the sidebar's Done header, by when it was done (a pin, `pinnedMs`, stays through marking done and

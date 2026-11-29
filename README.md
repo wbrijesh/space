@@ -20,7 +20,7 @@ cask clears macOS's download mark so it opens normally.
 
 | | |
 |---|---|
-| **Threads** | ⌘N new · ⌘W close · ⌘R rename · ⇧⌘P pin / unpin (or right-click a row) · ⌘⌫ delete the done thread you're reading · ⌘O open its folder in the app used last · ⌘[ / ⌘] back / forward · ⌘⌥↑ / ⌘⌥↓ previous / next · hold ⌘ and type a row's number to jump (the numbers show after 0.3 s of holding) · ⌘B sidebar |
+| **Threads** | ⌘N new · ⇧⌘W done · ⌘R rename · ⇧⌘P pin / unpin (or right-click a row) · ⌘⌫ delete the done thread you're reading · ⌘O open its folder in the app used last · ⌘[ / ⌘] back / forward · ⌘⌥↑ / ⌘⌥↓ previous / next · hold ⌘ and type a row's number to jump (the numbers show after 0.3 s of holding) · ⌘B sidebar |
 | **Composer** | ⏎ send · ⇧⏎ newline · ↑ / ↓ your earlier messages · `/` the agent's commands (↑ / ↓ pick, Tab completes, ⏎ runs, Esc closes) · ⌘L focus · Esc stops the agent · a paste over 4,096 characters becomes a "Pasted text" attachment (click to read it) · a quote from the transcript sits above the input (× removes it) |
 | **While the agent works** | ⏎ queues a message for when it's done · ⌘⏎ sends it into the running turn, after the current step |
 | **Transcript** | ⌘F find · ⌘G / ⇧⌘G next / previous · ⌘↓ scroll to the bottom · ⇧⌘T the trajectory (Esc back to the chat) · select text in a message, then **Quote** to answer it (the agent gets it as a blockquote) |
@@ -31,7 +31,7 @@ cask clears macOS's download mark so it opens normally.
 - **No checks:** the agent runs every tool call it decides on (shell commands, edits, fetches)
   without asking. Space's guard hooks stay open to a plugin that wants to add checks
   ([writing a plugin](docs/plugins.md)).
-- **Done** (⌘W, or the archive button on a thread's row) moves a thread to the sidebar's **Done**
+- **Done** (⇧⌘W, or the archive button on a thread's row) moves a thread to the sidebar's **Done**
   list at the bottom, collapsed until you open it; **⌘Z** brings it back. Clicking a done thread
   there opens it to read, and it stays done; its row's restore button reopens it, and so does
   sending a message in it. Done threads are grouped by when they were done (Today, Yesterday, Previous 7 Days,
