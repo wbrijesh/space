@@ -26,7 +26,7 @@ function deviceName(): string {
 
 export function AddToHomeScreen() {
   return (
-    <div className="safe-top scroll flex flex-1 flex-col items-center px-8 pt-16 text-center">
+    <div className="scroll flex flex-1 flex-col items-center px-8 pb-10 pt-[calc(env(safe-area-inset-top)+4rem)] text-center">
       <SpaceMark size={64} />
       <h1 className="mt-6 text-[24px] font-semibold">Space on your iPhone</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-ink-2">Add it to your Home Screen, then open it from there to pair it with your Mac.</p>
@@ -108,7 +108,7 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
   }, []);
 
   return (
-    <div className="safe-top scroll flex flex-1 flex-col px-6 pb-10 pt-12">
+    <div className="scroll flex flex-1 flex-col px-6 pb-10 pt-[calc(env(safe-area-inset-top)+3rem)]">
       <div className="flex items-center gap-3">
         {onCancel && (
           <button className="-ml-2 flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 active:bg-surface" onClick={onCancel} aria-label="Back">
