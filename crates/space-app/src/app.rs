@@ -437,6 +437,8 @@ pub struct SpaceApp {
     pub(crate) open_in_apps: Vec<crate::open_in::Installed>,
     pub(crate) open_in_icons: crate::open_in::Icons,
     pub(crate) open_in_menu: bool,
+    /// Shared threads' links, and the share button's state.
+    pub(crate) shares: crate::share::Shares,
     /// The Files view: each thread's tree (in memory), and its filter, list and watcher.
     pub(crate) file_trees: HashMap<u64, crate::files::Tree>,
     pub(crate) file_tabs: HashMap<u64, crate::files_view::FileTabs>,
@@ -776,6 +778,7 @@ impl SpaceApp {
             open_in_apps: Vec::new(),
             open_in_icons: Default::default(),
             open_in_menu: false,
+            shares: Default::default(),
             file_trees: HashMap::new(),
             file_tabs: HashMap::new(),
             recent_files: HashMap::new(),
@@ -857,6 +860,7 @@ impl SpaceApp {
         }
         this.start_services(cx);
         this.load_saved_threads(window, cx);
+        this.load_shares(cx);
         this.ensure_agent(cx);
         this.refresh_permission(cx);
         if options.open_trajectory

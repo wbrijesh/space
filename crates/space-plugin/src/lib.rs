@@ -126,6 +126,24 @@ pub trait Plugin: Send + Sync + 'static {
         async { Err(RpcError::method_not_found(TITLE_GENERATE)) }
     }
 
+    /// `provides = ["share"]`: put the thread online behind a link (or update what its link
+    /// shows), or say what the user must fix first.
+    fn share_publish(&self, request: SharePublish) -> impl Future<Output = Result<SharePublished, RpcError>> + Send {
+        let _ = request;
+        async { Err(RpcError::method_not_found(SHARE_PUBLISH)) }
+    }
+
+    /// `provides = ["share"]`: every shared thread's link.
+    fn share_list(&self) -> impl Future<Output = Result<ShareList, RpcError>> + Send {
+        async { Err(RpcError::method_not_found(SHARE_LIST)) }
+    }
+
+    /// `provides = ["share"]`: take a thread's link down (done if it isn't shared).
+    fn share_unpublish(&self, thread: ThreadRef) -> impl Future<Output = Result<(), RpcError>> + Send {
+        let _ = thread;
+        async { Err(RpcError::method_not_found(SHARE_UNPUBLISH)) }
+    }
+
     /// `observes = ["trace"]` (with `read:trace`): a batch of what went to and came from the
     /// model. Batches come one at a time, in order, and none is dropped.
     fn trace_record(&self, record: TraceRecord) -> impl Future<Output = Result<(), RpcError>> + Send {
@@ -298,6 +316,9 @@ async fn handle<P: Plugin>(plugin: &P, host: &OnceLock<Host>, method: &str, para
         STORE_DELETE => rpc::result(plugin.store_delete(rpc::params(params)?).await?),
         STORE_ATTACHMENTS_DIR => rpc::result(plugin.store_attachments_dir(rpc::params(params)?).await?),
         TITLE_GENERATE => rpc::result(plugin.title(rpc::params(params)?).await?),
+        SHARE_PUBLISH => rpc::result(plugin.share_publish(rpc::params(params)?).await?),
+        SHARE_LIST => rpc::result(plugin.share_list().await?),
+        SHARE_UNPUBLISH => rpc::result(plugin.share_unpublish(rpc::params(params)?).await?),
         TRACE_RECORD => rpc::result(plugin.trace_record(rpc::params(params)?).await?),
         TRAJECTORY_READ => rpc::result(plugin.trajectory_read(rpc::params(params)?).await?),
         TRAJECTORY_DETAIL => rpc::result(plugin.trajectory_detail(rpc::params(params)?).await?),

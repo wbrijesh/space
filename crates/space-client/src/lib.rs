@@ -22,7 +22,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use space_core::discovery::DiscoveredPlugin;
 use space_core::grants::Approval;
-use space_core::protocol::service::{CatalogEntry, SettingValues, ThreadMeta};
+use space_core::protocol::service::{CatalogEntry, SettingValues, ShareList, SharePublish, SharePublished, ThreadMeta};
 use space_core::protocol::terminal::{Bytes, TerminalInfo, TerminalOpen, TerminalOpened, TerminalReplay};
 use space_core::protocol::trace::{TrajectoryDetail, TrajectoryDetailRequest, TrajectoryPage, TrajectoryRead, TrajectoryStats};
 use space_core::protocol::{ConfigureSession, ForkOf, RewindResult, SpaceStatus};
@@ -231,6 +231,11 @@ impl Host {
         self.state(|s| s.has_trajectory)
     }
 
+    /// A `share` provider runs: threads have a share button.
+    pub fn has_share(&self) -> bool {
+        self.state(|s| s.has_share)
+    }
+
     pub fn terminal_plugin(&self) -> Option<String> {
         self.state(|s| s.terminal_plugin.clone())
     }
@@ -373,6 +378,18 @@ impl Host {
 
     pub async fn trajectory_stats(&self, thread_id: &str) -> Result<TrajectoryStats> {
         self.request("host.trajectory_stats", json!([thread_id])).await
+    }
+
+    pub async fn share_publish(&self, request: SharePublish) -> Result<SharePublished> {
+        self.request("host.share_publish", json!([request])).await
+    }
+
+    pub async fn share_list(&self) -> Result<ShareList> {
+        self.request("host.share_list", json!([])).await
+    }
+
+    pub async fn share_unpublish(&self, thread_id: &str) -> Result<()> {
+        self.request("host.share_unpublish", json!([thread_id])).await
     }
 
     pub async fn trajectory_detail(&self, request: TrajectoryDetailRequest) -> Result<TrajectoryDetail> {

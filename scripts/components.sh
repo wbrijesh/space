@@ -14,7 +14,7 @@ tree() { git rev-parse "HEAD:$1" 2>/dev/null || echo none; }
 hash_of() { for p in "$@"; do echo "$p $(tree "$p")"; done | shasum | cut -c1-12; }
 shared="crates/space-core crates/space-protocol crates/space-plugin Cargo.lock"
 app=$(hash_of crates/space-app crates/space-ui crates/space-terminal crates/space-client vendor $shared)
-server=$(hash_of crates/space-server plugins/alerts plugins/session-store plugins/titles plugins/trajectory plugins/terminal $shared)
+server=$(hash_of crates/space-server plugins/alerts plugins/session-store plugins/titles plugins/trajectory plugins/terminal plugins/share $shared)
 agent=$(hash_of plugins/claude-agent plugins/space-ts.ts package.json bun.lock)
 keeper=$(hash_of crates/space-keeper)
 protocol=$(sed -n 's/^pub const PROTOCOL_VERSION: u32 = \([0-9]*\);/\1/p' crates/space-protocol/src/lib.rs)

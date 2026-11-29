@@ -395,13 +395,21 @@ impl SpaceApp {
         }
         let Some(key) = self.selected else { return };
         self.terminals.panes.entry(key).or_default().open = true;
-        self.open_terminal(key, None, window, cx);
+        self.open_terminal(key, None, None, window, cx);
+        self.pane_tab_shown(key, window, cx);
+    }
+
+    /// A new terminal tab for thread `key`, shown, running `command` as if typed (a fix a plugin
+    /// offers, like `gh auth login`), so what it asks is answered right there.
+    pub(crate) fn run_in_terminal(&mut self, key: u64, command: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.terminals.panes.entry(key).or_default().open = true;
+        self.open_terminal(key, None, Some(command), window, cx);
         self.pane_tab_shown(key, window, cx);
     }
 
     /// Start a shell for thread `key` (in place of terminal tab `replace`, else as a new tab,
-    /// shown), attach to it, and focus it if it's shown.
-    fn open_terminal(&mut self, key: u64, replace: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// shown), attach to it, and focus it if it's shown. `run`: a command to type into it.
+    fn open_terminal(&mut self, key: u64, replace: Option<String>, run: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(thread) = self.thread(key) else { return };
         let (cols, rows) = self.terminals.selected(key).map_or((80, 24), |s| s.size());
         let open = TerminalOpen { thread_id: thread.id.clone(), cwd: thread.cwd.display().to_string(), cols, rows };
@@ -454,6 +462,9 @@ impl SpaceApp {
                 Ok(replay) => session.apply_replay(replay, &host),
                 Err(e) => tracing::warn!("terminal attach: {e:#}"),
             }
+            if let Some(command) = run {
+                host.terminal_input(&session.id, format!("{command}\r").into_bytes());
+            }
             let _ = this.update(cx, |this, cx| {
                 this.notify_terminal(&session.id, cx);
                 cx.notify();
@@ -502,7 +513,7 @@ impl SpaceApp {
         if let Some(pane) = self.terminals.panes.get_mut(&key) {
             pane.failed.remove(id);
         }
-        self.open_terminal(key, Some(id.to_string()), window, cx);
+        self.open_terminal(key, Some(id.to_string()), None, window, cx);
         cx.notify();
     }
 

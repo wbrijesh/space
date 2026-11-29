@@ -1,0 +1,62 @@
+#!/bin/bash
+# A stand-in for the GitHub CLI, for the share plugin's tests and Space's share scenarios. It
+# answers what the plugin asks (`auth status --json`, `api` on /gists) and keeps everything in
+# $FAKE_GH_DIR:
+#   auth   how `auth status` goes: ok (default), signed-out, no-scope, error, timeout, old
+#   api    how `api` goes: ok (default), fail, signed-out, slow
+#   gone/<id>   gists deleted on GitHub (a PATCH or DELETE answers 404)
+#   gists/<id>.json   the last body sent for each gist
+#   log    every call, one per line
+set -u
+dir="${FAKE_GH_DIR:?}"
+mkdir -p "$dir/gists" "$dir/gone"
+echo "$*" >> "$dir/log"
+mode() { cat "$dir/$1" 2>/dev/null || echo ok; }
+
+if [ "${1:-}" = "auth" ] && [ "${2:-}" = "status" ]; then
+  case "$(mode auth)" in
+    ok)         echo '{"hosts":{"github.com":[{"state":"success","active":true,"host":"github.com","login":"ada","tokenSource":"keyring","scopes":"gist, read:org, repo"}]}}' ;;
+    signed-out) echo 'You are not logged into any GitHub hosts. To log in, run: gh auth login' >&2; echo '{"hosts":{}}' ;;
+    no-scope)   echo '{"hosts":{"github.com":[{"state":"success","active":true,"host":"github.com","login":"ada","tokenSource":"keyring","scopes":"read:org, repo"}]}}' ;;
+    error)      echo '{"hosts":{"github.com":[{"state":"error","error":"401 Bad credentials","active":true,"host":"github.com","login":""}]}}' ;;
+    timeout)    echo '{"hosts":{"github.com":[{"state":"timeout","active":true,"host":"github.com","login":"ada"}]}}' ;;
+    old)        echo 'unknown flag: --json' >&2; exit 1 ;;
+  esac
+  exit 0
+fi
+
+if [ "${1:-}" = "api" ]; then
+  method="" path=""
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --method) method="$2"; shift 2 ;;
+      --input) shift 2 ;;
+      *) path="$1"; shift ;;
+    esac
+  done
+  case "$(mode api)" in
+    fail)       echo 'gh: Server Error (HTTP 500)' >&2; exit 1 ;;
+    signed-out) echo 'To get started with GitHub CLI, please run:  gh auth login' >&2; exit 4 ;;
+    slow)       sleep 2 ;;
+  esac
+  id="${path#/gists}"; id="${id#/}"
+  case "$method" in
+    POST)
+      n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$dir/count"
+      id="gist$n"
+      cat > "$dir/gists/$id.json"
+      echo "{\"id\":\"$id\",\"owner\":{\"login\":\"ada\"},\"html_url\":\"https://gist.github.com/ada/$id\"}" ;;
+    PATCH)
+      if [ -e "$dir/gone/$id" ]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
+      cat > "$dir/gists/$id.json"
+      echo "{\"id\":\"$id\",\"owner\":{\"login\":\"ada\"}}" ;;
+    DELETE)
+      if [ -e "$dir/gone/$id" ]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
+      touch "$dir/gone/$id"; rm -f "$dir/gists/$id.json" ;;
+  esac
+  exit 0
+fi
+
+echo "fake gh: unexpected call: $*" >&2
+exit 2

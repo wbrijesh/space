@@ -384,6 +384,7 @@ impl Server {
             has_session_store: host.has_session_store(),
             has_terminal: host.has_terminal(),
             has_trajectory: host.has_trajectory(),
+            has_share: host.has_share(),
             terminal_plugin: host.terminal_plugin(),
             project_dir: host.project_dir().to_path_buf(),
             ..Default::default()
@@ -709,6 +710,15 @@ impl Server {
             "host.complete" => {
                 let (session_id, prompt): (String, String) = args(params)?;
                 ok(host.complete(&session_id, &prompt).await)
+            }
+            "host.share_publish" => {
+                let (request,): (space_protocol::service::SharePublish,) = args(params)?;
+                ok(host.share_publish(request).await.map_err(internal)?)
+            }
+            "host.share_list" => ok(host.share_list().await.map_err(internal)?),
+            "host.share_unpublish" => {
+                let (id,): (String,) = args(params)?;
+                ok(host.share_unpublish(&id).await.map_err(internal)?)
             }
             "host.trajectory_read" => {
                 let (read,): (space_protocol::trace::TrajectoryRead,) = args(params)?;

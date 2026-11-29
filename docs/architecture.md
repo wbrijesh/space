@@ -19,7 +19,7 @@ the agent's tool calls run unchecked unless one is installed.
        │ ACP (JSON-RPC over stdio, via the keeper)│ service protocol (JSON-RPC over stdio)
 ┌──────▼───────────────────────┐   ┌──────────────▼──────────────────────────┐
 │ plugins/claude-agent (TS,Bun)│   │ alerts · session-store · titles         │
-│ Claude Agent SDK → `claude`  │   │ trajectory · terminal                   │
+│ Claude Agent SDK → `claude`  │   │ trajectory · terminal · share           │
 └──────────────────────────────┘   └─────────────────────────────────────────┘
 ```
 
@@ -70,6 +70,7 @@ Capabilities: `agent` (an ACP agent; provides nothing else), `sandbox` (`sandbox
 (hidden prompt sections), `settings` (fields on the Settings page), `session-store` (saved threads; must
 also use `read:transcript`), `session-title` (thread titles; must also use `read:transcript`),
 `trajectory` (the Trajectory tab; must observe `trace`), `terminal` (shells for the terminal pane),
+`share` (the title bar's share button; must also use `read:transcript`),
 `catalog:<name>` (a list the UI renders, e.g.
 `catalog:permission-modes` for the composer's mode menu). Hook events: `tools/pre-execute`.
 
@@ -207,6 +208,7 @@ another version is not started.
 | `title/generate` | host → plugin | `provides session-title`: `{ sessionId, firstMessage, projectRoot }` → `{ title }`; see below |
 | `store/list`, `store/load`, `store/write`, `store/delete`, `store/data-dir` | host → plugin | `provides session-store`: saved threads; see below |
 | `trace/record` | host → plugin | `observes trace` (with `read:trace`): every trace batch, `{ threadId, sessionId, events }`, in order; none is dropped |
+| `share/publish`, `share/list`, `share/unpublish` | host → plugin | `provides share`: put a thread (as the app shows it) online behind a link, or say what the user must fix first (with a command that fixes it); every shared thread's link; take one down. See below |
 | `trajectory/read`, `trajectory/detail`, `trajectory/stats` | host → plugin | `provides trajectory`: a page of a thread's rows (from the end, or matching a query), one row's full content, the thread's totals |
 | `trajectory/changed` | plugin → host | `provides trajectory`: a thread's trajectory changed (`{ threadId, version }`); the app reads it again |
 | `terminal/open`, `attach`, `list`, `close`; `input`, `resize` | host → plugin | `provides terminal`: start a shell, replay one, list them, stop one; keys and size (notifications) |
@@ -256,6 +258,17 @@ pictures in `drafts/`), written within half a second of a change and on switchin
 Of new threads only the shown one's is kept, with its folder, and Space opens on it at the next launch. The file also names the saved thread shown (`shown`), and a launch with just a new thread shows it again once the saved threads are listed, unless the launch thread was used or left by then; until then, the launch thread being shown doesn't replace it. A reloaded session's guards start with what
 the thread shows (`Session::seed_history`: its messages, and its tool calls by title), so their first
 judgements have the same context as later ones.
+
+**Sharing.** With a `share` provider (bundled: `plugins/share`), a thread that has started has a share
+button in the title bar. A click sends the thread as the app shows it (its transcript items, title, folder
+name and model) in `share/publish`; the plugin uploads it as a secret GitHub gist through the GitHub CLI,
+writing the home folder as `~` and images and pastes by name, and answers a link to the viewer
+(`web/share`, served at space.brijesh.dev: a static page that reads the gist in the browser). The app
+copies the link and says so in its notice. Once shared, the button opens a menu: Copy Link (published
+again first, so the link shows what you see; the gist and link stay the same), Open in Browser, and Stop
+Sharing… (asked in the notice first). Without the GitHub CLI, signed out, or without the `gist` scope,
+the plugin answers a problem with a fix (`gh auth login`), and the notice's button runs it in a terminal
+tab. Deleting a thread takes its link down (`thread/deleted`).
 
 **Thread titles.** A thread shows the first line of its first message at once. When that message is sent,
 the host asks the `session-title` provider (bundled: `plugins/titles`) for a title; it answers through

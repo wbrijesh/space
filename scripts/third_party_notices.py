@@ -12,7 +12,7 @@ import json
 import os
 import subprocess
 
-SHIPPED_CRATES = {"space-app", "space-alerts", "space-session-store", "space-titles", "space-trajectory", "space-terminal-plugin"}
+SHIPPED_CRATES = {"space-app", "space-alerts", "space-session-store", "space-titles", "space-trajectory", "space-terminal-plugin", "space-share"}
 
 
 def rust_crates():

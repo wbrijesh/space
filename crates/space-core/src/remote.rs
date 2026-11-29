@@ -43,6 +43,9 @@ pub struct HostState {
     pub has_session_store: bool,
     pub has_terminal: bool,
     pub has_trajectory: bool,
+    /// A `share` provider runs: threads have a share button.
+    #[serde(default)]
+    pub has_share: bool,
     pub terminal_plugin: Option<String>,
     pub project_dir: PathBuf,
     /// A new build of Space, while one is on its way or ready.

@@ -80,6 +80,8 @@ pub(crate) struct Notice {
     pub(crate) body: Option<String>,
     /// Files left as they are, and why.
     pub(crate) kept: Vec<(String, &'static str)>,
+    /// Its buttons, the last the main one.
+    pub(crate) actions: Vec<(String, NoticeAction)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +91,23 @@ pub(crate) enum NoticeKind {
     Problem,
     /// A thread was marked done.
     Done,
+    /// A thread was shared (its link copied), or stopped being.
+    Shared,
+    /// "Stop sharing this thread?": waits for an answer.
+    ConfirmStopSharing,
+}
+
+/// What a notice's button does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NoticeAction {
+    /// Open a link in the browser.
+    OpenUrl(String),
+    /// Run a command in a new terminal tab of the thread (a fix a plugin offers).
+    RunCommand { key: u64, command: String },
+    /// Take the thread's link down (the answer to [`NoticeKind::ConfirmStopSharing`]).
+    StopSharing(u64),
+    /// Close the notice.
+    Dismiss,
 }
 
 /// A thread just marked done, which ⌘Z (or the notice's Undo) reopens.
@@ -620,12 +639,28 @@ impl SpaceApp {
     }
 
     fn show_notice(&mut self, key: u64, kind: NoticeKind, title: String, body: Option<String>, kept: Vec<(String, &'static str)>, cx: &mut Context<Self>) {
+        self.show_notice_with(key, kind, title, body, kept, Vec::new(), cx);
+    }
+
+    /// A notice with buttons. One that lists something, says something's wrong or asks stays
+    /// until closed; the rest go by themselves.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn show_notice_with(
+        &mut self,
+        key: u64,
+        kind: NoticeKind,
+        title: String,
+        body: Option<String>,
+        kept: Vec<(String, &'static str)>,
+        actions: Vec<(String, NoticeAction)>,
+        cx: &mut Context<Self>,
+    ) {
         self.rewind.next_notice += 1;
         let id = self.rewind.next_notice;
         // Only the newest thing can be undone: a rewind after a thread was marked done wins.
         self.rewind.done = None;
-        let sticky = !kept.is_empty() || kind == NoticeKind::Problem;
-        self.rewind.notice = Some(Notice { id, key, kind, title, body, kept });
+        let sticky = !kept.is_empty() || matches!(kind, NoticeKind::Problem | NoticeKind::ConfirmStopSharing);
+        self.rewind.notice = Some(Notice { id, key, kind, title, body, kept, actions });
         if !sticky {
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(NOTICE_FOR).await;

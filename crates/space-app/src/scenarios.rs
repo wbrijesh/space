@@ -34,6 +34,10 @@ pub struct Scenario {
     /// Also run the real terminal plugin (with a scripted shell: a colour test, then `sh`), and
     /// open the selected thread's terminal pane.
     pub terminal: bool,
+    /// Also run the real share plugin, with a fake GitHub CLI (`plugins/share/tests/fake-gh`)
+    /// answering `auth status` as this says (`ok`, `signed-out`, `no-scope`, …), or none
+    /// installed (`missing`). The devscript's `fakegh` changes how it answers.
+    pub share: Option<&'static str>,
     /// Also run the real session store, keeping threads in a temp folder of the scenario's own
     /// that outlives the run: launch it again to see what was saved.
     pub store: bool,
@@ -402,6 +406,32 @@ pub fn all() -> Vec<Scenario> {
             ..Default::default()
         },
         Scenario {
+            name: "share",
+            description: "A finished thread with its share button: the real share plugin, signed in to a fake GitHub \
+                          CLI. Click it to share; then it opens a menu (Copy Link, Open in Browser, Stop Sharing…).",
+            threads: vec![multi_step_thread()],
+            share: Some("ok"),
+            // Kept on disk, so a relaunch finds the thread and its link again.
+            store: true,
+            ..Default::default()
+        },
+        Scenario {
+            name: "share-signed-out",
+            description: "Sharing with the GitHub CLI signed out: the notice offers Sign In…, which runs `gh auth \
+                          login` in a terminal tab.",
+            threads: vec![multi_step_thread()],
+            share: Some("signed-out"),
+            terminal: true,
+            ..Default::default()
+        },
+        Scenario {
+            name: "share-no-gh",
+            description: "Sharing without the GitHub CLI installed: the notice says to install it.",
+            threads: vec![multi_step_thread()],
+            share: Some("missing"),
+            ..Default::default()
+        },
+        Scenario {
             name: "files",
             description: "The right pane's Files view beside a finished thread, on the project folder (the repo, \
                           or the folder given after the scenario name).",
@@ -586,6 +616,11 @@ pub fn script(scenario: &Scenario) -> StubScript {
     }
 }
 
+/// Where the share scenarios' fake GitHub CLI keeps its state (the devscript's `fakegh` writes it).
+pub fn fake_gh_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("space-scenario-{}", std::process::id())).join("fake-gh")
+}
+
 /// Write the stub plugin + script under a temp dir and return host and app options that
 /// boot the scenario.
 pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, Options)> {
@@ -621,6 +656,27 @@ pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, 
         let mut manifest = std::fs::read_to_string(repo.join("plugins/terminal/space-plugin.toml"))?;
         manifest.push_str(&format!("\n[run.env]\nSPACE_TERMINAL_SHELL = {:?}\n", shell.display().to_string()));
         std::fs::write(terminal.join("space-plugin.toml"), manifest)?;
+    }
+    let share = root.join("share");
+    let fake_gh = fake_gh_dir();
+    let _ = std::fs::remove_dir_all(&share);
+    let _ = std::fs::remove_dir_all(&fake_gh);
+    if let Some(mode) = scenario.share {
+        let repo = space_core::discovery::find_repo_root(&Path::new(env!("CARGO_MANIFEST_DIR")).join("x"))
+            .context("the share plugin lives in the repo; run scenarios from a checkout")?;
+        std::fs::create_dir_all(&share)?;
+        std::fs::create_dir_all(&fake_gh)?;
+        let gh = if mode == "missing" { root.join("no-gh-installed") } else { repo.join("plugins/share/tests/fake-gh") };
+        if mode != "missing" {
+            std::fs::write(fake_gh.join("auth"), mode)?;
+        }
+        let mut manifest = std::fs::read_to_string(repo.join("plugins/share/space-plugin.toml"))?;
+        manifest.push_str(&format!(
+            "\n[run.env]\nSPACE_SHARE_GH = {:?}\nFAKE_GH_DIR = {:?}\n",
+            gh.display().to_string(),
+            fake_gh.display().to_string()
+        ));
+        std::fs::write(share.join("space-plugin.toml"), manifest)?;
     }
     let store = root.join("session-store");
     let _ = std::fs::remove_dir_all(&store);

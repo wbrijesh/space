@@ -104,6 +104,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         app.current().map(|t| t.title()).unwrap_or_default()
     };
     let title_bar = TitleBar::new(title, nav, content_x)
+    .when_some((!app.show_settings).then(|| app.share_view(cx)).flatten(), |b, s| b.share(s))
     .when_some((!app.show_settings).then(|| app.open_in_view(cx)).flatten(), |b, o| b.open_in(o))
     // The trajectory's button: with a trajectory plugin, on a thread that has started.
     .when(!app.show_settings && app.host.has_trajectory() && app.current().is_some_and(|t| !t.is_empty()), |b| {
@@ -389,11 +390,12 @@ fn notice(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> Option<AnyElement> {
         crate::rewind::NoticeKind::Edited => Icon::new(Lucide::Pencil),
         crate::rewind::NoticeKind::Problem => Icon::new(gpui::component::IconName::TriangleAlert),
         crate::rewind::NoticeKind::Done => Icon::new(Lucide::Archive),
+        crate::rewind::NoticeKind::Shared | crate::rewind::NoticeKind::ConfirmStopSharing => Icon::new(Lucide::Share2),
     };
     let key = n.key;
     let done = n.kind == crate::rewind::NoticeKind::Done;
     let can_undo = match n.kind {
-        crate::rewind::NoticeKind::Problem => false,
+        crate::rewind::NoticeKind::Problem | crate::rewind::NoticeKind::Shared | crate::rewind::NoticeKind::ConfirmStopSharing => false,
         crate::rewind::NoticeKind::Done => app.rewind.done.is_some(),
         _ => app.thread(key).is_some_and(|t| !t.undo.is_empty()),
     };
@@ -411,7 +413,20 @@ fn notice(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> Option<AnyElement> {
         kept: n.kept.iter().map(|(path, why)| (path.clone().into(), SharedString::from(*why))).collect(),
         error: n.kind == crate::rewind::NoticeKind::Problem,
         undo,
-        actions: Vec::new(),
+        actions: n
+            .actions
+            .iter()
+            .map(|(label, action)| {
+                let action = action.clone();
+                let on_click: notice::Handler = {
+                    let this = cx.entity().downgrade();
+                    Rc::new(move |w, cx| {
+                        let _ = this.update(cx, |this, cx| this.notice_action(action.clone(), w, cx));
+                    })
+                };
+                (SharedString::from(label.clone()), on_click)
+            })
+            .collect(),
         on_close: handler(cx, |this, _, cx| this.close_notice(cx)),
     });
     Some(div().absolute().right(MARGIN).bottom(MARGIN).child(element).into_any_element())

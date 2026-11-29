@@ -21,6 +21,7 @@
 //! | `events/observe` | host → plugin | `observes` the event ([`Observed`]) |
 //! | `store/list`, `store/load`, `store/write`, `store/delete`, `store/data-dir` | host → plugin | `provides` `session-store` |
 //! | `title/generate` | host → plugin | `provides` `session-title`, after a thread's first message |
+//! | `share/publish`, `share/list`, `share/unpublish` | host → plugin | `provides` `share`: the title bar's share button |
 //! | `trace/record` | host → plugin | `observes` `trace` (and `uses` `read:trace`): every trace batch, in order |
 //! | `trajectory/read`, `trajectory/detail`, `trajectory/stats` | host → plugin | `provides` `trajectory` |
 //! | `trajectory/changed` (notification) | plugin → host | `provides` `trajectory`: a thread's trajectory changed |
@@ -67,6 +68,11 @@ pub const STORE_DELETE: &str = "store/delete";
 pub const STORE_ATTACHMENTS_DIR: &str = "store/attachments-dir";
 /// The `session-title` seam: a thread's title from its first message ([`TitleRequest`]).
 pub const TITLE_GENERATE: &str = "title/generate";
+/// The `share` seam: put a thread online behind a link ([`SharePublish`]), the threads that are
+/// ([`ShareList`]), and take one down ([`ThreadRef`]).
+pub const SHARE_PUBLISH: &str = "share/publish";
+pub const SHARE_LIST: &str = "share/list";
+pub const SHARE_UNPUBLISH: &str = "share/unpublish";
 
 /// Host services: plugin → host calls, each allowed only when the manifest lists it in `uses`.
 pub const HOST_NOTIFY: &str = "host/notify";
@@ -665,6 +671,64 @@ pub struct TitleRequest {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Title {
     pub title: String,
+}
+
+/// `share/publish` params: a thread as the app shows it. Publishing a thread that's shared
+/// already updates what its link shows (the link stays the same).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SharePublish {
+    pub thread_id: String,
+    pub title: String,
+    /// The name of the thread's folder (never its path).
+    pub project: String,
+    /// The model's name ("Opus 5.5").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub created_ms: u64,
+    /// The transcript: one `TranscriptItem` each, as Space serializes them. Images and long
+    /// pastes name files on this Mac, for the provider to upload with it.
+    pub items: Vec<serde_json::Value>,
+}
+
+/// A shared thread: its link, and when what it shows was published (Unix milliseconds).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Share {
+    pub url: String,
+    pub published_ms: u64,
+}
+
+/// `share/publish` result: the share, or why there's none that the user can fix (anything else
+/// is an error).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SharePublished {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<Share>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<ShareProblem>,
+}
+
+/// Why a thread can't be shared yet ("Sign in to GitHub to share"), and the command that fixes
+/// it, which the app runs in a terminal.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ShareProblem {
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<ShareFix>,
+}
+
+/// A fix: the button's label ("Sign In…") and the shell command it runs (`gh auth login`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ShareFix {
+    pub label: String,
+    pub command: String,
+}
+
+/// `share/list` result: every shared thread's share, by thread id.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ShareList {
+    pub shares: BTreeMap<String, Share>,
 }
 
 /// `store/load`, `store/delete` and `store/data-dir` params.

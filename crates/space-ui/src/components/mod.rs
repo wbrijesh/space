@@ -19,6 +19,7 @@ pub mod pastes;
 pub mod quote;
 pub mod right_pane;
 pub mod settings;
+pub mod share;
 pub mod shell;
 pub mod terminal;
 pub mod thread_row;

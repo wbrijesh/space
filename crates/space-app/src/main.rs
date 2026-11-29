@@ -41,6 +41,7 @@ mod rewind;
 #[cfg(feature = "dev")]
 mod scenarios;
 mod settings;
+mod share;
 mod side_chat;
 mod single;
 mod slash;

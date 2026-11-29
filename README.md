@@ -2,8 +2,8 @@
 
 A native macOS app for working with coding agents. A Rust/[GPUI](https://gpui.rs) harness runs
 everything else as out-of-process **plugins**: the agent (over the
-[Agent Client Protocol](https://agentclientprotocol.com)), guards, saved threads, titles, traces and the
-terminal. How it fits together: [docs/architecture.md](docs/architecture.md).
+[Agent Client Protocol](https://agentclientprotocol.com)), guards, saved threads, titles, traces, the
+terminal and sharing threads by link. How it fits together: [docs/architecture.md](docs/architecture.md).
 
 ## Install
 
@@ -136,7 +136,8 @@ crates/space-terminal   a terminal's screen (alacritty's parser), keys and mouse
 crates/space-ui         tokens, components, previews and gallery
 crates/space-app        the app (binary `Space`)
 plugins/                claude-agent (TypeScript) · alerts · session-store · titles ·
-                        trajectory · terminal; each has a README
+                        trajectory · terminal · share; each has a README
+web/share               the shared-thread viewer (static; deployed to space.brijesh.dev)
 vendor/gpui-base        patched copy of a GPUI dependency (SPACE_PATCH.md)
 packaging/, scripts/    release, cask, notices, app icon (scripts/make_app_icon.py)
 ```

@@ -44,6 +44,11 @@
 //! edit 3              start editing the 3rd message of yours (from 1), as ✎ would
 //! rewindto 3          rewind to the 3rd message of yours, as ↺ would
 //! undo                undo the last rewind, as ⌘Z or the notice's Undo would
+//! clipboard           print the clipboard's text
+//! shares              print the share state: shared threads' links, those busy, the menu, and the notice
+//!                     (its title, body and buttons)
+//! fakegh auth signed-out  how the share scenarios' fake GitHub CLI answers from now on (`auth`: ok,
+//!                     signed-out, no-scope, error, timeout, old; `api`: ok, fail, signed-out, slow)
 //! shot name           capture this window to `$SPACE_SHOT_DIR/name.png` (or run `$SPACE_SHOT_CMD name`)
 //! shotnow name        same as `shot` without the 250 ms settle delay (animation frames)
 //! relaunch            start the app again as its update notice's Relaunch does (saved first); the
@@ -456,6 +461,34 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                             );
                         }
                     });
+                }
+                "clipboard" => {
+                    let _ = window.update(cx, |_, _, cx| {
+                        eprintln!("script: clipboard {:?}", cx.read_from_clipboard().and_then(|c| c.text()));
+                    });
+                }
+                "shares" => {
+                    let _ = window.update(cx, |root, _, cx| {
+                        let app = root.downcast::<gpui::base::Root>().ok().and_then(|r| r.read(cx).view().clone().downcast::<crate::app::SpaceApp>().ok());
+                        if let Some(app) = app {
+                            let app = app.read(cx);
+                            let mut shared: Vec<_> = app.shares.by_thread.iter().map(|(id, s)| format!("{id} {}", s.url)).collect();
+                            shared.sort();
+                            let notice = app.rewind.notice.as_ref().map(|n| (n.kind, n.title.clone(), n.body.clone(), n.actions.iter().map(|(l, a)| format!("{l}: {a:?}")).collect::<Vec<_>>()));
+                            eprintln!("script: shares {shared:?} busy {:?} menu {:?} notice {notice:?}", app.shares.busy, app.shares.menu);
+                        }
+                    });
+                }
+                "fakegh" => {
+                    let mut words = line.split_whitespace().skip(1);
+                    if let (Some(what), Some(mode)) = (words.next(), words.next()) {
+                        let dir = crate::scenarios::fake_gh_dir();
+                        let _ = std::fs::create_dir_all(&dir);
+                        match std::fs::write(dir.join(what), mode) {
+                            Ok(()) => eprintln!("script: fake gh {what} {mode}"),
+                            Err(e) => eprintln!("script: fake gh: {e}"),
+                        }
+                    }
                 }
                 "terminals" => {
                     let _ = window.update(cx, |root, _, cx| {

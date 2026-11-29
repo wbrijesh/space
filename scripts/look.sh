@@ -7,6 +7,7 @@
 #
 # With no script it waits for the window to settle and takes one shot. Shots land in
 # $SPACE_LOOK_DIR (default /tmp/space-look/<scenario>), and their paths are printed.
+# SPACE_LOOK_LOG=<file> keeps the app's log, with what the script's commands printed.
 #
 # This is how to screenshot Space while working on it. Don't capture the user's Space window
 # (screencapture, the Dock, AeroSpace): it's on another build, and it's theirs. A scripted window
@@ -38,4 +39,6 @@ for _ in $(seq 1 240); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
 if kill -0 "$pid" 2>/dev/null; then kill "$pid"; wait "$pid" 2>/dev/null || true; fi
 
 grep -E '^script: .*(failed|cannot|unknown)' "$work/app.log" >&2 || true
+# SPACE_LOOK_LOG=<file> keeps the app's log (what the script's commands printed, `script: …`).
+if [ -n "${SPACE_LOOK_LOG:-}" ]; then cp "$work/app.log" "$SPACE_LOOK_LOG"; fi
 ls "$out"/*.png 2>/dev/null || echo "no shots in $out" >&2

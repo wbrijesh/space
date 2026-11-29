@@ -80,7 +80,7 @@ const TITLE_INSET: f32 = 8.;
 
 /// The window's title bar: the traffic lights' room, back and forward, the title over the
 /// content (it glides with the sidebar, but never under back and forward), then Open in, the
-/// trajectory and the right pane.
+/// trajectory, Share and the right pane.
 #[derive(IntoElement)]
 pub struct TitleBar {
     title: SharedString,
@@ -89,6 +89,8 @@ pub struct TitleBar {
     content_x: f32,
     /// The right pane's button: whether the pane is open, and the toggle.
     right_pane: Option<(bool, ClickHandler)>,
+    /// Share the thread by link.
+    share: Option<super::share::ShareButton>,
     /// Open the thread's folder in an app.
     open_in: Option<super::open_in::OpenIn>,
     /// The trajectory's button: whether the thread shows it in place of the chat, and the toggle.
@@ -97,7 +99,13 @@ pub struct TitleBar {
 
 impl TitleBar {
     pub fn new(title: impl Into<SharedString>, nav: TitleBarNav, content_x: f32) -> Self {
-        Self { title: title.into(), nav, content_x, right_pane: None, open_in: None, trajectory: None }
+        Self { title: title.into(), nav, content_x, right_pane: None, share: None, open_in: None, trajectory: None }
+    }
+
+    /// The share button, between the trajectory's and the right pane's.
+    pub fn share(mut self, share: super::share::ShareButton) -> Self {
+        self.share = Some(share);
+        self
     }
 
     /// The "Open in" control at the right, left of the trajectory's button.
@@ -142,6 +150,7 @@ impl RenderOnce for TitleBar {
                         .on_click(move |e, w, cx| toggle(e, w, cx)),
                 )
             })
+            .when_some(self.share, |d, s| d.child(div().mr_0p5().child(super::share::share_control(s))))
             .when_some(self.right_pane, |d, (open, toggle)| {
                 d.child(
                     icon_button("toggle-right-pane", Lucide::PanelRight, true, open)
@@ -159,6 +168,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
     let content_x = f32::from(size::ACTIVITY_W) + f32::from(size::SIDEBAR_W);
     let tools = move |shown: bool| {
         TitleBar::new(title, TitleBarNav::inert(true, false), content_x)
+            .share(super::share::fixture(super::share::ShareState::Off, false))
             .open_in(super::open_in::fixture())
             .trajectory(shown, Rc::new(|_, _, _| {}))
             .right_pane(false, Rc::new(|_, _, _| {}))
@@ -173,6 +183,34 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                     TitleBar::new(title, TitleBarNav::inert(true, true), f32::from(size::ACTIVITY_W)).into_any_element()
                 })
                 .width(px(1100.)),
+            )
+            .example(
+                Example::new("shared", move |_, _| {
+                    TitleBar::new(title, TitleBarNav::inert(true, false), content_x)
+                        .share(super::share::fixture(super::share::ShareState::Shared, false))
+                        .open_in(super::open_in::fixture())
+                        .right_pane(false, Rc::new(|_, _, _| {}))
+                        .into_any_element()
+                })
+                .width(px(1100.)),
+            )
+            .example(
+                Example::new("sharing", move |_, _| {
+                    TitleBar::new(title, TitleBarNav::inert(true, false), content_x)
+                        .share(super::share::fixture(super::share::ShareState::Busy, false))
+                        .open_in(super::open_in::fixture())
+                        .right_pane(false, Rc::new(|_, _, _| {}))
+                        .into_any_element()
+                })
+                .width(px(1100.)),
+            )
+            .example(
+                Example::new("shared, menu", move |_, _| {
+                    let s = super::share::fixture(super::share::ShareState::Shared, true);
+                    let menu = super::share::share_menu(s.on_menu, s.on_copy, s.on_open, s.on_stop);
+                    div().flex().justify_end().child(menu).into_any_element()
+                })
+                .width(px(900.)),
             )
             .example(
                 Example::new("open in, menu", move |_, _| {

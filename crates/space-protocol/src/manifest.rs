@@ -29,6 +29,10 @@ pub const CAP_TRAJECTORY: &str = "trajectory";
 /// Runs terminals (shells on PTYs) for the app's terminal pane (`terminal/*`, see
 /// [`crate::terminal`]).
 pub const CAP_TERMINAL: &str = "terminal";
+/// Shares threads by link (`share/publish`, `share/list`, `share/unpublish`): the title bar's
+/// share button. One provider at a time; it gets what the user and the agent wrote, so it must
+/// also use `read:transcript`.
+pub const CAP_SHARE: &str = "share";
 /// Prefix of catalog capabilities: `catalog:<name>` publishes the named list (`catalog/get`).
 pub const CATALOG_PREFIX: &str = "catalog:";
 /// The catalog of permission modes the composer's mode menu shows.
@@ -204,7 +208,7 @@ impl Manifest {
             let known = matches!(
                 cap.as_str(),
                 CAP_AGENT | CAP_SANDBOX | CAP_CONTEXT | CAP_SETTINGS | CAP_SESSION_STORE | CAP_SESSION_TITLE | CAP_TRAJECTORY
-                    | CAP_TERMINAL
+                    | CAP_TERMINAL | CAP_SHARE
             )
                 || cap.strip_prefix(CATALOG_PREFIX).is_some_and(is_kebab_case);
             if !known {
@@ -226,7 +230,7 @@ impl Manifest {
         {
             return Err("an `agent` plugin provides nothing else and has no hooks, `observes`, `uses` or `required`".into());
         }
-        for cap in [CAP_SESSION_STORE, CAP_SESSION_TITLE] {
+        for cap in [CAP_SESSION_STORE, CAP_SESSION_TITLE, CAP_SHARE] {
             if self.provides(cap) && !self.uses(USE_READ_TRANSCRIPT) {
                 return Err(format!("a `{cap}` provider reads the transcript, so it must list `{USE_READ_TRANSCRIPT}` in `uses`"));
             }
@@ -500,5 +504,9 @@ FOO = "bar"
         assert!(parse("provides=['trajectory']\nuses=['read:trace']").unwrap_err().to_string().contains("observe `trace`"));
         let t = parse("provides=['trajectory']\nobserves=['trace', 'thread/deleted']\nuses=['read:trace']").unwrap();
         assert!(t.provides(CAP_TRAJECTORY) && t.observes(EVENT_TRACE) && t.uses(USE_READ_TRACE));
+        // A share provider uploads the transcript.
+        assert!(parse("provides=['share']").unwrap_err().to_string().contains("read:transcript"));
+        let s = parse("provides=['share']\nobserves=['thread/deleted']\nuses=['read:transcript']").unwrap();
+        assert!(s.provides(CAP_SHARE) && s.observes(EVENT_THREAD_DELETED));
     }
 }

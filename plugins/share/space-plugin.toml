@@ -1,0 +1,13 @@
+id = "share"
+name = "Share"
+version = "0.1.0"
+description = "Shares a thread by link: a secret GitHub gist (through the GitHub CLI) that space.brijesh.dev shows."
+provides = ["share"]
+# Deleting a thread takes its link down too.
+observes = ["thread/deleted"]
+# It uploads what you and the agent wrote.
+uses = ["read:transcript"]
+
+[run]
+# Built with the workspace (`cargo build --workspace`); ${target} is the profile dir Space runs from.
+command = "${target}/space-share"

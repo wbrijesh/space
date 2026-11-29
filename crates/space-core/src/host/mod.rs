@@ -38,6 +38,7 @@
 //!   asks the thread's agent model through `agent/complete` (`_space/complete`).
 //! * Agents' `_space/trace` batches, with the host's own facts, go in order to the plugins that
 //!   observe `trace`; the `trajectory` provider answers the app's trajectory view ([`traces`]).
+//! * The app's share button goes to the `share` provider ([`share`]).
 //!
 //! Files: [`registry`] (who is discovered, turned off, provides what), [`services`] (service
 //! processes, settings, catalogs, seams, host services), [`pipeline`] (the hook chain and held
@@ -50,6 +51,7 @@ mod pipeline;
 mod registry;
 mod saving;
 mod services;
+mod share;
 mod store;
 mod terminals;
 mod titles;

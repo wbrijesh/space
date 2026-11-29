@@ -37,6 +37,7 @@ command = "${target}/space-audit"   # or any executable; relative args resolve a
 | `session-store` | `store/list`, `store/load`, `store/write`, `store/delete`, `store/data-dir` | saves threads through you (one provider at a time; needs `uses = ["read:transcript"]`). `plugin/initialize`'s `spaceDir` is Space's folder; `plugins/session-store` is the bundled one |
 | `session-title` | `title/generate` | asks you to name a thread after its first message (one provider at a time; needs `uses = ["read:transcript"]`); keeps the first-line title if you fail or take over 15 s. `plugins/titles` is the bundled one |
 | `trajectory` | `trajectory/read`, `trajectory/detail`, `trajectory/stats`; send `trajectory/changed` | shows your rows in the Trajectory tab (one provider; must observe `trace`, which needs `uses = ["read:trace"]`). `plugins/trajectory` |
+| `share` | `share/publish`, `share/list`, `share/unpublish` | shows a share button on threads; sends the thread as shown when it's clicked, copies the link you answer, and runs the fix you name when you can't share yet (one provider; needs `uses = ["read:transcript"]`). `plugins/share` |
 | `terminal` | `terminal/open`, `attach`, `list`, `close`, `input`, `resize`; send `terminal/output`, `title`, `exited` | runs the terminal pane's shells through you and draws their output (one provider; `terminal_*` in the Rust SDK). `plugins/terminal` |
 
 Hook `tools/pre-execute`: answer `hooks/tools.preExecute` for every tool call of every agent.
