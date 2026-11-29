@@ -129,8 +129,9 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         }
     };
     // Under the title bar, on the window's chrome with a small gap around each: the left panel
-    // (the activity bar, and the sidebar's view beside it, revealed as the panel widens while
-    // it slides in, the view anchored to its right edge), then the content's panels.
+    // (the activity bar, and the sidebar's view beside it), then the content's panels. The
+    // sidebar's view holds still, anchored to its left edge: opening or closing it, the content
+    // slides off it or back over it, and only the content's edge moves.
     let activity = {
         let active = (!app.show_settings && app.sidebar_open).then_some(app.activity);
         let this = cx.entity().downgrade();
@@ -141,9 +142,9 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     };
     let sidebar_view = (shown > 0.).then(|| {
         // The hairline beside the icons is the opening's own edge, so it's there from the first
-        // frame of the slide; the view slides in behind it.
+        // frame of the slide; the view is uncovered from it outward.
         div().relative().flex_none().h_full().overflow_hidden().w(size::SIDEBAR_W * shown).border_l_1().border_color(color::border()).child(
-            div().absolute().top_0().right_0().h_full().w(size::SIDEBAR_W - px(1.)).child(sidebar(app, cx)),
+            div().absolute().top_0().left_0().h_full().w(size::SIDEBAR_W - px(1.)).child(sidebar(app, cx)),
         )
     });
     let left_panel = side_panel().flex_none().h_full().flex().child(activity).children(sidebar_view);
@@ -562,7 +563,7 @@ fn with_terminal(
     let gap = size::PANEL_GAP;
     let width = px(app.pane_width(window));
     let chat = px(app.main_width(window)) - width - gap;
-    let pane = side_panel().size_full().flex().flex_col().child(terminal_pane(app, key, window, cx));
+    let pane_view = terminal_pane(app, key, window, cx);
     let divider = div()
         .id("terminal-divider")
         .absolute()
@@ -577,18 +578,23 @@ fn with_terminal(
             cx.notify();
         }));
     let chat_box = chat_box(body).map(|d| if beside { d.flex_1().min_w_0() } else { d.flex_none().w(chat) }).when(full, |d| d.hidden());
+    let pane = || side_panel().size_full().flex().flex_col();
     let pane_slot = if full {
-        div().flex_1().min_w_0().h_full().child(pane)
+        div().flex_1().min_w_0().h_full().child(pane().child(pane_view))
     } else if beside {
+        // The pane's view holds still, anchored to the window's right: opening or closing it, the
+        // chat's edge slides off it or back over it. The panel is what widens, so the moving edge
+        // keeps its rounded corners and hairline.
         div()
             .relative()
             .flex_none()
             .h_full()
-            .overflow_hidden()
             .w((width + gap) * shown)
-            .child(div().absolute().top_0().left(gap).h_full().w(width).child(pane))
+            .pl(gap)
+            .child(pane().relative().child(div().absolute().top_0().right_0().h_full().w(width - px(2.)).flex().flex_col().child(pane_view)))
             .child(divider)
     } else {
+        let pane = pane().child(pane_view);
         // Growing over the chat's box from the right.
         div().absolute().top_0().right_0().h_full().w(width + (chat + gap) * max).child(pane)
     };
