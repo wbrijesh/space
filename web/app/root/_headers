@@ -1,0 +1,21 @@
+# Space's phone app. It talks only to the user's own Mac (wss:// on the tailnet; ws:// on
+# 127.0.0.1 while developing), runs only its own scripts, and uses the camera to scan a pairing code.
+/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' wss: ws://127.0.0.1:* ws://localhost:*; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), interest-cohort=()
+
+# The loader and the list of builds: always checked again, so a new build is found.
+/
+  Cache-Control: no-cache
+/loader.js
+  Cache-Control: no-cache
+/p/builds.json
+  Cache-Control: no-cache
+
+# A build never changes once published.
+/p/*/assets/*
+  Cache-Control: public, max-age=31536000, immutable

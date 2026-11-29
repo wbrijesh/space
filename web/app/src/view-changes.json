@@ -1,0 +1,3705 @@
+[
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "New thread",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": []
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 0,
+        "blocks": [
+          {
+            "kind": "user",
+            "key": "0",
+            "id": "m1",
+            "text": "go",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 1
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "New thread",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": []
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 0,
+        "blocks": [
+          {
+            "kind": "user",
+            "key": "0",
+            "id": "m1",
+            "text": "go",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 1
+          },
+          {
+            "kind": "section",
+            "key": "s1",
+            "label": "Thought, read 1 file",
+            "fullLabel": "Thought, read 1 file",
+            "failed": 0,
+            "live": false,
+            "open": false,
+            "rows": [
+              {
+                "kind": "thought",
+                "key": "1",
+                "text": "hm",
+                "live": false
+              },
+              {
+                "kind": "tool",
+                "key": "2",
+                "name": "Bash",
+                "detail": "cargo test",
+                "toolKind": "read",
+                "status": "running",
+                "note": null,
+                "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+                "moreLines": 5
+              }
+            ]
+          },
+          {
+            "kind": "reply",
+            "key": "3",
+            "markdown": "Now the fix."
+          },
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          },
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "same"
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        }
+      ]
+    },
+    "change": {
+      "head": null,
+      "blocks": {
+        "kind": "replace",
+        "from": 1,
+        "blocks": [
+          {
+            "kind": "section",
+            "key": "s1",
+            "label": "Thought, read 1 file",
+            "fullLabel": "Thought, read 1 file",
+            "failed": 0,
+            "live": false,
+            "open": false,
+            "rows": [
+              {
+                "kind": "thought",
+                "key": "1",
+                "text": "hm",
+                "live": false
+              },
+              {
+                "kind": "tool",
+                "key": "2",
+                "name": "Bash",
+                "detail": "cargo test",
+                "toolKind": "read",
+                "status": "running",
+                "note": null,
+                "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+                "moreLines": 5
+              }
+            ]
+          },
+          {
+            "kind": "reply",
+            "key": "3",
+            "markdown": "Now the fix."
+          },
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          },
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 1,
+        "blocks": [
+          {
+            "kind": "thought",
+            "key": "1",
+            "text": "hm",
+            "live": true
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "thought",
+          "key": "1",
+          "text": "hm",
+          "live": true
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 1,
+        "blocks": [
+          {
+            "kind": "section",
+            "key": "s1",
+            "label": "Thought, read 1 file",
+            "fullLabel": "Thought, read 1 file",
+            "failed": 0,
+            "live": false,
+            "open": false,
+            "rows": [
+              {
+                "kind": "thought",
+                "key": "1",
+                "text": "hm",
+                "live": false
+              },
+              {
+                "kind": "tool",
+                "key": "2",
+                "name": "Bash",
+                "detail": "cargo test",
+                "toolKind": "read",
+                "status": "running",
+                "note": null,
+                "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+                "moreLines": 5
+              }
+            ]
+          },
+          {
+            "kind": "reply",
+            "key": "3",
+            "markdown": "Now the fix."
+          },
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          },
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "thought",
+          "key": "1",
+          "text": "hm",
+          "live": true
+        }
+      ]
+    },
+    "change": {
+      "head": null,
+      "blocks": {
+        "kind": "replace",
+        "from": 1,
+        "blocks": [
+          {
+            "kind": "section",
+            "key": "s1",
+            "label": "Thought, reading 1 file…",
+            "fullLabel": "Thought, reading 1 file…",
+            "failed": 0,
+            "live": true,
+            "open": true,
+            "rows": [
+              {
+                "kind": "thought",
+                "key": "1",
+                "text": "hm",
+                "live": false
+              },
+              {
+                "kind": "tool",
+                "key": "2",
+                "name": "Bash",
+                "detail": "cargo test",
+                "toolKind": "read",
+                "status": "running",
+                "note": null,
+                "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+                "moreLines": 5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, reading 1 file…",
+          "fullLabel": "Thought, reading 1 file…",
+          "failed": 0,
+          "live": true,
+          "open": true,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "thought",
+          "key": "1",
+          "text": "hm",
+          "live": true
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 1,
+        "blocks": [
+          {
+            "kind": "section",
+            "key": "s1",
+            "label": "Thought, read 1 file",
+            "fullLabel": "Thought, read 1 file",
+            "failed": 0,
+            "live": false,
+            "open": false,
+            "rows": [
+              {
+                "kind": "thought",
+                "key": "1",
+                "text": "hm",
+                "live": false
+              },
+              {
+                "kind": "tool",
+                "key": "2",
+                "name": "Bash",
+                "detail": "cargo test",
+                "toolKind": "read",
+                "status": "running",
+                "note": null,
+                "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+                "moreLines": 5
+              }
+            ]
+          },
+          {
+            "kind": "reply",
+            "key": "3",
+            "markdown": "Now the fix."
+          },
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          },
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, reading 1 file…",
+          "fullLabel": "Thought, reading 1 file…",
+          "failed": 0,
+          "live": true,
+          "open": true,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 1,
+        "blocks": [
+          {
+            "kind": "section",
+            "key": "s1",
+            "label": "Thought, read 1 file",
+            "fullLabel": "Thought, read 1 file",
+            "failed": 0,
+            "live": false,
+            "open": false,
+            "rows": [
+              {
+                "kind": "thought",
+                "key": "1",
+                "text": "hm",
+                "live": false
+              },
+              {
+                "kind": "tool",
+                "key": "2",
+                "name": "Bash",
+                "detail": "cargo test",
+                "toolKind": "read",
+                "status": "running",
+                "note": null,
+                "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+                "moreLines": 5
+              }
+            ]
+          },
+          {
+            "kind": "reply",
+            "key": "3",
+            "markdown": "Now "
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now "
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, reading 1 file…",
+          "fullLabel": "Thought, reading 1 file…",
+          "failed": 0,
+          "live": true,
+          "open": true,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 1,
+        "blocks": [
+          {
+            "kind": "section",
+            "key": "s1",
+            "label": "Thought, read 1 file",
+            "fullLabel": "Thought, read 1 file",
+            "failed": 0,
+            "live": false,
+            "open": false,
+            "rows": [
+              {
+                "kind": "thought",
+                "key": "1",
+                "text": "hm",
+                "live": false
+              },
+              {
+                "kind": "tool",
+                "key": "2",
+                "name": "Bash",
+                "detail": "cargo test",
+                "toolKind": "read",
+                "status": "running",
+                "note": null,
+                "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+                "moreLines": 5
+              }
+            ]
+          },
+          {
+            "kind": "reply",
+            "key": "3",
+            "markdown": "Now the fix."
+          },
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          },
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now "
+        }
+      ]
+    },
+    "change": {
+      "head": null,
+      "blocks": {
+        "kind": "appendText",
+        "index": 2,
+        "text": "the fix."
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now "
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 2,
+        "blocks": [
+          {
+            "kind": "reply",
+            "key": "3",
+            "markdown": "Now the fix."
+          },
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          },
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        }
+      ]
+    },
+    "change": {
+      "head": null,
+      "blocks": {
+        "kind": "replace",
+        "from": 3,
+        "blocks": [
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 3,
+        "blocks": [
+          {
+            "kind": "tool",
+            "key": "4",
+            "name": "Bash",
+            "detail": "cargo test",
+            "toolKind": "edit",
+            "status": "done",
+            "note": null,
+            "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+            "moreLines": 5
+          },
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        }
+      ]
+    },
+    "change": {
+      "head": null,
+      "blocks": {
+        "kind": "replace",
+        "from": 4,
+        "blocks": [
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 4,
+        "blocks": [
+          {
+            "kind": "error",
+            "key": "5",
+            "text": "boom"
+          },
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 5,
+        "blocks": [
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": true,
+        "activity": "Working…",
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        }
+      ]
+    },
+    "change": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": {
+        "kind": "replace",
+        "from": 5,
+        "blocks": [
+          {
+            "kind": "turnEnd",
+            "key": "6",
+            "atMs": 9,
+            "took": "<1s",
+            "used": null
+          },
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        }
+      ]
+    },
+    "change": {
+      "head": null,
+      "blocks": {
+        "kind": "replace",
+        "from": 6,
+        "blocks": [
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  },
+  {
+    "old": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        }
+      ]
+    },
+    "change": {
+      "head": null,
+      "blocks": {
+        "kind": "replace",
+        "from": 6,
+        "blocks": [
+          {
+            "kind": "user",
+            "key": "7",
+            "id": "m10",
+            "text": "again",
+            "quote": null,
+            "images": 0,
+            "pastes": 0,
+            "files": [],
+            "steered": false,
+            "atMs": 10
+          }
+        ]
+      }
+    },
+    "new": {
+      "head": {
+        "id": "t1",
+        "title": "go",
+        "project": "/tmp/space",
+        "projectName": "space",
+        "pinned": false,
+        "done": false,
+        "running": false,
+        "activity": null,
+        "queued": [],
+        "plan": null,
+        "model": null,
+        "effort": null,
+        "problem": null
+      },
+      "blocks": [
+        {
+          "kind": "user",
+          "key": "0",
+          "id": "m1",
+          "text": "go",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 1
+        },
+        {
+          "kind": "section",
+          "key": "s1",
+          "label": "Thought, read 1 file",
+          "fullLabel": "Thought, read 1 file",
+          "failed": 0,
+          "live": false,
+          "open": false,
+          "rows": [
+            {
+              "kind": "thought",
+              "key": "1",
+              "text": "hm",
+              "live": false
+            },
+            {
+              "kind": "tool",
+              "key": "2",
+              "name": "Bash",
+              "detail": "cargo test",
+              "toolKind": "read",
+              "status": "running",
+              "note": null,
+              "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+              "moreLines": 5
+            }
+          ]
+        },
+        {
+          "kind": "reply",
+          "key": "3",
+          "markdown": "Now the fix."
+        },
+        {
+          "kind": "tool",
+          "key": "4",
+          "name": "Bash",
+          "detail": "cargo test",
+          "toolKind": "edit",
+          "status": "done",
+          "note": null,
+          "output": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40",
+          "moreLines": 5
+        },
+        {
+          "kind": "error",
+          "key": "5",
+          "text": "boom"
+        },
+        {
+          "kind": "turnEnd",
+          "key": "6",
+          "atMs": 9,
+          "took": "<1s",
+          "used": null
+        },
+        {
+          "kind": "user",
+          "key": "7",
+          "id": "m10",
+          "text": "again",
+          "quote": null,
+          "images": 0,
+          "pastes": 0,
+          "files": [],
+          "steered": false,
+          "atMs": 10
+        }
+      ]
+    }
+  }
+]

@@ -249,12 +249,15 @@ pub struct AnswerParams {
 pub struct UpdateParams {
     pub thread_id: String,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub pinned: Option<bool>,
     /// `true`: mark it done (its turn stops); `false`: reopen it.
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub done: Option<bool>,
     /// A name of your own (as ⌘R on the Mac).
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub title: Option<String>,
 }
 
@@ -265,9 +268,11 @@ pub struct ConfigureParams {
     pub thread_id: String,
     /// One of [`AgentOffer::models`].
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub model: Option<String>,
     /// One of [`AgentOffer::efforts`].
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub effort: Option<String>,
 }
 

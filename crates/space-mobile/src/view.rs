@@ -79,6 +79,8 @@ pub enum Block {
     /// Your message.
     User {
         key: String,
+        /// The message's id (the one it was sent with; `None` for messages from before ids).
+        id: Option<String>,
         text: String,
         /// Text it quoted from the transcript.
         quote: Option<String>,
@@ -148,8 +150,8 @@ pub enum Block {
     Error { key: String, text: String },
     /// A line across: a stopped turn, a new session.
     Divider { key: String, note: String },
-    /// The end of a turn: how long it took and what it used.
-    TurnEnd { key: String, at_ms: Option<u64>, duration_ms: Option<u64>, tokens: Option<u64> },
+    /// The end of a turn: when, how long it took ("2m 3s") and what it used ("18.2k tokens").
+    TurnEnd { key: String, at_ms: Option<u64>, took: Option<String>, used: Option<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -319,8 +321,9 @@ fn section_block(items: &[TranscriptItem], s: &WorkSection) -> Block {
 fn block(items: &[TranscriptItem], ix: usize, item: &TranscriptItem, turn_start: Option<u64>, live: Option<usize>) -> Option<Block> {
     let key = ix.to_string();
     Some(match item {
-        TranscriptItem::User { text, quote, attachments, images, texts, at_ms, steered, .. } => Block::User {
+        TranscriptItem::User { text, quote, attachments, images, texts, at_ms, steered, id } => Block::User {
             key,
+            id: id.clone(),
             text: text.clone(),
             quote: quote.clone(),
             images: images.len() as u32,
@@ -341,8 +344,8 @@ fn block(items: &[TranscriptItem], ix: usize, item: &TranscriptItem, turn_start:
             "end_turn" | "error" => Block::TurnEnd {
                 key,
                 at_ms: *at_ms,
-                duration_ms: at_ms.zip(turn_start.or_else(|| turn_start_before(items, ix))).map(|(end, start)| end.saturating_sub(start)),
-                tokens: usage.as_ref().map(TurnUsage::total),
+                took: at_ms.zip(turn_start.or_else(|| turn_start_before(items, ix))).map(|(end, start)| sections::short_span(end.saturating_sub(start))),
+                used: usage.as_ref().map(TurnUsage::total).map(|n| format!("{} tokens", format::compact_tokens(n))),
             },
             _ => Block::Divider { key, note: format::divider_note(reason) },
         },
@@ -509,8 +512,8 @@ mod tests {
         assert_eq!(rows.len(), 3);
         let Block::Tool { output, more_lines, status, name, .. } = &rows[2] else { panic!() };
         assert_eq!((output.lines().count(), *more_lines, *status, name.as_str()), (40, 5, ToolState::Failed, "Bash"));
-        let Block::TurnEnd { duration_ms, .. } = view.blocks[3] else { panic!() };
-        assert_eq!(duration_ms, Some(123_000));
+        let Block::TurnEnd { took, .. } = &view.blocks[3] else { panic!() };
+        assert_eq!(took.as_deref(), Some("2m 3s"));
         assert_eq!(view.head.title, "fix it");
         assert_eq!(view.head.activity, None);
     }
@@ -603,6 +606,40 @@ mod tests {
         }
         let last = views.last().unwrap();
         assert!(last.blocks.iter().any(|b| matches!(b, Block::Error { text, .. } if text == "boom")));
+    }
+
+    /// Changes between views of one turn as it goes, for the phone app's own `applyChange` to
+    /// be checked against (`web/app/src/view-changes.json`; `just mobile-protocol` writes it).
+    #[test]
+    fn the_apps_apply_is_checked_against_these() {
+        let events = vec![
+            user("go", 1),
+            SessionEvent::TurnStarted,
+            SessionEvent::AgentThought { text: "hm".into() },
+            tool("a", "read", ToolStatus::InProgress),
+            SessionEvent::AgentText { text: "Now ".into() },
+            SessionEvent::AgentText { text: "the fix.".into() },
+            tool("b", "edit", ToolStatus::Completed),
+            SessionEvent::Error { message: "boom".into() },
+            SessionEvent::TurnEnded { stop_reason: "error".into(), at_ms: Some(9), usage: None },
+            user("again", 10),
+        ];
+        let views: Vec<_> = (0..=events.len()).map(|n| thread_view(&state(&events[..n]), &facts())).collect();
+        let mut cases = Vec::new();
+        for i in 0..views.len() {
+            for j in [i + 1, views.len() - 1] {
+                if j > i && j < views.len() && let Some(c) = change(&views[i], &views[j]) {
+                    cases.push(serde_json::json!({ "old": views[i], "change": c, "new": views[j] }));
+                }
+            }
+        }
+        let out = serde_json::to_string_pretty(&cases).unwrap() + "\n";
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/app/src/view-changes.json");
+        if std::env::var_os("SPACE_WRITE_PROTOCOL").is_some() {
+            std::fs::write(file, &out).unwrap();
+        } else {
+            assert!(std::fs::read_to_string(file).unwrap_or_default() == out, "web/app/src/view-changes.json is stale: run `just mobile-protocol`");
+        }
     }
 
     #[test]

@@ -314,6 +314,30 @@ Catalog entries can carry a **blocker** (`ready: false`): text, links (`open-set
 `open-url:<url>`, `retry:<plugin>`, `use-mode:<entry>`, `new-session:<thread>`) and the last/next attempt times. The composer
 shows it as a pill above the input (times tick live) and won't send while the thread's mode has one.
 
+## Space on your phone
+
+A phone reaches the Mac's server directly over Tailscale; no server of ours is in between. The
+phone app (`web/app`) is a web app on the Home Screen, served from `space.brijesh.dev`; it opens
+a WebSocket to `wss://<mac>.<tailnet>.ts.net`, which `tailscale serve` (set up by Settings ▸
+Mobile, only Space's own entry) passes to the server on `127.0.0.1`. The server's side is
+`crates/space-server/src/mobile`; the protocol is `crates/space-mobile`, apart from the app's:
+
+- a hello that never changes, saying which mobile protocol the Mac speaks, so the app's loader
+  loads the build made for it (each protocol's build is kept, under `/p/<N>/`);
+- then JSON-RPC with named params: pair (a five-minute, single-use code from Settings) or sign in
+  (the token pairing gave; the Mac keeps its hash), the thread list, a thread's view, and send,
+  stop, unqueue, answer, pin, rename, done, model and effort, new threads.
+
+The server works a thread's view out with the app's own rules (`space_core::sections` and
+`format`), and sends each change as the blocks from the first that changed (or the text a reply
+grew by). TypeScript types are generated from the Rust ones, and `protocol.lock` fails the tests
+when the wire changes without `MOBILE_PROTOCOL` changing.
+
+Connections are refused unless they come from the app's page (`Origin`) and, when Tailscale says
+who's connecting, from the Mac's owner. What a phone does reaches the app as it happens (thread
+summaries, sessions it opened, queues), the host counts threads open on phones as watched, and
+the app's idle stop leaves an agent a phone uses alone.
+
 ## The tool pipeline
 
 `_space/tools/preExecute` runs the `tools/pre-execute` chain (lowest `order` first) with the call, the
@@ -388,6 +412,7 @@ space/
 │  ├─ space-server/     # the server: serves apps, outlives them
 │  ├─ space-keeper/     # the keeper: parent of the agents
 │  ├─ space-client/     # the app's side of the server
+│  ├─ space-mobile/     # what phones and the server say to each other; a thread's view for phones
 │  ├─ space-terminal/   # a terminal's screen: alacritty's parser, keys, mouse, selection
 │  ├─ space-ui/         # components, tokens, gallery
 │  └─ space-app/        # GPUI binary `Space`
@@ -398,6 +423,8 @@ space/
 │  ├─ titles/           # Rust service plugin: thread titles from the thread's agent model
 │  ├─ trajectory/       # Rust service plugin: every thread's trace, for the Trajectory tab
 │  └─ terminal/         # Rust service plugin: shells (in a private tmux) for the terminal pane
+├─ web/app/            # the phone app, and the Worker for space.brijesh.dev
+├─ web/share/          # the shared-thread viewer (space.brijesh.dev/t)
 ├─ vendor/gpui-base/    # patched GPUI dependency (SPACE_PATCH.md)
 ├─ packaging/           # cask template, release notes
 ├─ scripts/             # bundle, release check, publish, notices, app icon

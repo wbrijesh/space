@@ -185,25 +185,25 @@ optionId: string | null, };
  * Changes to a thread's summary; what's absent stays.
  */
 
-export type UpdateParams = { threadId: string, pinned: boolean | null, 
+export type UpdateParams = { threadId: string, pinned?: boolean, 
 /**
  * `true`: mark it done (its turn stops); `false`: reopen it.
  */
-done: boolean | null, 
+done?: boolean, 
 /**
  * A name of your own (as ⌘R on the Mac).
  */
-title: string | null, };
+title?: string, };
 
 export type ConfigureParams = { threadId: string, 
 /**
  * One of [`AgentOffer::models`].
  */
-model: string | null, 
+model?: string, 
 /**
  * One of [`AgentOffer::efforts`].
  */
-effort: string | null, };
+effort?: string, };
 
 /**
  * A thread, whole.
@@ -254,7 +254,11 @@ status: string, };
  * One block of the transcript. `key` names it for as long as it's there.
  */
 
-export type Block = { "kind": "user", key: string, text: string, 
+export type Block = { "kind": "user", key: string, 
+/**
+ * The message's id (the one it was sent with; `None` for messages from before ids).
+ */
+id: string | null, text: string, 
 /**
  * Text it quoted from the transcript.
  */
@@ -326,7 +330,7 @@ heading: string, name: string, detail: string,
 /**
  * Why a guard asks.
  */
-reason: string | null, options: Array<PermissionChoice>, } | { "kind": "error", key: string, text: string, } | { "kind": "divider", key: string, note: string, } | { "kind": "turnEnd", key: string, atMs: number | null, durationMs: number | null, tokens: number | null, };
+reason: string | null, options: Array<PermissionChoice>, } | { "kind": "error", key: string, text: string, } | { "kind": "divider", key: string, note: string, } | { "kind": "turnEnd", key: string, atMs: number | null, took: string | null, used: string | null, };
 
 export type ToolState = "pending" | "running" | "done" | "failed" | "held" | "blocked";
 

@@ -1,5 +1,8 @@
 {
   "name": "space",
   "private": true,
-  "workspaces": ["plugins/*"]
+  "workspaces": [
+    "plugins/*",
+    "web/app"
+  ]
 }

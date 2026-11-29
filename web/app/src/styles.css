@@ -1,0 +1,78 @@
+/* Space's phone app: the Mac's colors (crates/space-ui/src/theme/mod.rs), as the shared-thread
+   page uses them. */
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #101010;
+  --color-chrome: #1a1a1a;
+  --color-side: #151515;
+  --color-surface: #1f1f1f;
+  --color-surface-2: #262626;
+  --color-pressed: #2e2e2e;
+  --color-highlight: #3a3a3a;
+  --color-code: #0b0b0b;
+  --color-code-border: #222222;
+  --color-line: #2a2a2a;
+  --color-line-strong: #3a3a3a;
+  --color-ink: #ececec;
+  --color-ink-2: #9a9a9a;
+  --color-ink-3: #6b6b6b;
+  --color-accent: #2f7cf6;
+  --color-ok: #3fb950;
+  --color-warn: #d29922;
+  --color-bad: #f85149;
+  --color-link: #58a6ff;
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, Menlo, SFMono-Regular, monospace;
+}
+
+html, body, #root { margin: 0; height: 100%; background: var(--color-bg); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 15px; -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+::selection { background: #2f7cf655; }
+
+/* The app fills what the keyboard leaves (see ui/viewport.ts): fixed to the visual viewport. */
+.app { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-height, 100dvh); display: flex;
+  flex-direction: column; overflow: hidden; }
+.safe-top { padding-top: env(safe-area-inset-top); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+html.keyboard .safe-bottom { padding-bottom: 0; }
+.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { animation: spin 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
+
+/* Replies: Markdown as the Mac lays it out. */
+.md { font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md pre, .md blockquote, .md table { margin: 0.6em 0; }
+.md h1, .md h2, .md h3 { font-weight: 600; line-height: 1.3; margin: 1.1em 0 0.4em; }
+.md h1 { font-size: 1.45em; } .md h2 { font-size: 1.25em; } .md h3 { font-size: 1.1em; }
+.md h4, .md h5, .md h6 { font-size: 1em; font-weight: 600; margin: 1em 0 0.3em; }
+.md ul, .md ol { padding-left: 1.4em; }
+.md li { margin: 0.2em 0; }
+.md li::marker { color: var(--color-ink-3); }
+.md a { color: var(--color-link); text-decoration: none; font-weight: 500; }
+.md code { font-family: var(--font-mono); font-size: 0.86em; background: var(--color-surface); border: 1px solid var(--color-line);
+  border-radius: 5px; padding: 0.05em 0.35em; }
+.md pre { background: var(--color-code); border: 1px solid var(--color-code-border); border-radius: 10px; padding: 10px 12px;
+  overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.md pre code { background: none; border: 0; padding: 0; font-size: 12.5px; line-height: 1.5; white-space: pre; }
+.md blockquote { border-left: 3px solid var(--color-line-strong); padding-left: 12px; color: var(--color-ink-2); }
+.md hr { border: 0; border-top: 1px solid var(--color-code-border); margin: 1.2em 0; }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; font-size: 13.5px; }
+.md th, .md td { border: 1px solid var(--color-code-border); padding: 5px 9px; text-align: left; }
+.md th { font-weight: 500; color: var(--color-ink-2); }
+.md img { max-width: 100%; border-radius: 8px; }
+
+/* highlight.js, GitHub Dark's colors as the Mac's code blocks use them. */
+.hljs-comment, .hljs-quote { color: #8b949e; }
+.hljs-keyword, .hljs-selector-tag, .hljs-type, .hljs-meta .hljs-keyword, .hljs-doctag { color: #ff7b72; }
+.hljs-string, .hljs-regexp, .hljs-meta .hljs-string { color: #a5d6ff; }
+.hljs-title, .hljs-title.class_, .hljs-title.function_, .hljs-section { color: #d2a8ff; }
+.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-template-variable, .hljs-built_in,
+.hljs-symbol, .hljs-selector-id, .hljs-selector-class, .hljs-property { color: #79c0ff; }
+.hljs-name, .hljs-tag, .hljs-selector-pseudo { color: #7ee787; }
+.hljs-deletion { color: #ffa198; } .hljs-addition { color: #aff5b4; }

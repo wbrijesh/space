@@ -1,0 +1,18 @@
+# space.brijesh.dev: the phone app (static files in site/, assembled by `just mobile-site`), and
+# shared threads under /t, passed to the share Worker (web/share). `just mobile-deploy` deploys.
+name = "space-web"
+main = "worker/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "space.brijesh.dev", zone_name = "brijesh.dev", custom_domain = true }]
+services = [{ binding = "SHARE", service = "space-share" }]
+
+[assets]
+directory = "./site"
+binding = "ASSETS"
+# /t and /t/… reach the Worker first, which passes them to the share Worker.
+run_worker_first = ["/t", "/t/*"]
+# /pair and anything else not a file: the loader.
+not_found_handling = "single-page-application"
+html_handling = "auto-trailing-slash"

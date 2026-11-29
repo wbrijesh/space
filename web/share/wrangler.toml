@@ -1,10 +1,10 @@
-# The viewer for shared threads: static files only, served by Cloudflare at space.brijesh.dev.
+# The viewer for shared threads: static files only, at space.brijesh.dev/t. It has no route of
+# its own: the domain is web/app's Worker, which passes /t and /t/… here (a service binding).
 # `just share-site` deploys it (after `wrangler login`); `just share-site-dev` serves it here.
 name = "space-share"
 compatibility_date = "2026-11-01"
 workers_dev = false
 preview_urls = false
-routes = [{ pattern = "space.brijesh.dev", zone_name = "brijesh.dev", custom_domain = true }]
 
 [assets]
 directory = "./public"

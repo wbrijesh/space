@@ -46,9 +46,23 @@ look scenario script="":
 share-site-dev:
     cd web/share && wrangler dev
 
-# Deploy the shared-thread viewer to space.brijesh.dev (needs `wrangler login` once)
+# Deploy the shared-thread viewer (space.brijesh.dev/t, through the phone app's Worker; needs `wrangler login` once)
 share-site:
     cd web/share && wrangler deploy
+
+# The phone app against a local Space: `vite` on http://127.0.0.1:5173, talking to a Space run
+# with SPACE_MOBILE_LOCAL=1 (phones served on 127.0.0.1, no Tailscale) and
+# SPACE_MOBILE_ORIGINS=http://127.0.0.1:5173
+mobile-dev:
+    cd web/app && bun run dev
+
+# Build the phone app for the current mobile protocol and assemble web/app/site (see scripts/mobile-site.sh)
+mobile-site:
+    scripts/mobile-site.sh
+
+# Deploy space.brijesh.dev: the phone app, and /t passed to the share viewer (deploy that first)
+mobile-deploy: mobile-site
+    cd web/app && wrangler deploy
 
 # Show whether Space and SpaceTest run, on which build, and whether it's the latest
 apps-status:
@@ -126,6 +140,7 @@ publish: release-check
 test: build-ts
     cargo test --workspace
     cd plugins/claude-agent && bun test src
+    cd web/app && bun test src
 
 # While iterating: clippy and tests for the given crates only (e.g. `just check space-ui space-app`);
 # run `just lint` and `just test` before committing
@@ -141,6 +156,7 @@ lint:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p space-app --no-default-features --all-targets -- -D warnings
     cd plugins/claude-agent && bun run typecheck
+    cd web/app && bun run typecheck
 
 # Headless end-to-end prompt against the real agent plugin (bills your Claude subscription)
 smoke prompt="Reply with exactly: pong": build
@@ -163,4 +179,4 @@ protocol:
 # Rewrite the phone app's TypeScript types (web/app/src/generated.ts) and protocol.lock from
 # crates/space-mobile; a change to what goes over the wire needs MOBILE_PROTOCOL bumped first
 mobile-protocol:
-    SPACE_WRITE_PROTOCOL=1 cargo test -p space-mobile typescript
+    SPACE_WRITE_PROTOCOL=1 cargo test -p space-mobile
