@@ -93,10 +93,11 @@ pub fn open_in_control(o: OpenIn) -> Div {
         .flex()
         .items_center()
         .rounded(radius::MD)
+        // On the title bar's chrome the panels' hairline all but vanishes: a step stronger.
         .border_1()
-        .border_color(color::border())
+        .border_color(color::border_strong())
         .child(open)
-        .child(div().w(px(1.)).h_full().bg(color::border()))
+        .child(div().w(px(1.)).h_full().bg(color::border_strong()))
         .child(chevron)
 }
 
