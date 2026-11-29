@@ -518,7 +518,28 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                 }
             }));
         }
-        bottom = Some(sidebar_bottom_list(header, done_rows, &app.done_scroll).into_any_element());
+        // Whether the pointer is on the list, by where it is: rows hide hover from what holds
+        // them, so the list's own hover wouldn't do.
+        let this = cx.entity().downgrade();
+        let pointer = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let (on_move, on_exit) = (this.clone(), this.clone());
+                window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        let _ = on_move.update(cx, |this, _| this.done_hover(bounds.contains(&e.position)));
+                    }
+                });
+                window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        let _ = on_exit.update(cx, |this, _| this.done_hover(false));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full();
+        bottom = Some(sidebar_bottom_list(header, done_rows, &app.done_scroll).relative().child(pointer).into_any_element());
     }
     sidebar_column(rows, &app.sidebar_scroll, bottom, foot)
 }

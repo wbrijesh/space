@@ -149,7 +149,9 @@ impl SpaceApp {
             self.sidebar_scroll.scroll_to_item(ix);
         } else {
             let ix = ix - listed.len();
-            self.done_open = true;
+            if !self.done_open {
+                self.open_done_list(cx);
+            }
             self.view_done_thread(&done[ix], window, cx);
             self.done_scroll.scroll_to_item(ix);
         }

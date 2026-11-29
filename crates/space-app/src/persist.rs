@@ -176,7 +176,7 @@ impl SpaceApp {
             }
         } else if self.done_threads.iter().any(|m| m.id == id) {
             // Under Done, its row selected, as it was.
-            self.done_open = true;
+            self.open_done_list(cx);
             self.view_done_thread(&id, window, cx);
         }
     }

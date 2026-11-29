@@ -493,6 +493,12 @@ pub struct SpaceApp {
     pub(crate) done_threads: Vec<space_core::protocol::service::ThreadMeta>,
     /// The sidebar's Done list is expanded (collapsed at launch).
     pub(crate) done_open: bool,
+    /// The pointer is on the Done list (it doesn't collapse under it).
+    pub(crate) done_hovered: bool,
+    /// Since when the Done list has been open and left alone (nothing in it read or hovered).
+    pub(crate) done_idle_since: std::time::Instant,
+    /// The check that collapses the Done list when left alone is running.
+    pub(crate) done_watch: bool,
     /// The composer says sending reopens the thread (a done thread is open to read).
     pub(crate) composer_reopens: bool,
     pub(crate) settings: SettingsStore,
@@ -812,6 +818,9 @@ impl SpaceApp {
             update_closed: None,
             done_threads: Vec::new(),
             done_open: false,
+            done_hovered: false,
+            done_idle_since: std::time::Instant::now(),
+            done_watch: false,
             composer_reopens: false,
             sidebar_scroll: ScrollHandle::new(),
             done_scroll: ScrollHandle::new(),

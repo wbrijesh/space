@@ -32,7 +32,7 @@ cask clears macOS's download mark so it opens normally.
   without asking. Space's guard hooks stay open to a plugin that wants to add checks
   ([writing a plugin](docs/plugins.md)).
 - **Done** (⇧⌘W, or the archive button on a thread's row) moves a thread to the sidebar's **Done**
-  list at the bottom, collapsed until you open it; **⌘Z** brings it back. Clicking a done thread
+  list at the bottom, collapsed until you open it (and again after 2 minutes left alone); **⌘Z** brings it back. Clicking a done thread
   there opens it to read, and it stays done; its row's restore button reopens it, and so do
   ⇧⌘W and sending a message in it. Done threads are grouped by when they were done (Today, Yesterday, Previous 7 Days,
   Previous 30 Days, then by month and year), and deleted after 30 days (Settings ▸ Threads: 7, 30 or 90 days, or never).
