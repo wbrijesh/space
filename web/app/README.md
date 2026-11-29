@@ -9,6 +9,15 @@ The protocol is `crates/space-mobile`: a hello that never changes, then JSON-RPC
 out what a thread shows with the desktop's own rules and sends it ready to draw; `src/store.ts`
 only applies its changes (checked against the Rust in `src/view-changes.json`).
 
+## Attachments
+
+The composer's + opens iOS's own menu (photo library, camera, Files); a pasted screenshot is
+attached, and a paste over 4096 characters becomes "Pasted text", as on the computer. Pictures
+are shrunk here (at most 1568 px) before they go, then normalized on the computer by the same
+code the app uses. Everything goes in chunks, with a ring on each while it uploads, and Send
+waits until all of them are up. In a thread, pictures show as thumbnails (fetched once, kept on
+the phone), pastes as their first lines and files by name; a tap fetches the whole.
+
 ## One build per protocol
 
 Phones keep the app and Macs stay on old builds for a while, so the site keeps a build for every

@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::*;
+
+use crate::images::GpuiFormat as _;
 use space_ui::components::images::Pic;
 
 use crate::app::SpaceApp;

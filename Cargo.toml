@@ -18,6 +18,7 @@ space-keeper = { path = "crates/space-keeper" }
 space-server = { path = "crates/space-server" }
 space-client = { path = "crates/space-client" }
 space-mobile = { path = "crates/space-mobile" }
+space-media = { path = "crates/space-media" }
 agent-client-protocol = "5.0.0"
 anyhow = "1"
 thiserror = "2"

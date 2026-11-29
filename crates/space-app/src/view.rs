@@ -7,6 +7,8 @@ use std::sync::Arc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use space_core::{Approval, PluginSource, PluginStatus, grants};
+
+use crate::images::GpuiFormat as _;
 use gpui::component::input::InputState;
 use space_core::protocol::service::{SettingKind, round_days};
 use space_ui::components::model_picker::PickerPane;

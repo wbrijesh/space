@@ -1,11 +1,15 @@
 // One thread: its transcript (following the bottom while you're there), what goes on, the plan,
 // messages waiting, and the composer. Sending while a turn runs queues the message, as ⏎ does
-// on the Mac; Stop ends the turn and puts what waited back in the composer.
+// on the computer; Stop ends the turn and puts what waited back in the composer. The composer's
+// + attaches pictures and files (iOS offers the photo library, the camera and Files); a pasted
+// screenshot is attached, and a long paste becomes a "Pasted text" attachment.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { isLongPaste, shrink, upload } from "../attachments";
 import type * as P from "../generated";
 import { type Outgoing, store, useStore } from "../store";
+import { type Draft, DraftStrip } from "./Attachments";
 import { Blocks, PlanCard } from "./Blocks";
 import { Icon, Spinner } from "./icons";
 import { Sheet } from "./Sheet";
@@ -83,11 +87,18 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
 function OutgoingMessage({ threadId, message: o }: { threadId: string; message: Outgoing }) {
   return (
     <div className="mt-6 flex flex-col items-end gap-1">
-      <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-surface-2 px-3.5 py-2 text-[15px] leading-[1.45] ${o.failed ? "" : "opacity-60"}`}>{o.text}</div>
+      <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-surface-2 px-3.5 py-2 text-[15px] leading-[1.45] ${o.failed ? "" : "opacity-60"}`}>
+        {o.text}
+        {o.attachments.length > 0 && (
+          <div className={`${o.text ? "mt-1 " : ""}text-[12.5px] text-ink-3`}>
+            {o.attachments.length} attachment{o.attachments.length > 1 ? "s" : ""}
+          </div>
+        )}
+      </div>
       {o.failed ? (
         <div className="flex items-center gap-3 text-[12.5px]">
           <span className="text-bad">{o.failed}</span>
-          <button className="text-ink-2 underline" onClick={() => store.send(threadId, o.text, o.id)}>
+          <button className="text-ink-2 underline" onClick={() => store.send(threadId, o.text, o.attachments, o.id)}>
             Try again
           </button>
           <button className="text-ink-3 underline" onClick={() => store.dropOutgoing(threadId, o.id)}>
@@ -104,8 +115,60 @@ function OutgoingMessage({ threadId, message: o }: { threadId: string; message: 
 function Composer({ id, head }: { id: string; head: P.ThreadHead }) {
   const [text, setText] = useState(() => localStorage.getItem(draftKey(id)) ?? "");
   const [planOpen, setPlanOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const live = useStore().status.kind === "live";
+
+  const change = (local: string, patch: Partial<Draft>) => setDrafts((ds) => ds.map((d) => (d.local === local ? { ...d, ...patch } : d)));
+
+  /** Start sending `blob` now; the draft shows how far it got. */
+  const attach = (kind: P.AttachmentKind, blob: Blob, name: string, preview: string | null) => {
+    const local = crypto.randomUUID();
+    setDrafts((ds) => [...ds, { local, kind, name, size: blob.size, preview, progress: 0, uploadId: null, error: null }]);
+    void (async () => {
+      try {
+        const body = kind === "image" ? await shrink(blob) : blob;
+        const { uploadId } = await upload(store.caller, id, kind, body, name, (progress) => change(local, { progress }));
+        change(local, { uploadId, progress: 1 });
+      } catch (e) {
+        change(local, { error: e instanceof Error ? e.message : String(e) });
+      }
+    })();
+  };
+
+  const addFiles = (files: File[]) => {
+    for (const f of files) {
+      const image = f.type.startsWith("image/");
+      attach(image ? "image" : "file", f, f.name || (image ? "Picture" : "File"), image ? URL.createObjectURL(f) : null);
+    }
+  };
+
+  const remove = (local: string) =>
+    setDrafts((ds) => {
+      const gone = ds.find((d) => d.local === local);
+      if (gone?.kind === "image" && gone.preview) URL.revokeObjectURL(gone.preview);
+      return ds.filter((d) => d.local !== local);
+    });
+
+  // A pasted screenshot is attached; a long paste becomes "Pasted text".
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(e.clipboardData.files);
+    if (files.length > 0) {
+      e.preventDefault();
+      addFiles(files);
+      return;
+    }
+    const pasted = e.clipboardData.getData("text/plain");
+    if (isLongPaste(pasted)) {
+      e.preventDefault();
+      attach("text", new Blob([pasted], { type: "text/plain" }), "Pasted text", pasted);
+    }
+  };
+
+  const uploading = drafts.some((d) => d.uploadId === null && d.error === null);
+  const failed = drafts.some((d) => d.error !== null);
+  const ready = drafts.filter((d) => d.uploadId !== null);
 
   useEffect(() => {
     if (text) localStorage.setItem(draftKey(id), text);
@@ -122,8 +185,15 @@ function Composer({ id, head }: { id: string; head: P.ThreadHead }) {
 
   const send = () => {
     const message = text.trim();
-    if (!message) return;
-    store.send(id, message);
+    // Nothing goes out half-sent: every attachment has to be up first.
+    if ((!message && ready.length === 0) || uploading || failed) return;
+    store.send(
+      id,
+      message,
+      ready.map((d) => d.uploadId!),
+    );
+    for (const d of drafts) if (d.kind === "image" && d.preview) URL.revokeObjectURL(d.preview);
+    setDrafts([]);
     setText("");
   };
   const stop = async () => {
@@ -159,30 +229,52 @@ function Composer({ id, head }: { id: string; head: P.ThreadHead }) {
             </button>
           </div>
         ))}
-        <div className="flex items-end gap-2 rounded-[14px] border border-line bg-[#242424] py-1.5 pl-3.5 pr-1.5">
+        <div className="rounded-[14px] border border-line bg-[#242424] px-1.5 py-1.5">
+          <DraftStrip drafts={drafts} onRemove={remove} />
+          <div className="flex items-end gap-1">
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              addFiles(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+          <button
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-2 active:bg-surface-2 disabled:opacity-40"
+            onClick={() => picker.current?.click()}
+            disabled={!live}
+            aria-label="Attach pictures or files"
+          >
+            <Icon name="plus" size={22} />
+          </button>
           <textarea
             ref={input}
             rows={1}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onPaste={onPaste}
             placeholder={head.done ? "A message reopens this thread" : head.running ? "Queue a message" : "Message"}
             className="m-0 block max-h-48 min-h-9 flex-1 resize-none appearance-none border-0 bg-transparent p-0 py-[7px] text-[16px] leading-[22px] text-ink outline-none placeholder:text-ink-3"
             enterKeyHint="send"
           />
-          {head.running && !text.trim() ? (
+          {head.running && !text.trim() && drafts.length === 0 ? (
             <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-bg active:opacity-80" onClick={stop} aria-label="Stop">
               <span className="h-3 w-3 rounded-[3px] bg-current" />
             </button>
           ) : (
             <button
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-bg disabled:bg-surface-2 disabled:text-ink-3"
-              disabled={!text.trim() || !live}
+              disabled={(!text.trim() && ready.length === 0) || uploading || failed || !live}
               onClick={send}
-              aria-label={head.running ? "Queue" : "Send"}
+              aria-label={uploading ? "Waiting for attachments to upload" : head.running ? "Queue" : "Send"}
             >
               <Icon name="up" size={18} stroke={2.5} />
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>

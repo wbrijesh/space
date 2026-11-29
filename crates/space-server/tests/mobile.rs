@@ -223,6 +223,65 @@ async fn a_phone_pairs_starts_a_thread_and_follows_its_turn() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_phone_sends_pictures_pastes_and_files_and_fetches_them_back() {
+    use base64::Engine as _;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let unb64 = |s: &Value| base64::engine::general_purpose::STANDARD.decode(s.as_str().unwrap()).unwrap();
+    let (server, port, code, tmp) = server(r#"{"turns": [{"prompt": "look at these", "steps": [{"type": "text", "text": "Seen."}]}]}"#).await;
+    let mut phone = Phone::new(port).await;
+    phone.call("pair", json!({ "code": code, "deviceName": "iPhone" })).await.unwrap();
+    let project = tmp.path().join("project").display().to_string();
+    let id = phone.call("newThread", json!({ "project": project })).await.unwrap()["id"].as_str().unwrap().to_string();
+    let mut view: ThreadView = serde_json::from_value(phone.call("open", json!({ "threadId": id })).await.unwrap()).unwrap();
+
+    // A 1×1 PNG, a long paste (in two chunks), and a file.
+    let png = base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        .unwrap();
+    let paste = "line\n".repeat(1000);
+    let file = b"%PDF-1.4 not really".to_vec();
+    let mut ids = Vec::new();
+    for (kind, name, mime, bytes) in [("image", "shot.png", "image/png", png.clone()), ("text", "Pasted text", "text/plain", paste.clone().into_bytes()), ("file", "notes.pdf", "application/pdf", file.clone())] {
+        let started = phone.call("uploadStart", json!({ "threadId": id, "kind": kind, "name": name, "mime": mime, "size": bytes.len() })).await.unwrap();
+        let upload = started["uploadId"].as_str().unwrap().to_string();
+        let half = bytes.len() / 2;
+        phone.call("uploadChunk", json!({ "uploadId": upload, "offset": 0, "data": b64(&bytes[..half]) })).await.unwrap();
+        phone.call("uploadChunk", json!({ "uploadId": upload, "offset": half, "data": b64(&bytes[half..]) })).await.unwrap();
+        let kept = phone.call("uploadFinish", json!({ "uploadId": upload })).await.unwrap();
+        assert_eq!(kept["kind"], kind, "{kept}");
+        ids.push(upload);
+    }
+    // A message can't carry what wasn't uploaded for it.
+    assert_eq!(phone.call("send", json!({ "threadId": id, "messageId": "x", "text": "", "attachments": ["nope"] })).await.unwrap_err().0, -32016);
+    phone.call("send", json!({ "threadId": id, "messageId": "m1", "text": "look at these", "attachments": ids })).await.unwrap();
+    phone.follow(&id, &mut view, |v| replies(v) == "Seen.").await;
+    let Some(Block::User { attachments, .. }) = view.blocks.first() else { panic!("{:#?}", view.blocks) };
+    let kinds: Vec<_> = attachments.iter().map(|a| serde_json::to_value(a.kind).unwrap()).collect();
+    assert_eq!(kinds, [json!("image"), json!("text"), json!("file")]);
+    assert_eq!((attachments[0].width, attachments[1].chars), (Some(1), Some(5000)));
+    assert!(attachments[1].preview.as_deref().is_some_and(|p| p.starts_with("line\nline")));
+    assert_eq!(attachments[2].name.as_deref(), Some("notes.pdf"));
+
+    // Fetched back: the picture's thumbnail, the paste whole, the file whole.
+    let fetch = |att: &str, thumbnail: bool| json!({ "threadId": id, "attachmentId": att, "thumbnail": thumbnail, "offset": 0 });
+    let thumb = phone.call("fetch", fetch(&attachments[0].id, true)).await.unwrap();
+    // A JPEG, or a PNG when the picture is transparent (this one's pixel is): as it says.
+    let data = unb64(&thumb["data"]);
+    match thumb["mime"].as_str() {
+        Some("image/jpeg") => assert!(data.starts_with(&[0xff, 0xd8])),
+        Some("image/png") => assert!(data.starts_with(&[0x89, b'P', b'N', b'G'])),
+        other => panic!("{other:?}"),
+    }
+    let text = phone.call("fetch", fetch(&attachments[1].id, false)).await.unwrap();
+    assert_eq!(String::from_utf8(unb64(&text["data"])).unwrap(), paste);
+    let got = phone.call("fetch", fetch(&attachments[2].id, false)).await.unwrap();
+    assert_eq!((unb64(&got["data"]), got["size"].as_u64()), (file.clone(), Some(file.len() as u64)));
+    // Nothing else on the computer can be asked for.
+    assert!(phone.call("fetch", fetch("0123456789abcdef", false)).await.is_err());
+    server.host().shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn only_the_phone_apps_page_can_connect() {
     let (server, port, _, _tmp) = server(r#"{"turns": []}"#).await;
     assert!(connect(port, "https://evil.example").await.is_err(), "another site's page is refused");

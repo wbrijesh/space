@@ -13,7 +13,7 @@ use space_core::protocol::{ModelInfo, TurnUsage};
 use space_core::sections::{self, WorkSection};
 use space_core::{PermissionDecision, PermissionRequest, SessionState, ToolCallInfo, ToolStatus, TranscriptItem};
 
-use crate::protocol::Choice;
+use crate::protocol::{AttachmentKind, Choice};
 
 /// Lines of a tool call's output shown, as on the Mac.
 pub const TOOL_OUTPUT_LINES: usize = 40;
@@ -84,11 +84,8 @@ pub enum Block {
         text: String,
         /// Text it quoted from the transcript.
         quote: Option<String>,
-        /// Pictures and long pastes that went with it (not shown on the phone yet).
-        images: u32,
-        pastes: u32,
-        /// Files attached, by name.
-        files: Vec<String>,
+        /// Pictures, then long pastes, then files.
+        attachments: Vec<Attachment>,
         /// It went to the running turn.
         steered: bool,
         at_ms: Option<u64>,
@@ -154,6 +151,132 @@ pub enum Block {
     TurnEnd { key: String, at_ms: Option<u64>, took: Option<String>, used: Option<String> },
 }
 
+/// Something a message carried. Only what's needed to list it comes with the view; a picture's
+/// thumbnail and the whole of anything are fetched ([`crate::protocol::FETCH`]) when shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Attachment {
+    /// Names it in its thread ([`attachment_id`]).
+    pub id: String,
+    pub kind: AttachmentKind,
+    /// A picture's or file's name, when it had one.
+    pub name: Option<String>,
+    pub mime: String,
+    /// Bytes (unknown: the file is gone).
+    pub size: Option<u64>,
+    /// A picture's size in pixels.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// A paste's length in characters, and its first lines.
+    pub chars: Option<u64>,
+    pub preview: Option<String>,
+}
+
+/// An attachment's id in its thread: from its path on the computer, which the computer alone
+/// turns back into the file (only for a message in that thread).
+pub fn attachment_id(path: &std::path::Path) -> String {
+    // FNV-1a, 64 bits: stable across builds (unlike std's hasher), plenty within one thread.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in path.as_os_str().as_encoded_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// What the view needs from a file it can't know from the thread's events: its size, and a
+/// paste's first lines. The server reads them (and remembers them).
+pub trait Files {
+    fn size(&self, path: &std::path::Path) -> Option<u64>;
+    fn preview(&self, path: &std::path::Path) -> Option<String>;
+}
+
+/// No files to look at (tests).
+pub struct NoFiles;
+
+impl Files for NoFiles {
+    fn size(&self, _: &std::path::Path) -> Option<u64> {
+        None
+    }
+    fn preview(&self, _: &std::path::Path) -> Option<String> {
+        None
+    }
+}
+
+/// A paste's preview: its first lines, at most this many characters.
+pub const PREVIEW_CHARS: usize = 400;
+
+/// The first lines of `text` for a preview: up to [`PREVIEW_CHARS`] characters and 8 lines.
+pub fn preview_of(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().take(8).collect();
+    let joined = lines.join("\n");
+    joined.chars().take(PREVIEW_CHARS).collect()
+}
+
+/// The attachments of a message, as the view lists them.
+pub fn attachments(images: &[space_core::ImageRef], texts: &[space_core::TextRef], files: &[std::path::PathBuf], look: &dyn Files) -> Vec<Attachment> {
+    let name_of = |p: &std::path::Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+    images
+        .iter()
+        .map(|i| Attachment {
+            id: attachment_id(&i.path),
+            kind: AttachmentKind::Image,
+            name: i.name.clone(),
+            mime: i.mime.clone(),
+            size: look.size(&i.path),
+            width: Some(i.width),
+            height: Some(i.height),
+            chars: None,
+            preview: None,
+        })
+        .chain(texts.iter().map(|t| Attachment {
+            id: attachment_id(&t.path),
+            kind: AttachmentKind::Text,
+            name: None,
+            mime: t.mime.clone(),
+            size: look.size(&t.path),
+            width: None,
+            height: None,
+            chars: Some(t.chars),
+            preview: look.preview(&t.path),
+        }))
+        .chain(files.iter().map(|f| Attachment {
+            id: attachment_id(f),
+            kind: AttachmentKind::File,
+            name: name_of(f),
+            mime: mime_of(f).into(),
+            size: look.size(f),
+            width: None,
+            height: None,
+            chars: None,
+            preview: None,
+        }))
+        .collect()
+}
+
+/// A file's type, by its extension (what a phone needs to open it).
+pub fn mime_of(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("heic") => "image/heic",
+        Some("pdf") => "application/pdf",
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("mp3") => "audio/mpeg",
+        Some("m4a") => "audio/mp4",
+        Some("wav") => "audio/wav",
+        Some("txt" | "md" | "rs" | "ts" | "tsx" | "js" | "py" | "toml" | "yaml" | "yml" | "sh" | "log" | "csv") => "text/plain",
+        Some("json") => "application/json",
+        Some("html" | "htm") => "text/html",
+        Some("zip") => "application/zip",
+        _ => "application/octet-stream",
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -198,7 +321,7 @@ pub enum BlocksChange {
 }
 
 /// What the view is made from besides the thread's events.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Facts<'a> {
     pub id: &'a str,
     /// The saved title, if any, and whether it's a real one (generated or yours) rather than the
@@ -214,11 +337,13 @@ pub struct Facts<'a> {
     pub problem: Option<String>,
     /// The models the agent offers, for the model's label.
     pub models: &'a [ModelInfo],
+    /// Attachments' sizes and pastes' first lines.
+    pub files: &'a dyn Files,
 }
 
 /// The thread's view.
 pub fn thread_view(state: &SessionState, facts: &Facts) -> ThreadView {
-    ThreadView { head: head(state, facts), blocks: blocks(state) }
+    ThreadView { head: head(state, facts), blocks: blocks(state, facts.files) }
 }
 
 /// The thread's title, as the Mac's sidebar shows it: a generated title or yours, else the first
@@ -269,7 +394,7 @@ fn plan_steps(entries: &[space_core::PlanEntry]) -> Vec<PlanStep> {
 
 /// The transcript's blocks: text and what waits for you as they are, each run of work as a
 /// section (or, when it holds one row, that row).
-pub fn blocks(state: &SessionState) -> Vec<Block> {
+pub fn blocks(state: &SessionState, files: &dyn Files) -> Vec<Block> {
     let items = &state.items;
     let all = sections::work_sections(items, state.running);
     let mut out = Vec::new();
@@ -279,7 +404,7 @@ pub fn blocks(state: &SessionState) -> Vec<Block> {
     let mut ix = 0;
     while ix < items.len() {
         if let Some(section) = next.next_if(|s| s.start == ix) {
-            out.push(section_block(items, section));
+            out.push(section_block(items, section, files));
             ix = section.end;
             continue;
         }
@@ -287,7 +412,7 @@ pub fn blocks(state: &SessionState) -> Vec<Block> {
         if let TranscriptItem::User { at_ms, steered: false, .. } = item {
             turn_start = *at_ms;
         }
-        if let Some(block) = block(items, ix, item, turn_start, None) {
+        if let Some(block) = block(items, ix, item, turn_start, None, files) {
             out.push(block);
         }
         ix += 1;
@@ -295,14 +420,14 @@ pub fn blocks(state: &SessionState) -> Vec<Block> {
     out
 }
 
-fn section_block(items: &[TranscriptItem], s: &WorkSection) -> Block {
+fn section_block(items: &[TranscriptItem], s: &WorkSection, files: &dyn Files) -> Block {
     let rows = |live: Option<usize>| -> Vec<Block> {
-        (s.start..s.end).filter_map(|ix| block(items, ix, &items[ix], None, live)).collect()
+        (s.start..s.end).filter_map(|ix| block(items, ix, &items[ix], None, live, files)).collect()
     };
     // The row still going in a live section: its last item.
     let live_row = s.live.then(|| (s.start..s.end).rev().find(|&ix| !sections::is_blank_reply(&items[ix]))).flatten();
     if let Some(only) = s.single(items) {
-        return block(items, only, &items[only], None, live_row).expect("a section's row is shown");
+        return block(items, only, &items[only], None, live_row, files).expect("a section's row is shown");
     }
     let (label, failed) = sections::section_summary(&items[s.start..s.end], false, s.live);
     let (full_label, _) = sections::section_summary(&items[s.start..s.end], true, s.live);
@@ -318,7 +443,7 @@ fn section_block(items: &[TranscriptItem], s: &WorkSection) -> Block {
 }
 
 /// One item's block (`None`: shown as nothing). `live`: the item of a live section still going.
-fn block(items: &[TranscriptItem], ix: usize, item: &TranscriptItem, turn_start: Option<u64>, live: Option<usize>) -> Option<Block> {
+fn block(items: &[TranscriptItem], ix: usize, item: &TranscriptItem, turn_start: Option<u64>, live: Option<usize>, files: &dyn Files) -> Option<Block> {
     let key = ix.to_string();
     Some(match item {
         TranscriptItem::User { text, quote, attachments, images, texts, at_ms, steered, id } => Block::User {
@@ -326,9 +451,7 @@ fn block(items: &[TranscriptItem], ix: usize, item: &TranscriptItem, turn_start:
             id: id.clone(),
             text: text.clone(),
             quote: quote.clone(),
-            images: images.len() as u32,
-            pastes: texts.len() as u32,
-            files: attachments.iter().map(|p| format::dir_name(p)).collect(),
+            attachments: self::attachments(images, texts, attachments, files),
             steered: *steered,
             at_ms: *at_ms,
         },
@@ -490,6 +613,7 @@ mod tests {
             starting: false,
             problem: None,
             models: &[],
+            files: &NoFiles,
         }
     }
 
@@ -640,6 +764,43 @@ mod tests {
         } else {
             assert!(std::fs::read_to_string(file).unwrap_or_default() == out, "web/app/src/view-changes.json is stale: run `just mobile-protocol`");
         }
+    }
+
+    #[test]
+    fn a_message_lists_what_it_carried() {
+        struct Look;
+        impl Files for Look {
+            fn size(&self, _: &Path) -> Option<u64> {
+                Some(42)
+            }
+            fn preview(&self, p: &Path) -> Option<String> {
+                Some(format!("first lines of {}", p.display()))
+            }
+        }
+        let image = space_core::ImageRef { path: "/t/a.jpg".into(), mime: "image/jpeg".into(), width: 800, height: 600, name: Some("shot.png".into()) };
+        let text = space_core::TextRef { path: "/t/b.txt".into(), mime: "text/plain".into(), chars: 5000 };
+        let s = state(&[SessionEvent::UserMessage {
+            text: "look".into(),
+            quote: None,
+            attachments: vec!["/t/files/x/notes.pdf".into()],
+            images: vec![image],
+            texts: vec![text],
+            at_ms: None,
+            id: Some("m".into()),
+            steered: false,
+        }]);
+        let mut f = facts();
+        f.files = &Look;
+        let Block::User { attachments, .. } = &thread_view(&s, &f).blocks[0] else { panic!() };
+        let kinds: Vec<_> = attachments.iter().map(|a| a.kind).collect();
+        assert_eq!(kinds, [AttachmentKind::Image, AttachmentKind::Text, AttachmentKind::File]);
+        assert_eq!((attachments[0].width, attachments[0].name.as_deref(), attachments[0].size), (Some(800), Some("shot.png"), Some(42)));
+        assert_eq!((attachments[1].chars, attachments[1].preview.as_deref()), (Some(5000), Some("first lines of /t/b.txt")));
+        assert_eq!((attachments[2].name.as_deref(), attachments[2].mime.as_str()), (Some("notes.pdf"), "application/pdf"));
+        // Ids are stable, and differ by path.
+        assert_eq!(attachments[0].id, attachment_id(Path::new("/t/a.jpg")));
+        assert_ne!(attachments[0].id, attachments[1].id);
+        assert_eq!(preview_of(&"line\n".repeat(20)).lines().count(), 8);
     }
 
     #[test]

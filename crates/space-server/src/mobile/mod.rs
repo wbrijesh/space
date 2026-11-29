@@ -11,6 +11,7 @@
 //! folded into a [`space_core::SessionState`], and the view sent as it changes. Doing things in
 //! a thread goes through the server ([`threads`]), as the app's own calls do.
 
+mod attachments;
 mod conn;
 pub mod devices;
 pub mod tailscale;
@@ -68,6 +69,8 @@ pub struct Hub {
     sent: Mutex<HashMap<String, Vec<(String, bool)>>>,
     /// Permission requests waiting, by session.
     waiting: Mutex<HashMap<String, HashSet<u64>>>,
+    /// Attachments phones upload and fetch.
+    attachments: attachments::Attachments,
     /// What the agent last said it offers.
     models: Mutex<Vec<ModelInfo>>,
     efforts: Mutex<Vec<String>>,
@@ -93,6 +96,7 @@ impl Hub {
             gates: Mutex::new(HashMap::new()),
             sent: Mutex::new(HashMap::new()),
             waiting: Mutex::new(HashMap::new()),
+            attachments: attachments::Attachments::new(space_dir),
             models: Mutex::new(Vec::new()),
             efforts: Mutex::new(Vec::new()),
         });

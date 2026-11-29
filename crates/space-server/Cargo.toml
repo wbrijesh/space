@@ -20,6 +20,8 @@ tracing-subscriber.workspace = true
 dirs.workspace = true
 libc = "0.2"
 space-mobile.workspace = true
+space-media.workspace = true
+base64 = "0.22"
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }

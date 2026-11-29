@@ -7,6 +7,7 @@ import { memo, useState } from "react";
 import type * as P from "../generated";
 import { markdown } from "../markdown";
 import { store } from "../store";
+import { MessageAttachments } from "./Attachments";
 import { Icon, Spinner } from "./icons";
 
 export function Blocks({ threadId, blocks, open, setOpen }: { threadId: string; blocks: P.Block[]; open: Record<string, boolean>; setOpen: (key: string, open: boolean) => void }) {
@@ -34,7 +35,7 @@ function gapBefore(prev: P.Block | undefined, b: P.Block): string {
 function BlockView({ threadId, block: b, open, setOpen }: { threadId: string; block: P.Block; open: Record<string, boolean>; setOpen: (key: string, open: boolean) => void }) {
   switch (b.kind) {
     case "user":
-      return <UserMessage block={b} />;
+      return <UserMessage threadId={threadId} block={b} />;
     case "reply":
       return <Reply markdown={b.markdown} />;
     case "section": {
@@ -98,15 +99,12 @@ function BlockView({ threadId, block: b, open, setOpen }: { threadId: string; bl
   }
 }
 
-function UserMessage({ block: b }: { block: Extract<P.Block, { kind: "user" }> }) {
-  const extras = [b.images ? `${b.images} picture${b.images > 1 ? "s" : ""}` : null, b.pastes ? `${b.pastes} paste${b.pastes > 1 ? "s" : ""}` : null, ...b.files].filter(Boolean);
+function UserMessage({ threadId, block: b }: { threadId: string; block: Extract<P.Block, { kind: "user" }> }) {
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-end gap-1.5">
       {b.quote && <div className="max-w-[85%] truncate border-l-2 border-line-strong pl-2 text-[13px] text-ink-3">{b.quote}</div>}
-      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-surface-2 px-3.5 py-2 text-[15px] leading-[1.45]">
-        {b.text}
-        {extras.length > 0 && <div className="mt-1 text-[12.5px] text-ink-3">{extras.join(" · ")}</div>}
-      </div>
+      <MessageAttachments threadId={threadId} attachments={b.attachments} />
+      {b.text.trim() && <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-surface-2 px-3.5 py-2 text-[15px] leading-[1.45]">{b.text}</div>}
     </div>
   );
 }

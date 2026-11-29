@@ -1,0 +1,17 @@
+[package]
+name = "space-media"
+description = "Pictures, long pastes and files a message carries: normalized and kept in its thread's attachments folder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+space-core.workspace = true
+tracing.workspace = true
+sha2 = "0.10"
+objc2-core-foundation = { version = "0.3", features = ["CFData", "CFDictionary", "CFNumber", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", features = ["CGBitmapContext", "CGColorSpace", "CGContext", "CGImage"] }
+objc2-image-io = { version = "0.3", features = ["CGImageSource", "CGImageDestination", "CGImageProperties", "objc2-core-graphics"] }
+
+[dev-dependencies]
+tempfile.workspace = true

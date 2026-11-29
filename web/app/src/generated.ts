@@ -1,6 +1,6 @@
 // Generated from crates/space-mobile by `just mobile-protocol`. Do not edit: change the Rust types.
 
-export const MOBILE_PROTOCOL = 1;
+export const MOBILE_PROTOCOL = 2;
 export const HELLO = "hello";
 export const PAIR = "pair";
 export const SIGN_IN = "signIn";
@@ -16,6 +16,13 @@ export const UPDATE = "update";
 export const CONFIGURE = "configure";
 export const PROJECTS = "projects";
 export const PING = "ping";
+export const UPLOAD_START = "uploadStart";
+export const UPLOAD_CHUNK = "uploadChunk";
+export const UPLOAD_FINISH = "uploadFinish";
+export const FETCH = "fetch";
+export const CHUNK = 524288;
+export const NOT_ACCEPTED = -32016;
+export const LONG_PASTE = 4096;
 export const THREADS_CHANGED = "threadsChanged";
 export const THREAD_CHANGED = "threadChanged";
 export const NOT_SIGNED_IN = -32010;
@@ -161,7 +168,11 @@ export type SendParams = { threadId: string,
 /**
  * The message's id, made by the app (a UUID). A message sent twice with one id is sent once.
  */
-messageId: string, text: string, };
+messageId: string, text: string, 
+/**
+ * Uploads it carries ([`UPLOAD_FINISH`]ed for this thread), in order.
+ */
+attachments?: Array<string>, };
 
 export type Sent = { 
 /**
@@ -204,6 +215,83 @@ model?: string,
  * One of [`AgentOffer::efforts`].
  */
 effort?: string, };
+
+/**
+ * What an attachment is, for what's done with it on the computer.
+ */
+
+export type AttachmentKind = "image" | "text" | "file";
+
+export type UploadStart = { threadId: string, kind: AttachmentKind, name: string, mime: string, 
+/**
+ * Bytes, all of it.
+ */
+size: number, };
+
+export type UploadStarted = { uploadId: string, 
+/**
+ * Chunks are this many bytes (the last one fewer).
+ */
+chunk: number, };
+
+export type UploadChunk = { uploadId: string, 
+/**
+ * Where it goes: chunks come in order, and one sent again (after a reconnect) is taken once.
+ */
+offset: number, 
+/**
+ * Base64.
+ */
+data: string, };
+
+export type UploadRef = { uploadId: string, };
+
+export type FetchParams = { threadId: string, 
+/**
+ * The view's [`crate::view::Attachment::id`].
+ */
+attachmentId: string, 
+/**
+ * A picture's thumbnail (about 320 px) instead of the whole of it.
+ */
+thumbnail: boolean, offset: number, };
+
+export type Fetched = { mime: string, 
+/**
+ * Bytes, all of it.
+ */
+size: number, offset: number, 
+/**
+ * Base64, at most [`CHUNK`] bytes.
+ */
+data: string, };
+
+/**
+ * Something a message carried. Only what's needed to list it comes with the view; a picture's
+ * thumbnail and the whole of anything are fetched ([`crate::protocol::FETCH`]) when shown.
+ */
+
+export type Attachment = { 
+/**
+ * Names it in its thread ([`attachment_id`]).
+ */
+id: string, kind: AttachmentKind, 
+/**
+ * A picture's or file's name, when it had one.
+ */
+name: string | null, mime: string, 
+/**
+ * Bytes (unknown: the file is gone).
+ */
+size: number | null, 
+/**
+ * A picture's size in pixels.
+ */
+width: number | null, height: number | null, 
+/**
+ * A paste's length in characters, and its first lines.
+ */
+chars: number | null, preview: string | null, };
 
 /**
  * A thread, whole.
@@ -264,13 +352,9 @@ id: string | null, text: string,
  */
 quote: string | null, 
 /**
- * Pictures and long pastes that went with it (not shown on the phone yet).
+ * Pictures, then long pastes, then files.
  */
-images: number, pastes: number, 
-/**
- * Files attached, by name.
- */
-files: Array<string>, 
+attachments: Array<Attachment>, 
 /**
  * It went to the running turn.
  */

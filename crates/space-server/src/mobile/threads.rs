@@ -14,6 +14,7 @@ use space_core::{PermissionDecision, SessionEvent, SessionState, TranscriptItem,
 use space_mobile::protocol::{self as p, codes};
 use space_mobile::view::{self, Facts, QueuedMessage, ThreadView};
 
+use super::attachments::Kept;
 use super::conn::Conn;
 use super::devices::PairOutcome;
 use super::{Hub, now_ms};
@@ -30,6 +31,24 @@ fn ok(value: impl serde::Serialize) -> Answer {
 
 fn cant(why: impl std::fmt::Display) -> (i64, String) {
     (codes::CANT_NOW, why.to_string())
+}
+
+/// The phone this connection signed in as.
+fn device(conn: &Conn) -> Result<String, (i64, String)> {
+    conn.device_id().ok_or_else(|| (codes::NOT_SIGNED_IN, "pair or sign in first".into()))
+}
+
+/// What names a thread whose first message is `text` (or only attachments).
+fn first_line(text: &str, kept: &[Kept]) -> String {
+    if !text.trim().is_empty() {
+        return text.to_string();
+    }
+    match kept.first() {
+        Some(Kept::Image(i)) => i.name.clone().unwrap_or_else(|| "Picture".into()),
+        Some(Kept::Text(_)) => "Pasted text".into(),
+        Some(Kept::File(f)) => f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "File".into()),
+        None => "New thread".into(),
+    }
 }
 
 fn no_thread(id: &str) -> (i64, String) {
@@ -81,6 +100,25 @@ impl Hub {
             p::CONFIGURE => ok(self.configure(args(params)?).await?),
             p::PROJECTS => ok(self.projects().await),
             p::PING => ok(()),
+            p::UPLOAD_START => {
+                let params: p::UploadStart = args(params)?;
+                self.meta(&params.thread_id).ok_or_else(|| no_thread(&params.thread_id))?;
+                ok(self.attachments.start(&device(conn)?, params)?)
+            }
+            p::UPLOAD_CHUNK => ok(self.attachments.chunk(&device(conn)?, args(params)?)?),
+            p::UPLOAD_FINISH => {
+                let p::UploadRef { upload_id } = args(params)?;
+                let server = self.server().ok_or_else(|| cant("Space is quitting"))?;
+                let dir = move |thread: String| -> futures::future::BoxFuture<'static, PathBuf> {
+                    Box::pin(async move { server.host().thread_attachments_dir(&thread).await })
+                };
+                ok(self.attachments.finish(&device(conn)?, &upload_id, dir).await?)
+            }
+            p::FETCH => {
+                let params: p::FetchParams = args(params)?;
+                let state = conn.state_of(&params.thread_id).ok_or_else(|| cant("Open the thread first."))?;
+                ok(self.attachments.fetch(&state.items, &params).await?)
+            }
             other => Err((-32601, format!("no method {other}"))),
         }
     }
@@ -205,6 +243,7 @@ impl Hub {
             starting: self.starting.lock().unwrap().contains(id),
             problem: self.problems.lock().unwrap().get(id).cloned(),
             models: &models,
+            files: &self.attachments,
         };
         view::thread_view(state, &facts)
     }
@@ -271,8 +310,9 @@ impl Hub {
     }
 
     async fn send(self: &Arc<Self>, conn: &Arc<Conn>, params: p::SendParams) -> Result<p::Sent, (i64, String)> {
-        let p::SendParams { thread_id: id, message_id, text } = params;
-        if text.trim().is_empty() {
+        let p::SendParams { thread_id: id, message_id, text, attachments } = params;
+        let attachments = attachments.unwrap_or_default();
+        if text.trim().is_empty() && attachments.is_empty() {
             return Err(cant("The message is empty."));
         }
         let server = self.server().ok_or_else(|| cant("Space is quitting"))?;
@@ -287,6 +327,8 @@ impl Hub {
             return Ok(p::Sent { queued: false });
         }
         let mut meta = self.meta(&id).ok_or_else(|| no_thread(&id))?;
+        // What it carries, all uploaded for this thread (checked before anything starts).
+        let kept = self.attachments.claim(&device(conn)?, &id, &attachments)?;
         // Writing in a done thread reopens it, as on the Mac.
         if meta.done_ms.is_some() {
             meta.done_ms = None;
@@ -318,15 +360,23 @@ impl Hub {
             meta.session_id = Some(session.id().to_string());
             meta.updated_ms = now_ms();
             if first {
-                meta.title = format::truncate_chars(&format::one_line(&text), 120);
+                meta.title = format::truncate_chars(&format::one_line(&first_line(&text, &kept)), 120);
             }
             // Saved before the message goes, so its events are kept from the first one.
             self.save_meta(meta.clone(), true);
         }
         if first {
-            self.name_thread(&id, session.id(), &text);
+            self.name_thread(&id, session.id(), &first_line(&text, &kept));
         }
-        let input = UserInput { text, id: Some(message_id.clone()), ..Default::default() };
+        let mut input = UserInput { text, id: Some(message_id.clone()), ..Default::default() };
+        for k in kept {
+            match k {
+                Kept::Image(i) => input.images.push(i),
+                Kept::Text(t) => input.texts.push(t),
+                Kept::File(f) => input.attachments.push(f),
+            }
+        }
+        self.attachments.claimed(&attachments);
         let queued = session.is_running();
         if queued {
             server.enqueue(session.id(), Queued { id: message_id.clone(), input });

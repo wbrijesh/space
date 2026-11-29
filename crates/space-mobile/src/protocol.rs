@@ -43,6 +43,20 @@ pub const CONFIGURE: &str = "configure";
 pub const PROJECTS: &str = "projects";
 /// `{}` → `null`: is the connection alive? (The app asks when it comes back to the front.)
 pub const PING: &str = "ping";
+/// [`UploadStart`] → [`UploadStarted`]: an attachment for a thread's next message, sent in chunks.
+pub const UPLOAD_START: &str = "uploadStart";
+/// [`UploadChunk`] → `null`: the next chunk, in order.
+pub const UPLOAD_CHUNK: &str = "uploadChunk";
+/// [`UploadRef`] → [`crate::view::Attachment`]: all of it came; it's kept, and a message can carry it
+/// ([`SendParams::attachments`]).
+pub const UPLOAD_FINISH: &str = "uploadFinish";
+/// [`FetchParams`] → [`Fetched`]: a chunk of an attachment of a message in an open thread (a
+/// thumbnail of a picture, or the whole of it).
+pub const FETCH: &str = "fetch";
+
+/// The most a chunk carries, before base64 (a message stays well under the 1 MB a connection
+/// takes).
+pub const CHUNK: u32 = 512 * 1024;
 
 // ----- notifications from the server -------------------------------------------------------------
 
@@ -67,6 +81,8 @@ pub mod codes {
     pub const CANT_NOW: i64 = -32014;
     /// Too many tries: wait before pairing again.
     pub const SLOW_DOWN: i64 = -32015;
+    /// The attachment is too big, or not something that can be sent.
+    pub const NOT_ACCEPTED: i64 = -32016;
 }
 
 // ----- pairing and signing in --------------------------------------------------------------------
@@ -213,6 +229,10 @@ pub struct SendParams {
     /// The message's id, made by the app (a UUID). A message sent twice with one id is sent once.
     pub message_id: String,
     pub text: String,
+    /// Uploads it carries ([`UPLOAD_FINISH`]ed for this thread), in order.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub attachments: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -274,6 +294,82 @@ pub struct ConfigureParams {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub effort: Option<String>,
+}
+
+/// What an attachment is, for what's done with it on the computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum AttachmentKind {
+    /// A picture: normalized as on the computer (upright, at most 1568 px, no metadata).
+    Image,
+    /// A long paste: the agent gets the text inline.
+    Text,
+    /// Any other file: the agent gets its path.
+    File,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UploadStart {
+    pub thread_id: String,
+    pub kind: AttachmentKind,
+    pub name: String,
+    pub mime: String,
+    /// Bytes, all of it.
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UploadStarted {
+    pub upload_id: String,
+    /// Chunks are this many bytes (the last one fewer).
+    pub chunk: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UploadChunk {
+    pub upload_id: String,
+    /// Where it goes: chunks come in order, and one sent again (after a reconnect) is taken once.
+    pub offset: u64,
+    /// Base64.
+    pub data: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UploadRef {
+    pub upload_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FetchParams {
+    pub thread_id: String,
+    /// The view's [`crate::view::Attachment::id`].
+    pub attachment_id: String,
+    /// A picture's thumbnail (about 320 px) instead of the whole of it.
+    pub thumbnail: bool,
+    pub offset: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Fetched {
+    pub mime: String,
+    /// Bytes, all of it.
+    pub size: u64,
+    pub offset: u64,
+    /// Base64, at most [`CHUNK`] bytes.
+    pub data: String,
 }
 
 /// The full thread when opened.

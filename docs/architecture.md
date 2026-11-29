@@ -333,6 +333,13 @@ The server works a thread's view out with the app's own rules (`space_core::sect
 grew by). TypeScript types are generated from the Rust ones, and `protocol.lock` fails the tests
 when the wire changes without `MOBILE_PROTOCOL` changing.
 
+Attachments go both ways (protocol 2). A phone uploads a picture, a long paste or a file in
+chunks; the server keeps it in the thread's attachments folder exactly as the app keeps what you
+attach (`crates/space-media`: pictures normalized with ImageIO, pastes as text, files under their
+name), and a message carries it from there. Threads list what each message carried (sizes, a
+paste's first lines); a phone fetches a picture's thumbnail (made once, about 320 px) when it's
+shown and the whole of anything when it's opened, only for messages of a thread it has open.
+
 Connections are refused unless they come from the app's page (`Origin`) and, when Tailscale says
 who's connecting, from the Mac's owner. What a phone does reaches the app as it happens (thread
 summaries, sessions it opened, queues), the host counts threads open on phones as watched, and
@@ -413,6 +420,7 @@ space/
 │  ├─ space-keeper/     # the keeper: parent of the agents
 │  ├─ space-client/     # the app's side of the server
 │  ├─ space-mobile/     # what phones and the server say to each other; a thread's view for phones
+│  ├─ space-media/      # pictures, long pastes and files a message carries (app and server alike)
 │  ├─ space-terminal/   # a terminal's screen: alacritty's parser, keys, mouse, selection
 │  ├─ space-ui/         # components, tokens, gallery
 │  └─ space-app/        # GPUI binary `Space`

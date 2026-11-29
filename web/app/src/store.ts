@@ -15,6 +15,8 @@ import { type Mac, currentMac, forgetMac, saveMac, socketUrl } from "./macs";
 export interface Outgoing {
   id: string;
   text: string;
+  /** Upload ids of what it carries. */
+  attachments: string[];
   failed: string | null;
 }
 
@@ -190,10 +192,13 @@ class Store {
     return this.call<P.Project[]>(P.PROJECTS, {});
   }
 
-  send(threadId: string, text: string, id: string = crypto.randomUUID()) {
+  /** Requests as the attachments code makes them. */
+  readonly caller = { call: <T>(method: string, params: unknown) => this.call<T>(method, params) };
+
+  send(threadId: string, text: string, attachments: string[] = [], id: string = crypto.randomUUID()) {
     const mine = (this.state.outgoing[threadId] ?? []).filter((o) => o.id !== id);
-    this.set({ outgoing: { ...this.state.outgoing, [threadId]: [...mine, { id, text, failed: null }] } });
-    this.call<P.Sent>(P.SEND, { threadId, messageId: id, text } satisfies P.SendParams).catch((e) => {
+    this.set({ outgoing: { ...this.state.outgoing, [threadId]: [...mine, { id, text, attachments, failed: null }] } });
+    this.call<P.Sent>(P.SEND, { threadId, messageId: id, text, attachments } satisfies P.SendParams).catch((e) => {
       const why = e instanceof Error ? e.message : String(e);
       const list = (this.state.outgoing[threadId] ?? []).map((o) => (o.id === id ? { ...o, failed: why } : o));
       this.set({ outgoing: { ...this.state.outgoing, [threadId]: list } });
