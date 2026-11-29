@@ -9,6 +9,9 @@ import * as P from "../generated";
 import { cleanHost, parsePairingLink, pendingPairing, saveMac, setPendingPairing, socketUrl } from "../macs";
 import { Icon, SpaceMark, Spinner } from "./icons";
 
+/** How long pairing keeps trying to reach the Mac. */
+const PAIR_PATIENCE = 25_000;
+
 /** Running in Safari on an iPhone or iPad, not from the Home Screen. */
 export function inIosBrowser(): boolean {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -61,6 +64,9 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
   const pair = async (h: string, c: string) => {
     setBusy(true);
     setError(null);
+    // The first connection to a Mac's name can take a while (Tailscale gets its certificate
+    // then): keep trying for a while before saying it can't be reached.
+    const giveUpAt = Date.now() + PAIR_PATIENCE;
     const conn = new Connection({
       url: socketUrl(h),
       token: null,
@@ -88,8 +94,12 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
           stop();
           conn.stop();
           resolve();
+        } else if (st.kind === "down" && Date.now() < giveUpAt) {
+          setError(null);
         } else if (st.kind === "down") {
-          setError("Can't reach that Mac. Check Tailscale is on here, the Mac is awake, and Space on your phone is on in its Settings.");
+          setError(
+            `Can't reach ${h}. Check that Tailscale is connected on this phone with "Use Tailscale DNS settings" on, that iCloud Private Relay is off, and that the Mac is awake with Space on your phone turned on. Opening https://${h} in Safari should show a page from Space, not an error.`,
+          );
           setBusy(false);
           stop();
           conn.stop();
@@ -168,7 +178,13 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
           onChange={(e) => setCode(e.target.value)}
         />
         <button type="submit" className="mt-1 flex h-12 items-center justify-center gap-2 rounded-xl bg-surface-2 text-[16px] font-medium active:bg-pressed disabled:opacity-50" disabled={busy || !cleanHost(host) || !code.trim()}>
-          {busy ? <Spinner size={18} /> : "Pair"}
+          {busy ? (
+            <span className="flex items-center gap-2 text-ink-2">
+              <Spinner size={18} /> Reaching the Mac…
+            </span>
+          ) : (
+            "Pair"
+          )}
         </button>
       </form>
       {error && <div className="mt-4 text-[14px] leading-relaxed text-bad">{error}</div>}
