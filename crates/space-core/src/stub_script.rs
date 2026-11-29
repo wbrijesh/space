@@ -68,6 +68,8 @@ pub enum Step {
     Write { path: String, text: String },
     /// Report context usage in `_space/status`.
     Context { tokens: u64 },
+    /// Send the plan: each step's text and status (`pending` | `in_progress` | `completed`).
+    Plan { entries: Vec<(String, String)> },
     Sleep { ms: u64 },
     /// Keep the turn open until it is cancelled.
     Hold,

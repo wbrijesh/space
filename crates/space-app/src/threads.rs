@@ -10,7 +10,7 @@ use gpui::*;
 use space_client::{AgentHandle, Session};
 use space_core::protocol::ConfigureSession;
 use space_core::protocol::service::ThreadMeta;
-use space_core::{PluginStatus, SessionEvent, SessionState, TranscriptItem};
+use space_core::{PlanEntry, PluginStatus, SessionEvent, SessionState, TranscriptItem};
 use space_ui::format;
 
 use crate::app::{SeedThread, SpaceApp};
@@ -84,9 +84,11 @@ pub struct Thread {
     paused_seen: bool,
     /// Expanded thought/tool items (transcript indices).
     pub expanded: HashSet<usize>,
-    /// Finished turns opened to show their work (by the index of their user message); in
-    /// memory only.
-    pub open_turns: HashSet<usize>,
+    /// Work sections opened or folded by hand (see `space_ui::components::turns`); in memory
+    /// only.
+    pub sections: space_ui::components::turns::SectionOverrides,
+    /// The plan strip above the composer is open.
+    pub plan_open: bool,
     thought_started: HashMap<usize, Instant>,
     pub thought_secs: HashMap<usize, u64>,
     /// A side chat: the thread it's beside (see `side_chat`).
@@ -180,7 +182,8 @@ impl Thread {
             confirmed: HashSet::new(),
             paused_seen: false,
             expanded: HashSet::new(),
-            open_turns: HashSet::new(),
+            sections: HashMap::new(),
+            plan_open: false,
             thought_started: HashMap::new(),
             thought_secs: HashMap::new(),
             side_of: None,
@@ -206,6 +209,17 @@ impl Thread {
     /// Something is in its composer (its text as last left; the shown thread's is the input's).
     pub fn has_draft(&self) -> bool {
         !self.draft.trim().is_empty() || !self.attachments.is_empty() || !self.images.is_empty() || !self.pastes.is_empty() || self.quote.is_some()
+    }
+
+    /// The plan shown above the composer: the latest one, while it's from the last turn or has
+    /// steps still to do.
+    pub fn shown_plan(&self) -> Option<&[PlanEntry]> {
+        let items = &self.state.items;
+        let at = items.iter().rposition(|i| matches!(i, TranscriptItem::Plan(_)))?;
+        let TranscriptItem::Plan(entries) = &items[at] else { return None };
+        let last_user = items.iter().rposition(|i| matches!(i, TranscriptItem::User { .. }));
+        let from_last_turn = last_user.is_none_or(|u| at > u);
+        (!entries.is_empty() && (from_last_turn || entries.iter().any(|e| e.status != "completed"))).then_some(entries.as_slice())
     }
 
     pub fn title(&self) -> String {
@@ -272,8 +286,11 @@ impl SpaceApp {
         thread.apply(event);
         if selected && matches!(event, SessionEvent::TurnEnded { .. }) && !self.transcript_scroll.is_following() {
             let thread = self.thread_mut(key).expect("thread exists");
-            if let Some(user) = thread.state.items.iter().rposition(|i| matches!(i, TranscriptItem::User { .. })) {
-                thread.open_turns.insert(user);
+            // Scrolled up while it ran: its last section stays open, so nothing moves under you.
+            let user = thread.state.items.iter().rposition(|i| matches!(i, TranscriptItem::User { .. })).unwrap_or(0);
+            let last = space_ui::components::turns::work_sections(&thread.state.items, false).into_iter().rfind(|s| s.start > user);
+            if let Some(s) = last {
+                thread.sections.entry(s.start).or_insert(true);
             }
         }
         if let SessionEvent::TurnEnded { stop_reason, .. } = event {

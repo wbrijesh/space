@@ -398,7 +398,7 @@ impl SpaceApp {
         thread.rewinding = false;
         // What was shown by transcript index past the cut is gone.
         thread.expanded.retain(|ix| *ix < at);
-        thread.open_turns.retain(|ix| *ix < at);
+        thread.sections.retain(|ix, _| *ix < at);
         thread.forget_thoughts_from(at);
         thread.recall.end();
         let resent = edit.as_ref().map(|m| m.id.clone());

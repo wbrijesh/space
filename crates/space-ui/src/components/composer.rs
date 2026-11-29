@@ -14,6 +14,7 @@ use gpui::assets::IconName as Lucide;
 use gpui::component::{Icon, IconName, Sizable as _};
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use space_core::PlanEntry;
 use space_core::protocol::service::CatalogEntry;
 use space_core::protocol::trace::TrajectoryStats;
 use space_core::protocol::{CommandInfo, ConfigureSession, SpaceStatus};
@@ -24,7 +25,7 @@ use super::quote::composer_quote;
 use super::loaders::ContextRing;
 use super::model_picker::{PaneHandler, PickerPane, model_picker};
 use super::trajectory::duration_label;
-use super::transcript::attachment_chip;
+use super::transcript::{attachment_chip, plan_step_style};
 use super::tip::TipExt as _;
 use super::menu::{chevron, choice, heading, popover, row, separator, surface, trigger};
 use super::widgets::icon_button;
@@ -123,6 +124,8 @@ pub struct ComposerHandlers {
     pub on_paste: PasteHandler,
     /// Open (`true`) or close the context panel.
     pub on_context: BoolHandler,
+    /// Open (`true`) or fold the plan strip.
+    pub on_plan: BoolHandler,
     /// Open one of the control row's menus, or close it.
     pub on_menu: MenuHandler,
     /// ↑ on the text's first line, ↓ on its last.
@@ -182,6 +185,7 @@ impl Default for ComposerHandlers {
             on_remove_quote: Rc::new(|_, _| {}),
             on_paste: Rc::new(|_, _, _| false),
             on_context: Rc::new(|_, _, _| {}),
+            on_plan: Rc::new(|_, _, _| {}),
             on_menu: Rc::new(|_, _, _| {}),
             on_recall: Rc::new(|_, _, _| false),
             on_send_after_step: Rc::new(|_, _| {}),
@@ -329,6 +333,8 @@ pub struct Composer {
     handlers: ComposerHandlers,
     /// Messages waiting for the agent.
     queued_messages: Vec<QueuedView>,
+    /// The thread's plan, in a strip above the card, and whether it's open.
+    plan: Option<(Vec<PlanEntry>, bool)>,
     /// ⌘ is held and the agent takes messages mid-turn: sending while it works goes in after
     /// the current step (the button turns white).
     after_step: bool,
@@ -354,6 +360,7 @@ impl Composer {
             controls: None,
             handlers: ComposerHandlers::default(),
             queued_messages: Vec::new(),
+            plan: None,
             after_step: false,
             commands: None,
             attach: true,
@@ -375,6 +382,12 @@ impl Composer {
 
     pub fn commands(mut self, commands: Option<CommandMenu>) -> Self {
         self.commands = commands;
+        self
+    }
+
+    /// The thread's plan (shown in a strip above the card), and whether it's open.
+    pub fn plan(mut self, plan: Option<(Vec<PlanEntry>, bool)>) -> Self {
+        self.plan = plan;
         self
     }
 
@@ -431,7 +444,7 @@ impl Composer {
 
 impl RenderOnce for Composer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, input, running, queued, attachments, images, pastes, quote, controls, handlers: h, queued_messages, after_step, commands, attach: can_attach, docked } = self;
+        let Self { id, input, running, queued, attachments, images, pastes, quote, controls, handlers: h, queued_messages, plan, after_step, commands, attach: can_attach, docked } = self;
         let has_text = !input.read(cx).value().trim().is_empty();
         let blocker = controls.as_ref().and_then(|c| c.blocker.clone());
         let preparing = images.iter().any(Option::is_none);
@@ -630,6 +643,7 @@ impl RenderOnce for Composer {
                     }
                 }
             })
+            .children(plan.map(|(entries, open)| plan_strip(&entries, open, h.on_plan.clone())))
             .children((!queued_messages.is_empty()).then(|| queued_rows(&queued_messages, running, h.on_queued.clone())))
             .children(blocker.map(|b| blocker_row(b, h.on_blocker_action.clone())))
             .child(card)
@@ -649,6 +663,67 @@ pub fn command_menu(menu: &CommandMenu, on_command: StringHandler) -> Div {
             .child(div().flex_1().min_w_0().truncate().text_size(text::SM).text_color(color::text_3()).child(c.description.clone()))
             .on_click(move |_, w, cx| run(name.clone(), w, cx))
     }))
+}
+
+/// The thread's plan, above the card, shaped like the queued messages' rows: how far along it is
+/// and the step it's on ("4/7 · Run the suite"); a click opens it upwards to every step, done
+/// ones ticked, and folds it again.
+pub fn plan_strip(entries: &[PlanEntry], open: bool, on_plan: BoolHandler) -> Div {
+    let done = entries.iter().filter(|e| e.status == "completed").count();
+    let current = entries
+        .iter()
+        .find(|e| e.status == "in_progress")
+        .or_else(|| entries.iter().find(|e| e.status != "completed"))
+        .map_or_else(|| "All done".to_string(), |e| format::one_line(&e.content));
+    let step = |ix: usize, e: &PlanEntry| {
+        let (icon, icon_color, text_color) = plan_step_style(&e.status);
+        div()
+            .id(("plan-step", ix))
+            .flex()
+            .items_start()
+            .gap_2()
+            .px_2()
+            .py_0p5()
+            .child(icon.size(size::ICON).text_color(icon_color).mt(px(2.)))
+            .child(div().flex_1().min_w_0().text_color(text_color).child(e.content.clone()))
+    };
+    let header = div()
+        .id("plan-strip")
+        .h(px(32.))
+        .pl_2()
+        .pr_2()
+        .flex()
+        .items_center()
+        .gap_2()
+        .cursor_pointer()
+        .child(Icon::new(Lucide::ListChecks).size(size::ICON).text_color(color::text_3()))
+        .child(div().flex_none().text_color(color::text_3()).child(format!("{done}/{}", entries.len())))
+        .child(div().flex_1().min_w_0().truncate().text_color(color::text_2()).when(!open, |d| d.child(current)).when(open, |d| d.child("Plan")))
+        .child(Icon::new(if open { Lucide::ChevronDown } else { Lucide::ChevronUp }).size(size::ICON_SM).text_color(color::text_3()))
+        .on_click(move |_, w, cx| on_plan(!open, w, cx));
+    div()
+        .flex()
+        .flex_col()
+        .rounded(radius::XL)
+        .bg(color::surface())
+        .border_1()
+        .border_color(color::border())
+        .text_size(text::SM)
+        .when(open, |d| {
+            d.child(
+                div()
+                    .id("plan-steps")
+                    .max_h(px(240.))
+                    .overflow_y_scroll()
+                    .pt_2()
+                    .pb_1()
+                    .flex()
+                    .flex_col()
+                    .children(entries.iter().enumerate().map(|(ix, e)| step(ix, e))),
+            )
+            .child(div().h(px(1.)).bg(color::border()))
+        })
+        .child(header)
 }
 
 /// Messages waiting for the agent, above the card: when each goes (a small arrow, white for

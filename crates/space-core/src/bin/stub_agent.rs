@@ -764,6 +764,16 @@ async fn run_script(
                     ToolCall::new(id, format!("edit: {}", file.display())).kind(ToolKind::Edit).status(ToolCallStatus::Completed).locations(vec![location]),
                 ))?;
             }
+            Step::Plan { entries } => {
+                let entries = entries
+                    .iter()
+                    .map(|(content, status)| {
+                        let status = serde_json::from_value(serde_json::json!(status)).unwrap_or(PlanEntryStatus::Pending);
+                        PlanEntry::new(content.clone(), PlanEntryPriority::Medium, status)
+                    })
+                    .collect();
+                send(SessionUpdate::Plan(Plan::new(entries)))?;
+            }
             Step::Context { tokens } => {
                 if let Some(s) = state.sessions.lock().unwrap().get_mut(&*sid.0) {
                     s.context_tokens = tokens;

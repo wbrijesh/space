@@ -219,6 +219,33 @@ fn multi_step_thread() -> ScenarioThread {
     )
 }
 
+/// A running turn with a plan: a reply between two runs of work, the second still going.
+fn planned_thread() -> ScenarioThread {
+    let plan = |done: usize| Step::Plan {
+        entries: ["Reproduce the flaky test", "Find the race", "Add a readiness wait", "Run the suite 20 times", "Remove the retry hack"]
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.to_string(), if i < done { "completed" } else if i == done { "in_progress" } else { "pending" }.to_string()))
+            .collect(),
+    };
+    thread(
+        "Fix the flaky server test",
+        vec![
+            plan(0),
+            thought("Run it a few times to see how it fails."),
+            tool("t1", "bash: cargo test -p space-server -- flaky", "execute", "failed", Some("1 failed: connection refused")),
+            tool("t2", "read: crates/space-server/tests/server.rs", "read", "completed", Some("210 lines")),
+            tool("t3", "search: start_server", "search", "completed", Some("4 matches")),
+            plan(2),
+            say("It's a race: the test connects before the server listens.\n\nI'll make the setup wait until the port accepts connections, then run the suite repeatedly."),
+            tool("t4", "edit: crates/space-server/tests/server.rs", "edit", "completed", Some("6 lines changed")),
+            plan(3),
+            tool("t5", "bash: for i in $(seq 20); do cargo test -p space-server; done", "execute", "in_progress", None),
+            Step::Hold,
+        ],
+    )
+}
+
 fn done_thread(prompt: &'static str, reply: &str) -> ScenarioThread {
     thread(
         prompt,
@@ -307,9 +334,11 @@ pub fn all() -> Vec<Scenario> {
             ..Default::default()
         },
         Scenario {
-            name: "collapsed-turns",
-            description: "Finished multi-step turns fold their work under \"Completed in …\"; a failed turn stays open; one still runs.",
-            threads: vec![working_thread(), error_thread(), multi_step_thread()],
+            name: "work-sections",
+            description: "Each run of work between replies folds into one section (\"Read 3 files, ran 2 commands\"), in its \
+                          place; a failed call is flagged in it; a failed turn's last section stays open; the running \
+                          turn's live section is open, with its plan in the strip above the composer.",
+            threads: vec![multi_step_thread(), error_thread(), planned_thread()],
             ..Default::default()
         },
         Scenario {

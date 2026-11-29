@@ -796,9 +796,9 @@ fn body(app: &SpaceApp, streaming: Option<(usize, usize)>, window: &mut Window, 
                 })
             }),
         },
-        open_turns: &thread.open_turns,
-        on_toggle_turn: Rc::new(move |ix, _, cx| {
-            let _ = this4.update(cx, |this, cx| this.toggle_turn(ix, cx));
+        sections: &thread.sections,
+        on_toggle_section: Rc::new(move |start, open, _, cx| {
+            let _ = this4.update(cx, |this, cx| this.toggle_section(start, open, cx));
         }),
         streaming,
         replies: &app.replies.states,
@@ -1333,6 +1333,17 @@ fn composer(app: &SpaceApp, thread: &Thread, cx: &mut Context<SpaceApp>) -> AnyE
             let this = cx.entity().downgrade();
             Rc::new(move |item: &ClipboardItem, _: &mut Window, cx: &mut App| this.update(cx, |this, cx| this.paste(item, cx)).unwrap_or(false))
         },
+        on_plan: {
+            let this = cx.entity().downgrade();
+            Rc::new(move |open, _: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(t) = this.selected.and_then(|k| this.thread_mut(k)) {
+                        t.plan_open = open;
+                    }
+                    cx.notify();
+                });
+            })
+        },
         on_context: {
             let this = cx.entity().downgrade();
             Rc::new(move |open, _: &mut Window, cx: &mut App| {
@@ -1402,6 +1413,7 @@ fn composer(app: &SpaceApp, thread: &Thread, cx: &mut Context<SpaceApp>) -> AnyE
         .commands(app.command_menu(cx))
         .running(thread.state.running)
         .queued(thread.queued.is_some())
+        .plan(thread.shown_plan().map(|entries| (entries.to_vec(), thread.plan_open)))
         .queued_messages(queued_messages)
         .after_step(app.cmd_held && can_steer && thread.state.running)
         .attachments(thread.attachments.clone())

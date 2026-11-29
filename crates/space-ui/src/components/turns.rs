@@ -1,7 +1,12 @@
-//! Finished turns fold their work: once a turn ends normally, its thinking and tool calls (and
-//! the answered permission and plan cards among them) fold under one "Completed in 2m 3s" row
-//! right after your message. Replies along the way, the final reply and errors stay visible.
-//! Failed, stopped and running turns stay open, as does a turn whose only work was thinking.
+//! A turn's work folds into sections: each run of work between two pieces of text (thinking,
+//! tool calls, plan updates, answered permissions) is one row, summarising what it did ("Read 4
+//! files, ran 3 commands"), in its place among the replies. Text splits sections and is always
+//! shown; text with nothing visible in it doesn't count. Errors and a permission still waiting
+//! split them too, and stay shown.
+//!
+//! A section is open while it's live (its turn runs and nothing but a waiting permission came
+//! after it), and the last one of a stopped or failed turn stays open; the rest are folded.
+//! Opening or folding one by hand sticks (see [`SectionOverrides`]).
 //!
 //! Also [`StreamReveal`]: the streaming reply shown at an even pace instead of in bursts.
 
@@ -10,54 +15,156 @@ use std::rc::Rc;
 
 use gpui::component::Icon;
 use gpui::assets::IconName as Lucide;
+use gpui::prelude::FluentBuilder as _;
 use gpui::*;
-use space_core::TranscriptItem;
+use space_core::{NEW_SESSION, ToolStatus, TranscriptItem};
 
+use super::loaders::Spinner;
 use crate::theme::{color, radius, size, text};
 
-pub type TurnToggleHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+/// Sections opened or folded by hand: open (`true`) or not, by the section's first item.
+pub type SectionOverrides = HashMap<usize, bool>;
+/// A section's row was clicked: its first item, and whether it's to be open.
+pub type SectionToggleHandler = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 
-/// A finished turn that folds: the index of your message, of its end, and how long it took.
+/// A run of work: items `start..end`, all work or text with nothing visible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TurnFold {
-    pub user: usize,
+pub struct WorkSection {
+    pub start: usize,
     pub end: usize,
-    pub duration_ms: Option<u64>,
+    /// Its turn runs and nothing that counts came after it yet.
+    pub live: bool,
+    /// The last section of a turn that was stopped or failed.
+    pub stopped: bool,
 }
 
-/// What a folded turn hides.
-pub fn folds_away(item: &TranscriptItem) -> bool {
+impl WorkSection {
+    /// Open unless folded by hand: while live, and at the end of a stopped turn.
+    pub fn open(&self, overrides: &SectionOverrides) -> bool {
+        overrides.get(&self.start).copied().unwrap_or(self.live || self.stopped)
+    }
+}
+
+/// Goes in a section.
+fn is_work(item: &TranscriptItem) -> bool {
     matches!(
         item,
         TranscriptItem::Thought(_) | TranscriptItem::Tool(_) | TranscriptItem::Plan(_) | TranscriptItem::Permission { resolved: Some(_), .. }
     )
 }
 
-/// The turns of `items` that fold, by the index of their user message: ended `end_turn`, with at
-/// least one tool call, and no permission still waiting.
-pub fn foldable_turns(items: &[TranscriptItem]) -> HashMap<usize, TurnFold> {
-    let mut out = HashMap::new();
-    for (user, item) in items.iter().enumerate() {
-        let TranscriptItem::User { at_ms: started, .. } = item else { continue };
-        let mut tools = false;
-        let mut waiting = false;
-        for (ix, next) in items.iter().enumerate().skip(user + 1) {
-            match next {
-                TranscriptItem::User { .. } => break,
-                TranscriptItem::Tool(_) => tools = true,
-                TranscriptItem::Permission { resolved: None, .. } => waiting = true,
-                TranscriptItem::TurnEnd { reason, at_ms: ended, .. } => {
-                    if reason == "end_turn" && tools && !waiting {
-                        let duration_ms = started.zip(*ended).map(|(s, e)| e.saturating_sub(s));
-                        out.insert(user, TurnFold { user, end: ix, duration_ms });
-                    }
-                    break;
+/// Text with nothing visible: shown as nothing, and doesn't split a section.
+pub fn is_blank_reply(item: &TranscriptItem) -> bool {
+    matches!(item, TranscriptItem::Agent(md) if md.trim().is_empty())
+}
+
+/// The work sections of `items`, in order. `running`: the last turn is still going.
+pub fn work_sections(items: &[TranscriptItem], running: bool) -> Vec<WorkSection> {
+    let mut out: Vec<WorkSection> = Vec::new();
+    // The section being gathered: its first and last work item.
+    let mut gathering: Option<(usize, usize)> = None;
+    // Where the current turn's sections start in `out`.
+    let mut turn_first = 0;
+    for (ix, item) in items.iter().enumerate() {
+        if is_work(item) {
+            gathering = Some((gathering.map_or(ix, |(start, _)| start), ix));
+            continue;
+        }
+        if is_blank_reply(item) {
+            continue;
+        }
+        if let Some((start, last)) = gathering.take() {
+            out.push(WorkSection { start, end: last + 1, live: false, stopped: false });
+        }
+        match item {
+            TranscriptItem::User { .. } => turn_first = out.len(),
+            TranscriptItem::TurnEnd { reason, .. } => {
+                if reason != "end_turn"
+                    && reason != NEW_SESSION
+                    && let Some(last) = out[turn_first..].last_mut()
+                {
+                    last.stopped = true;
                 }
-                _ => {}
+                turn_first = out.len();
             }
+            _ => {}
         }
     }
+    if let Some((start, last)) = gathering {
+        out.push(WorkSection { start, end: last + 1, live: false, stopped: false });
+    }
+    // The running turn's last section is live while nothing but a waiting permission (or text
+    // with nothing in it) came after it.
+    if running
+        && let Some(last) = out[turn_first..].last_mut()
+        && items[last.end..].iter().all(|i| is_blank_reply(i) || matches!(i, TranscriptItem::Permission { resolved: None, .. }))
+    {
+        last.live = true;
+    }
     out
+}
+
+/// What a section did, by kind, in the order each kind first came: "Read 4 files, searched 2
+/// patterns, ran 3 commands". Folded, the first three parts and "+2 more"; open, all of them.
+/// And how many of its tool calls failed.
+pub fn section_summary(items: &[TranscriptItem], all: bool) -> (String, usize) {
+    let mut parts: Vec<(&'static str, usize)> = Vec::new();
+    let mut add = |kind: &'static str| match parts.iter_mut().find(|(k, _)| *k == kind) {
+        Some((_, n)) => *n += 1,
+        None => parts.push((kind, 1)),
+    };
+    let mut failed = 0;
+    for item in items {
+        match item {
+            TranscriptItem::Thought(_) => add("think"),
+            TranscriptItem::Plan(_) => add("plan"),
+            TranscriptItem::Tool(call) => {
+                if call.status == ToolStatus::Failed {
+                    failed += 1;
+                }
+                add(match call.kind.as_str() {
+                    _ if call.subagent => "agent",
+                    "read" => "read",
+                    "edit" => "edit",
+                    "delete" => "delete",
+                    "move" => "move",
+                    "search" => "search",
+                    "execute" => "execute",
+                    "fetch" => "fetch",
+                    "think" => "think",
+                    _ => "other",
+                })
+            }
+            _ => {}
+        }
+    }
+    let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+    let words: Vec<String> = parts
+        .iter()
+        .map(|&(kind, n)| match kind {
+            "think" => "thought".to_string(),
+            "plan" => "updated the plan".to_string(),
+            "read" => format!("read {}", plural(n, "file", "files")),
+            "edit" => format!("edited {}", plural(n, "file", "files")),
+            "delete" => format!("deleted {}", plural(n, "file", "files")),
+            "move" => format!("moved {}", plural(n, "file", "files")),
+            "search" => format!("searched {}", plural(n, "pattern", "patterns")),
+            "execute" => format!("ran {}", plural(n, "command", "commands")),
+            "fetch" => format!("fetched {}", plural(n, "page", "pages")),
+            "agent" => format!("ran {}", plural(n, "subagent", "subagents")),
+            _ => format!("used {}", plural(n, "tool", "tools")),
+        })
+        .collect();
+    const SHOWN: usize = 3;
+    let mut label = if all || words.len() <= SHOWN {
+        words.join(", ")
+    } else {
+        format!("{} +{} more", words[..SHOWN].join(", "), words.len() - SHOWN)
+    };
+    if let Some(first) = label.get(..1) {
+        label = first.to_uppercase() + &label[1..];
+    }
+    (label, failed)
 }
 
 /// "45s", "2m 3s", "2m", "1h 5m": at most two units.
@@ -77,69 +184,66 @@ pub fn short_span(ms: u64) -> String {
     }
 }
 
-/// "Completed in 2m 3s", or "Completed" when the turn's times aren't known.
-pub fn completed_label(duration_ms: Option<u64>) -> String {
-    duration_ms.map_or_else(|| "Completed".to_string(), |ms| format!("Completed in {}", short_span(ms)))
-}
-
-/// The row a folded turn shows in place of its work; a click (or Return) opens or folds it.
-pub fn turn_summary_row(
-    user_ix: usize,
-    duration_ms: Option<u64>,
+/// A section's row: what it did (a spinner while it's live), how many of its calls failed, and
+/// a chevron. A click (or Return, once focused) opens or folds it.
+pub fn section_row(
+    section: WorkSection,
+    items: &[TranscriptItem],
     open: bool,
     window: &mut Window,
     cx: &mut App,
-    on_toggle: TurnToggleHandler,
+    on_toggle: SectionToggleHandler,
 ) -> Stateful<Div> {
+    let start = section.start;
+    let (label, failed) = section_summary(&items[section.start..section.end], open);
     let reduce_motion = cx.reduce_motion();
-    // Focusable, so Return toggles it after a click (or Tab) focused it.
-    let focus = window.use_keyed_state(("turn-summary-focus", user_ix), cx, |_, cx| cx.focus_handle()).read(cx).clone();
-    let toggle = on_toggle.clone();
-    let focus_for_click = focus.clone();
+    let focus = window.use_keyed_state(("section-focus", start), cx, |_, cx| cx.focus_handle()).read(cx).clone();
+    let (toggle, focus_for_click) = (on_toggle.clone(), focus.clone());
     // The chevron turns from right to down; the animation restarts when `open` flips.
-    let (from, to) = if open { (0., 90.) } else { (90., 0.) };
+    let (from, to): (f32, f32) = if open { (0., 90.) } else { (90., 0.) };
     let chevron = Icon::new(Lucide::ChevronRight).size(size::ICON_SM);
     let chevron: AnyElement = if reduce_motion {
-        chevron.rotate(Radians(to_radians(to))).into_any_element()
+        chevron.rotate(Radians(to.to_radians())).into_any_element()
     } else {
         chevron
             .with_animation(
-                ElementId::Name(format!("turn-chevron-{user_ix}-{open}").into()),
+                ElementId::Name(format!("section-chevron-{start}-{open}").into()),
                 Animation::new(std::time::Duration::from_millis(120)).with_easing(ease_out_quint()),
-                move |icon, t| icon.rotate(Radians(to_radians(from + (to - from) * t))),
+                move |icon, t| icon.rotate(Radians((from + (to - from) * t).to_radians())),
             )
             .into_any_element()
     };
+    let icon: AnyElement = if section.live {
+        Spinner::new(size::SPINNER_MD).into_any_element()
+    } else {
+        Icon::new(Lucide::ListChecks).size(size::ICON).into_any_element()
+    };
     div()
-        .id(("turn-summary", user_ix))
+        .id(("section", start))
         .track_focus(&focus)
         .flex()
         .items_center()
         .gap_1p5()
-        .h(size::ROW_H)
+        .min_h(size::ROW_H)
         .px_2()
         .rounded(radius::LG)
         .text_size(text::SM)
         .text_color(color::text_3())
-        .font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
         .cursor_pointer()
         .hover(|s| s.text_color(color::text_2()).bg(color::surface()))
-        .child(Icon::new(Lucide::ListChecks).size(size::ICON))
-        .child(completed_label(duration_ms))
-        .child(chevron)
+        .child(div().flex_none().child(icon))
+        .child(div().min_w_0().child(label))
+        .when(failed > 0, |d| d.child(div().flex_none().text_color(color::red()).child(format!("· {failed} failed"))))
+        .child(div().flex_none().child(chevron))
         .on_click(move |_, w, cx| {
             w.focus(&focus_for_click, cx);
-            toggle(user_ix, w, cx)
+            toggle(start, !open, w, cx)
         })
         .on_key_down(move |e, w, cx| {
             if e.keystroke.key == "enter" {
-                on_toggle(user_ix, w, cx);
+                on_toggle(start, !open, w, cx);
             }
         })
-}
-
-fn to_radians(degrees: f32) -> f32 {
-    degrees.to_radians()
 }
 
 // ----- streaming pace ----------------------------------------------------------------------------
@@ -200,17 +304,20 @@ impl StreamReveal {
 mod tests {
     use space_core::{PermissionDecision, PermissionRequest, ToolCallInfo, ToolCallPatch, ToolStatus, TranscriptItem};
 
-    use super::{StreamReveal, completed_label, folds_away, foldable_turns, short_span};
+    use super::{SectionOverrides, StreamReveal, WorkSection, section_summary, short_span, work_sections};
 
     fn user(at: Option<u64>) -> TranscriptItem {
         TranscriptItem::User { text: "do it".into(), quote: None, attachments: vec![], images: vec![], texts: vec![], at_ms: at, id: None, steered: false }
     }
     fn tool() -> TranscriptItem {
+        tool_of("execute", ToolStatus::Completed)
+    }
+    fn tool_of(kind: &str, status: ToolStatus) -> TranscriptItem {
         TranscriptItem::Tool(ToolCallInfo {
             id: "t".into(),
             title: "bash: ls".into(),
-            kind: "execute".into(),
-            status: ToolStatus::Completed,
+            kind: kind.into(),
+            status,
             output: String::new(),
             locations: vec![],
             blocked: None,
@@ -228,67 +335,97 @@ mod tests {
         }
     }
 
+    fn span(start: usize, end: usize) -> WorkSection {
+        WorkSection { start, end, live: false, stopped: false }
+    }
+
     #[test]
     fn spans_use_at_most_two_units() {
         let cases = [(0, "<1s"), (999, "<1s"), (45_000, "45s"), (123_000, "2m 3s"), (120_000, "2m"), (3_900_000, "1h 5m"), (7_200_000, "2h")];
         for (ms, want) in cases {
             assert_eq!(short_span(ms), want, "{ms}");
         }
-        assert_eq!(completed_label(Some(123_000)), "Completed in 2m 3s");
-        assert_eq!(completed_label(None), "Completed");
     }
 
     #[test]
-    fn only_normally_finished_turns_with_tools_fold() {
-        use TranscriptItem::{Agent, Thought};
+    fn text_splits_work_and_blank_text_does_not() {
+        use TranscriptItem::{Agent, Error, Thought};
         let items = vec![
-            // 0..=5: folds (thinking, a tool, a reply along the way, the final reply).
-            user(Some(1_000)),
+            user(None),
+            Agent("I'll look first.".into()),
             Thought("hm".into()),
             tool(),
-            Agent("checking".into()),
-            Agent("done".into()),
-            end("end_turn", Some(124_000)),
-            // 6..=8: only thinking: stays open.
-            user(None),
-            Thought("hm".into()),
+            Agent("  \n".into()),
+            tool(),
+            Agent("Found it. Two options:\n\nOne.\n\nTwo.".into()),
+            tool(),
+            Error("boom".into()),
+            tool(),
+            Agent("Done.".into()),
             end("end_turn", None),
-            // 9..=11: stopped: stays open.
-            user(None),
-            tool(),
-            end("cancelled", None),
-            // 12..=14: failed: stays open.
-            user(None),
-            tool(),
-            end("error", None),
-            // 15..=17: no times: folds as "Completed".
-            user(None),
-            tool(),
-            end("end_turn", None),
-            // 18..: running (no end): stays open.
-            user(None),
-            tool(),
         ];
-        let folds = foldable_turns(&items);
-        let mut users: Vec<_> = folds.keys().copied().collect();
-        users.sort();
-        assert_eq!(users, [0, 15]);
-        assert_eq!(folds[&0].end, 5);
-        assert_eq!(folds[&0].duration_ms, Some(123_000));
-        assert_eq!(folds[&15].duration_ms, None);
-        // What folds away: thinking and tools, not replies.
-        assert!(folds_away(&items[1]) && folds_away(&items[2]));
-        assert!(!folds_away(&items[3]) && !folds_away(&items[4]));
+        assert_eq!(work_sections(&items, false), [span(2, 6), span(7, 8), span(9, 10)]);
     }
 
     #[test]
-    fn a_waiting_permission_keeps_the_turn_open_and_answered_ones_fold() {
-        let items = vec![user(None), tool(), permission(None), end("end_turn", None)];
-        assert!(foldable_turns(&items).is_empty());
+    fn answered_permissions_are_work_and_a_waiting_one_keeps_the_section_live() {
         let answered = permission(Some(PermissionDecision::Selected("allow".into())));
-        assert!(folds_away(&answered));
-        let items = vec![user(None), tool(), answered, end("end_turn", None)];
-        assert_eq!(foldable_turns(&items).len(), 1);
+        let items = vec![user(None), tool(), answered, tool(), end("end_turn", None)];
+        assert_eq!(work_sections(&items, false), [span(1, 4)]);
+
+        let items = vec![user(None), tool(), permission(None)];
+        assert_eq!(work_sections(&items, true), [WorkSection { live: true, ..span(1, 2) }]);
+    }
+
+    #[test]
+    fn the_running_section_is_live_until_text_follows_it() {
+        use TranscriptItem::Agent;
+        let mut items = vec![user(None), tool(), tool()];
+        assert_eq!(work_sections(&items, true), [WorkSection { live: true, ..span(1, 3) }]);
+        items.push(Agent("Now the fix.".into()));
+        assert_eq!(work_sections(&items, true), [span(1, 3)]);
+        // An earlier turn's section isn't live, even with nothing after it.
+        let items = vec![user(None), tool(), end("end_turn", None), user(None)];
+        assert_eq!(work_sections(&items, true), [span(1, 2)]);
+    }
+
+    #[test]
+    fn a_stopped_or_failed_turn_keeps_its_last_section_open() {
+        use TranscriptItem::{Agent, Error};
+        let items = vec![user(None), tool(), Agent("next".into()), tool(), end("cancelled", None)];
+        assert_eq!(work_sections(&items, false), [span(1, 2), WorkSection { stopped: true, ..span(3, 4) }]);
+        let items = vec![user(None), tool(), Error("boom".into()), end("error", None)];
+        assert_eq!(work_sections(&items, false), [WorkSection { stopped: true, ..span(1, 2) }]);
+        // A new session's divider isn't a stop.
+        let items = vec![user(None), tool(), end(space_core::NEW_SESSION, None)];
+        assert_eq!(work_sections(&items, false), [span(1, 2)]);
+    }
+
+    #[test]
+    fn opening_or_folding_by_hand_wins() {
+        let live = WorkSection { live: true, ..span(1, 2) };
+        let mut overrides = SectionOverrides::new();
+        assert!(live.open(&overrides) && !span(4, 5).open(&overrides));
+        overrides.insert(1, false);
+        overrides.insert(4, true);
+        assert!(!live.open(&overrides) && span(4, 5).open(&overrides));
+    }
+
+    #[test]
+    fn summaries_count_by_kind_in_order_and_flag_failures() {
+        use ToolStatus::{Completed, Failed};
+        let items = vec![
+            tool_of("read", Completed),
+            tool_of("read", Completed),
+            tool_of("search", Completed),
+            TranscriptItem::Thought("hm".into()),
+            tool_of("execute", Failed),
+            tool_of("edit", Completed),
+            tool_of("read", Completed),
+        ];
+        assert_eq!(section_summary(&items, false), ("Read 3 files, searched 1 pattern, thought +2 more".to_string(), 1));
+        assert_eq!(section_summary(&items, true).0, "Read 3 files, searched 1 pattern, thought, ran 1 command, edited 1 file");
+        assert_eq!(section_summary(&[tool()], false).0, "Ran 1 command");
     }
 
     #[test]

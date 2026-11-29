@@ -21,7 +21,7 @@ use super::pastes::{self, OpenTextHandler, paste_chip};
 use super::quote::SentQuote;
 use gpui::base::SelectableText;
 use super::message_actions::{ActionHandlers, MessageActions, message_actions};
-use super::turns::{TurnFold, TurnToggleHandler, folds_away, foldable_turns, turn_summary_row};
+use super::turns::{SectionOverrides, SectionToggleHandler, WorkSection, is_blank_reply, section_row, work_sections};
 use super::loaders::Spinner;
 use super::tip::TipExt as _;
 use super::widgets::{pill_button, status_dot};
@@ -800,6 +800,16 @@ pub fn permission_card(request: &PermissionRequest, resolved: Option<&Permission
         .child(buttons)
 }
 
+/// A plan step's icon, its colour and the text's colour, by its status: done (a tick, the text
+/// dimmed), being done (an arrow) or to do (a dash).
+pub fn plan_step_style(status: &str) -> (Icon, Hsla, Hsla) {
+    match status {
+        "completed" => (Icon::new(IconName::Check), color::green(), color::text_3()),
+        "in_progress" => (Icon::new(IconName::ArrowRight), color::accent_hover(), color::text()),
+        _ => (Icon::new(IconName::Dash), color::text_3(), color::text_2()),
+    }
+}
+
 pub fn plan_card(entries: &[PlanEntry]) -> Div {
     let mut card = div()
         .flex()
@@ -821,11 +831,7 @@ pub fn plan_card(entries: &[PlanEntry]) -> Div {
                 .child("Plan"),
         );
     for e in entries {
-        let (icon, icon_color, text_color): (Icon, Hsla, Hsla) = match e.status.as_str() {
-            "completed" => (Icon::new(IconName::Check), color::green(), color::text_3()),
-            "in_progress" => (Icon::new(IconName::ArrowRight), color::accent_hover(), color::text()),
-            _ => (Icon::new(IconName::Dash), color::text_3(), color::text_2()),
-        };
+        let (icon, icon_color, text_color) = plan_step_style(&e.status);
         card = card.child(
             div()
                 .flex()
@@ -944,9 +950,9 @@ pub struct TranscriptView<'a> {
     pub copied: Option<&'a str>,
     pub usage_open: Option<&'a str>,
     pub actions: ActionHandlers,
-    /// Finished turns the user opened (by their user message's index), and what toggles one.
-    pub open_turns: &'a HashSet<usize>,
-    pub on_toggle_turn: TurnToggleHandler,
+    /// Work sections opened or folded by hand, and what does it.
+    pub sections: &'a SectionOverrides,
+    pub on_toggle_section: SectionToggleHandler,
     /// The streaming reply: its index and how many bytes of it to show (the rest is still to
     /// be revealed); it fades in as it grows.
     pub streaming: Option<(usize, usize)>,
@@ -975,8 +981,8 @@ pub struct RewindMarks<'a> {
 
 /// The transcript's elements, spaced, with a trailing working row while a turn runs. Each
 /// message of yours, and each agent turn (from after your message to its end), is one hover
-/// area with its row of actions under it. A finished turn's thinking and tool calls fold under
-/// a "Completed in …" row (see [`super::turns`]) unless the user opened it.
+/// area with its row of actions under it. Each run of work between two pieces of text is one
+/// section, open or folded (see [`super::turns`]).
 pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
     let TranscriptView {
         state,
@@ -992,8 +998,8 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
         copied,
         usage_open,
         actions,
-        open_turns,
-        on_toggle_turn,
+        sections: section_overrides,
+        on_toggle_section,
         streaming,
         replies,
         find,
@@ -1008,17 +1014,22 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
     // Only the last error, at the end of the transcript, offers to continue.
     let continue_at = on_continue.as_ref().and(state.items.iter().rposition(|i| !matches!(i, TranscriptItem::TurnEnd { .. }))).filter(|&ix| matches!(state.items[ix], TranscriptItem::Error(_)));
     let items = &state.items;
-    let folds = foldable_turns(items);
-    // The folded turn being laid out (its work is hidden until its end).
-    let mut folded: Option<TurnFold> = None;
-    // Stands for the summary row when spacing what follows it (spaced like a thought row).
+    let sections: HashMap<usize, WorkSection> = work_sections(items, state.running).into_iter().map(|s| (s.start, s)).collect();
+    // The section being laid out, whether it's open, and its items' elements while it is.
+    let mut section: Option<(WorkSection, bool)> = None;
+    let mut section_items: Vec<AnyElement> = Vec::new();
+    // An open section's items, under its row, along a line from its icon.
+    let section_body = |children: Vec<AnyElement>| div().ml(px(14.)).pl_3().border_l_1().border_color(color::border()).flex().flex_col().children(children).into_any_element();
+    // Stands for a section's row when spacing what follows it (spaced like a thought row).
     let summary_marker = TranscriptItem::Thought(String::new());
+    // When the turn being laid out started (its message's time), for how long it took.
+    let mut turn_started: Option<u64> = None;
     // One-line rows, spaced tightly among themselves: tool calls, thoughts, and a permission
     // once answered (its card shrinks to a line like a tool row's).
     let compact = |i: &TranscriptItem| {
         matches!(i, TranscriptItem::Tool(_) | TranscriptItem::Thought(_) | TranscriptItem::Permission { resolved: Some(_), .. })
     };
-    let row = |id: String, group: &SharedString, copy: Option<&str>, at_ms: Option<u64>, usage: Option<&TurnUsage>, end: bool, rewind_ix: Option<usize>| {
+    let row = |id: String, group: &SharedString, copy: Option<&str>, at_ms: Option<u64>, took_ms: Option<u64>, usage: Option<&TurnUsage>, end: bool, rewind_ix: Option<usize>| {
         message_actions(
             MessageActions {
                 copied: copied == Some(id.as_str()),
@@ -1027,6 +1038,7 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
                 group: group.clone(),
                 copy_text: copy.map(str::trim).filter(|t| !t.is_empty()).map(|t| SharedString::from(t.to_string())),
                 at_ms,
+                took_ms,
                 now_ms,
                 usage: usage.cloned(),
                 end,
@@ -1043,17 +1055,39 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
     let mut prev: Option<&TranscriptItem> = None;
     // The previous element ends with a row of actions (its height already spaces them).
     let mut after_row = false;
+    let gap_before = |prev: Option<&TranscriptItem>, after_row: bool, item: &TranscriptItem| match prev {
+        None => px(0.),
+        _ if after_row => px(6.),
+        Some(p) if compact(p) && compact(item) => GAP_TIGHT,
+        _ => GAP,
+    };
     for (ix, item) in items.iter().enumerate() {
-        let gap = match prev {
-            None => px(0.),
-            _ if after_row => px(6.),
-            Some(p) if compact(p) && compact(item) => GAP_TIGHT,
-            _ => GAP,
-        };
-        let last = ix + 1 == items.len();
-        if folded.is_some_and(|f| ix < f.end) && folds_away(item) {
+        // Past the section being laid out: its open items go under its row.
+        if let Some((s, open)) = section
+            && ix >= s.end
+        {
+            if open {
+                turn.push(section_body(std::mem::take(&mut section_items)));
+            }
+            section = None;
+        }
+        // Text with nothing in it shows nothing (and doesn't split a section).
+        if is_blank_reply(item) {
             continue;
         }
+        if let Some(s) = sections.get(&ix).copied() {
+            let open = s.open(section_overrides);
+            let el = section_row(s, items, open, window, cx, on_toggle_section.clone());
+            turn.push(div().mt(gap_before(prev, after_row, &summary_marker)).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
+            section = Some((s, open));
+            (prev, after_row) = (Some(&summary_marker), false);
+        }
+        let in_section = section.map(|(_, open)| open);
+        if in_section == Some(false) {
+            continue;
+        }
+        let gap = gap_before(prev, after_row, item);
+        let last = ix + 1 == items.len();
         let el = match item {
             TranscriptItem::User { text, quote, attachments, images, texts, at_ms, .. } => {
                 // An unfinished turn before it (no end): as it is, without a row.
@@ -1086,21 +1120,11 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
                             .group(group.clone())
                             .mt(gap)
                             .child(message)
-                            .child(row(format!("user-{key}-{ix}"), &group, Some(text), *at_ms, None, true, Some(ix)))
+                            .child(row(format!("user-{key}-{ix}"), &group, Some(text), *at_ms, None, None, true, Some(ix)))
                     }
                 };
                 out.push(el.when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
-                (prev, after_row, reply) = (Some(item), true, None);
-                // A finished turn: its summary row comes first; its work is hidden unless opened.
-                if let Some(fold) = folds.get(&ix).copied() {
-                    let open = open_turns.contains(&ix);
-                    folded = (!open).then_some(fold);
-                    let summary = turn_summary_row(ix, fold.duration_ms, open, window, cx, on_toggle_turn.clone());
-                    turn.push(div().mt(px(6.)).child(summary).when(dimmed(ix + 1), |d| d.opacity(DIM)).into_any_element());
-                    (prev, after_row) = (Some(&summary_marker), false);
-                } else {
-                    folded = None;
-                }
+                (prev, after_row, reply, turn_started) = (Some(item), true, None, *at_ms);
                 continue;
             }
             TranscriptItem::TurnEnd { reason, at_ms, usage } => {
@@ -1110,6 +1134,7 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
                 }
                 let group = SharedString::from(format!("turn-{key}-{ix}"));
                 let has_row = reply.is_some() || at_ms.is_some() || usage.is_some();
+                let took = turn_started.zip(*at_ms).map(|(s, e)| e.saturating_sub(s));
                 if !turn.is_empty() {
                     out.push(
                         div()
@@ -1118,7 +1143,7 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
                             .flex_col()
                             .children(std::mem::take(&mut turn))
                             .when(has_row, |d| {
-                                d.child(row(format!("turn-{key}-{ix}"), &group, reply, *at_ms, usage.as_ref(), false, None).when(dimmed(ix), |r| r.opacity(DIM)))
+                                d.child(row(format!("turn-{key}-{ix}"), &group, reply, *at_ms, took, usage.as_ref(), false, None).when(dimmed(ix), |r| r.opacity(DIM)))
                             })
                             .into_any_element(),
                     );
@@ -1151,8 +1176,12 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
             TranscriptItem::Plan(entries) => plan_card(entries),
             TranscriptItem::Error(msg) => error_card_with(msg, if continue_at == Some(ix) { on_continue.clone() } else { None }),
         };
-        turn.push(div().mt(gap).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
+        let el = div().mt(gap).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element();
+        if in_section == Some(true) { section_items.push(el) } else { turn.push(el) }
         (prev, after_row) = (Some(item), false);
+    }
+    if section.is_some_and(|(_, open)| open) {
+        turn.push(section_body(section_items));
     }
     // The running turn: no row until it ends.
     if !turn.is_empty() {
@@ -1163,6 +1192,8 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
         out.push(div().mt(GAP).child(working_row("Starting agent…")).into_any_element());
     } else if state.running
         && state.pending_permission().is_none()
+        // A live section shows the work going on (a spinner on its row) unless the request waits.
+        && (state.retry.is_some() || !sections.values().any(|s| s.live))
         // A live thought shows the spinner in its own "Thinking…" row (unless the request waits).
         && (state.retry.is_some() || !matches!(items.last(), Some(TranscriptItem::Thought(_))))
     {
@@ -1344,7 +1375,8 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                 for e in &events {
                     s.apply(e);
                 }
-                let open_turns: HashSet<usize> = if open { HashSet::from([0]) } else { HashSet::new() };
+                // The work section starts after the message.
+                let sections: SectionOverrides = if open { HashMap::from([(1, true)]) } else { HashMap::new() };
                 let view = TranscriptView {
                     rewind: Default::default(),
                     state: &s,
@@ -1360,8 +1392,8 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                     copied: None,
                     usage_open: None,
                     actions: ActionHandlers::default(),
-                    open_turns: &open_turns,
-                    on_toggle_turn: Rc::new(|_, _, _| {}),
+                    sections: &sections,
+                    on_toggle_section: Rc::new(|_, _, _, _| {}),
                     streaming,
                     replies: &HashMap::new(),
                     find: None,
@@ -1509,7 +1541,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
         ComponentPreview::new(
             Area::Transcript,
             "Finished turns",
-            "A finished turn folds its thinking and tool calls under \"Completed in …\"; replies stay.",
+            "Each run of work between replies folds into a section in its place; replies stay.",
         )
         .stacked()
         .examples([collapsed, expanded, failed, no_times]),

@@ -1242,13 +1242,12 @@ impl SpaceApp {
         .detach();
     }
 
-    /// Open or fold a finished turn's work; the row stays where it is on screen.
-    pub(crate) fn toggle_turn(&mut self, user_ix: usize, cx: &mut Context<Self>) {
+    /// Open or fold a work section by hand (it stays so); the row stays where it is on screen.
+    pub(crate) fn toggle_section(&mut self, start: usize, open: bool, cx: &mut Context<Self>) {
         if let Some(key) = self.selected
             && let Some(t) = self.thread_mut(key)
-            && !t.open_turns.remove(&user_ix)
         {
-            t.open_turns.insert(user_ix);
+            t.sections.insert(start, open);
         }
         self.transcript_scroll.hold();
         cx.notify();

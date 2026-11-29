@@ -318,15 +318,26 @@ pub(crate) fn side_chat_content(app: &mut SpaceApp, key: u64, window: &mut Windo
     let body = if thread.state.items.is_empty() && thread.queued.is_none() {
         side_chat_empty().into_any_element()
     } else {
-        let toggle = |turns: bool| {
+        let toggle = {
             let this = weak.clone();
             Rc::new(move |ix: usize, _: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |this, cx| {
                     if let Some(side) = this.side_chats.get_mut(&key) {
-                        let set = if turns { &mut side.thread.open_turns } else { &mut side.thread.expanded };
-                        if !set.remove(&ix) {
-                            set.insert(ix);
+                        if !side.thread.expanded.remove(&ix) {
+                            side.thread.expanded.insert(ix);
                         }
+                        side.scroll.hold();
+                    }
+                    cx.notify();
+                });
+            })
+        };
+        let toggle_section = {
+            let this = weak.clone();
+            Rc::new(move |start: usize, open: bool, _: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(side) = this.side_chats.get_mut(&key) {
+                        side.thread.sections.insert(start, open);
                         side.scroll.hold();
                     }
                     cx.notify();
@@ -347,7 +358,7 @@ pub(crate) fn side_chat_content(app: &mut SpaceApp, key: u64, window: &mut Windo
                 expanded: &thread.expanded,
                 thought_secs: &thread.thought_secs,
                 queued: thread.queued.as_ref().map(|q| (q.text.as_str(), Default::default())),
-                on_toggle: toggle(false),
+                on_toggle: toggle,
                 on_answer: answer,
                 on_open_image: None,
                 on_open_text: None,
@@ -361,8 +372,8 @@ pub(crate) fn side_chat_content(app: &mut SpaceApp, key: u64, window: &mut Windo
                     on_edit: None,
                     on_rewind: None,
                 },
-                open_turns: &thread.open_turns,
-                on_toggle_turn: toggle(true),
+                sections: &thread.sections,
+                on_toggle_section: toggle_section,
                 streaming: None,
                 replies: &side.replies,
                 find: None,

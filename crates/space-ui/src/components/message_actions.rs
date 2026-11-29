@@ -51,6 +51,8 @@ pub struct MessageActions {
     /// Copy was just clicked: a check.
     pub copied: bool,
     pub at_ms: Option<u64>,
+    /// How long the turn took (a turn's row).
+    pub took_ms: Option<u64>,
     pub now_ms: u64,
     pub usage: Option<TurnUsage>,
     /// The usage panel is open (the row stays shown).
@@ -64,7 +66,7 @@ pub struct MessageActions {
 }
 
 pub fn message_actions(a: MessageActions, h: &ActionHandlers) -> Div {
-    let MessageActions { id, group, copy_text, copied, at_ms, now_ms, usage, usage_open, end, shown, rewind } = a;
+    let MessageActions { id, group, copy_text, copied, at_ms, took_ms, now_ms, usage, usage_open, end, shown, rewind } = a;
     let button = |name: &str, icon: Lucide, tip: &'static str, handler: Option<IndexHandler>| {
         let (handler, ix) = (handler?, rewind?);
         Some(
@@ -113,8 +115,20 @@ pub fn message_actions(a: MessageActions, h: &ActionHandlers) -> Div {
             .tip(format::exact_time(at))
             .into_any_element()
     });
+    let took = took_ms.map(|ms| {
+        div()
+            .id(ElementId::Name(format!("{id}-took").into()))
+            .px_1()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(Icon::new(Lucide::Clock).size(size::ICON))
+            .child(super::turns::short_span(ms))
+            .tip("How long it worked")
+            .into_any_element()
+    });
     let items: Vec<AnyElement> =
-        if end { [time, edit, back, copy].into_iter().flatten().collect() } else { [copy, usage, time].into_iter().flatten().collect() };
+        if end { [time, edit, back, copy].into_iter().flatten().collect() } else { [copy, usage, took, time].into_iter().flatten().collect() };
     div()
         .h(ROW_H)
         .flex()
@@ -239,6 +253,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
             copy_text: Some("text".into()),
             copied,
             at_ms: Some(now - ago_s * 1000),
+            took_ms: (!end).then_some(123_000),
             now_ms: now,
             usage,
             usage_open: false,
