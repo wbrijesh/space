@@ -153,7 +153,8 @@ impl SpaceApp {
                 self.open_done_list(cx);
             }
             self.view_done_thread(&done[ix], window, cx);
-            self.done_scroll.scroll_to_item(ix);
+            // After Done's header.
+            self.sidebar_scroll.scroll_to_item(space_ui::components::shell::sidebar_bottom_item(listed.len(), 1 + ix));
         }
     }
 }

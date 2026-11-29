@@ -22,7 +22,7 @@ use space_ui::components::images::{Pic, ViewerHandlers, viewer};
 use space_ui::components::message_actions::ActionHandlers;
 use space_ui::components::trajectory::{TrajectoryHandlers, TrajectoryView};
 use space_ui::components::shell::{
-    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_bottom_list, sidebar_column, sidebar_foot,
+    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_bottom_item, sidebar_column, sidebar_foot,
 };
 use space_ui::components::thread_row::{RowIndicator, ThreadRow, done_header, section_header};
 use space_ui::components::title_bar::{TitleBar, TitleBarNav};
@@ -445,7 +445,7 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                     .into_any_element()
             })
             .collect();
-        return sidebar_column(rows, &app.sidebar_scroll, None, foot);
+        return sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot);
     }
     let shortcuts = app.row_shortcuts();
     // Pinned threads first, under "Pinned", then the rest under date headers by when each was
@@ -493,18 +493,18 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
             }
         })
         .collect();
-    // Done threads, apart at the sidebar's bottom (above Settings, which marks them as the
-    // archive, not the work), under a header that expands and collapses them; grouped by when
-    // each was marked done. A click opens one to read (it stays here, selected); its restore
-    // button reopens it. None (or threads not saved): no header.
+    // Done threads at the sidebar's bottom (above Settings, which marks them as the archive,
+    // not the work), under a header that expands and collapses them; grouped by when each was
+    // marked done. They're in the same list as the open threads, after them. A click opens one
+    // to read (it stays here, selected); its restore button reopens it. None (or threads not
+    // saved): no header.
     let done = app.done_sections();
     let reading = app.reading_done();
-    let mut bottom = None;
+    let mut bottom = Vec::new();
     if !done.is_empty() {
-        let header = done_header(done.len(), app.done_open, false).on_click(cx.listener(|this, _, _, cx| this.toggle_done_list(cx)));
-        let mut done_rows = Vec::new();
+        bottom.push(done_header(done.len(), app.done_open, false).on_click(cx.listener(|this, _, _, cx| this.toggle_done_list(cx))).into_any_element());
         if app.done_open {
-            done_rows.extend(done.into_iter().enumerate().map(|(ix, (meta, header))| {
+            bottom.extend(done.into_iter().enumerate().map(|(ix, (meta, header))| {
                 let (id, reopen, delete) = (meta.id.clone(), meta.id.clone(), meta.id.clone());
                 let row = ThreadRow::new(SharedString::from(format!("done-{}", meta.id)), meta.title.clone())
                     .done(true)
@@ -518,17 +518,30 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                 }
             }));
         }
-        // Whether the pointer is on the list, by where it is: rows hide hover from what holds
-        // them, so the list's own hover wouldn't do.
+    }
+    // Whether the pointer is on the Done list (its header to its last row, as far as it's in
+    // view), by where it is: rows hide hover from what holds them, so hover wouldn't do.
+    let pointer = (!bottom.is_empty()).then(|| {
         let this = cx.entity().downgrade();
-        let pointer = canvas(
+        let scroll = app.sidebar_scroll.clone();
+        let (first, last) = (sidebar_bottom_item(rows.len(), 0), sidebar_bottom_item(rows.len(), bottom.len() - 1));
+        canvas(
             |_, _, _| {},
-            move |bounds, _, window, _| {
+            move |_, _, window, _| {
                 let (on_move, on_exit) = (this.clone(), this.clone());
                 window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let _ = on_move.update(cx, |this, _| this.done_hover(bounds.contains(&e.position)));
+                    if phase != DispatchPhase::Capture {
+                        return;
                     }
+                    let list = scroll.bounds();
+                    let on = match (scroll.bounds_for_item(first), scroll.bounds_for_item(last)) {
+                        (Some(top), Some(end)) => {
+                            let (y, x) = (e.position.y, e.position.x);
+                            y >= top.top().max(list.top()) && y <= end.bottom().min(list.bottom()) && x >= list.left() && x <= list.right()
+                        }
+                        _ => false,
+                    };
+                    let _ = on_move.update(cx, |this, _| this.done_hover(on));
                 });
                 window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture {
@@ -538,10 +551,9 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
             },
         )
         .absolute()
-        .size_full();
-        bottom = Some(sidebar_bottom_list(header, done_rows, &app.done_scroll).relative().child(pointer).into_any_element());
-    }
-    sidebar_column(rows, &app.sidebar_scroll, bottom, foot)
+        .size_0()
+    });
+    sidebar_column(rows, &app.sidebar_scroll, bottom, foot).relative().children(pointer)
 }
 
 /// The thread's body with the terminal pane beside it (or instead of it, maximized). `shown`:

@@ -477,8 +477,6 @@ pub struct SpaceApp {
     pub(crate) replies: crate::find::Replies,
     /// The sidebar's thread list (which rows are in view, for ⌘ numbers).
     pub(crate) sidebar_scroll: ScrollHandle,
-    /// The Done list's, apart at the sidebar's foot.
-    pub(crate) done_scroll: ScrollHandle,
     /// ⌘ alone is held: ⌘ and digits go to a sidebar row.
     pub(crate) cmd_alone: bool,
     /// ⌘ alone has been held a while: the sidebar shows the rows' numbers (see `jump`).
@@ -823,7 +821,6 @@ impl SpaceApp {
             done_watch: false,
             composer_reopens: false,
             sidebar_scroll: ScrollHandle::new(),
-            done_scroll: ScrollHandle::new(),
             cmd_alone: false,
             cmd_numbers: false,
             cmd_press: 0,

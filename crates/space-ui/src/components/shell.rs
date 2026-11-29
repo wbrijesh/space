@@ -22,10 +22,15 @@ pub fn side_panel() -> Div {
     panel().bg(color::bg_side())
 }
 
-/// The sidebar's view, the left panel's content: the scrolling list (the threads, or Settings'
-/// pages), then what's anchored at the bottom (the Done list), then its foot. The rows are the
-/// list's direct children, so `scroll` can tell which are in view.
-pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, bottom: Option<AnyElement>, foot: impl IntoElement) -> Div {
+/// The sidebar's view, the left panel's content: one scrolling list (the threads, or Settings'
+/// pages), then its foot. `bottom` (the Done list) comes after the rows, pushed to the list's
+/// bottom by a spacer while there's room, scrolling with the rest when there isn't. Rows keep
+/// their height however short the sidebar is (they never shrink to fit), and each is one of the
+/// list's direct children, so `scroll` can tell which are in view: `rows` are the first ones,
+/// then the spacer, then `bottom`'s (see [`sidebar_bottom_item`]).
+pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, bottom: Vec<AnyElement>, foot: impl IntoElement) -> Div {
+    let keep = |row: AnyElement| div().flex_none().child(row).into_any_element();
+    let spacer = (!bottom.is_empty()).then(|| div().flex_1().into_any_element());
     div()
         .flex()
         .flex_col()
@@ -43,29 +48,16 @@ pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, bottom: Opti
                 .px_1p5()
                 .pt_1()
                 .pb_4()
-                .children(rows),
+                .children(rows.into_iter().map(keep))
+                .children(spacer)
+                .children(bottom.into_iter().map(keep)),
         )
-        .children(bottom)
         .child(foot)
 }
 
-/// A list anchored at the sidebar's bottom, above Settings (the Done list): its header, then,
-/// expanded, its rows, growing up to half the sidebar and scrolling inside past that. The rows
-/// are the list's direct children, so `scroll` can tell which are in view.
-pub fn sidebar_bottom_list(header: impl IntoElement, rows: Vec<AnyElement>, scroll: &ScrollHandle) -> Div {
-    let list = (!rows.is_empty()).then(|| {
-        div()
-            .id("sidebar-bottom-list")
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(scroll)
-            .flex()
-            .flex_col()
-            .gap_0p5()
-            .pb_1()
-            .children(rows)
-    });
-    div().flex_none().max_h(relative(0.5)).min_h_0().flex().flex_col().px_1p5().child(div().flex_none().child(header)).children(list)
+/// The list item index of `bottom`'s `ix`th element in a [`sidebar_column`] of `rows` rows.
+pub fn sidebar_bottom_item(rows: usize, ix: usize) -> usize {
+    rows + 1 + ix
 }
 
 /// The sidebar's foot: Settings, in its bottom-left corner, a gear and the word. It opens and
