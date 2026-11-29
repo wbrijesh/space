@@ -122,19 +122,36 @@ impl SpaceApp {
         self.select_thread(key, window, cx);
     }
 
-    /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the list. From a new thread
-    /// (not listed), ↓ goes to the first.
+    /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the sidebar, the open ones
+    /// then the done ones (as listed under Done). Past the last open thread, ↓ goes on into Done,
+    /// expanding it, and opens its first thread to read; from a done thread it steps through
+    /// Done, and ↑ from the first goes back to the open ones. From a new thread (not listed), ↓
+    /// goes to the first.
     pub(crate) fn step_thread(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         let listed = self.listed_threads();
-        let at = self.selected.filter(|_| !self.show_settings).and_then(|k| listed.iter().position(|l| *l == k));
+        let done: Vec<String> = self.done_sections().into_iter().map(|(m, _)| m.id.clone()).collect();
+        let at = if self.show_settings {
+            None
+        } else if let Some(id) = self.reading_done() {
+            done.iter().position(|d| *d == id).map(|ix| listed.len() + ix)
+        } else {
+            self.selected.and_then(|k| listed.iter().position(|l| *l == k))
+        };
+        let count = listed.len() + done.len();
         let next = match at {
-            Some(ix) => ix.checked_add_signed(delta).filter(|n| *n < listed.len()),
-            None if delta > 0 => (!listed.is_empty()).then_some(0),
+            Some(ix) => ix.checked_add_signed(delta).filter(|n| *n < count),
+            None if delta > 0 => (count > 0).then_some(0),
             None => None,
         };
-        if let Some(ix) = next {
-            self.select_thread(listed[ix], window, cx);
+        let Some(ix) = next else { return };
+        if let Some(key) = listed.get(ix) {
+            self.select_thread(*key, window, cx);
             self.sidebar_scroll.scroll_to_item(ix);
+        } else {
+            let ix = ix - listed.len();
+            self.done_open = true;
+            self.view_done_thread(&done[ix], window, cx);
+            self.done_scroll.scroll_to_item(ix);
         }
     }
 }
