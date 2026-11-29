@@ -3,6 +3,12 @@
 # fix what fails instead.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
+# Git hands hooks the repository it runs for (GIT_DIR, GIT_INDEX_FILE, …; from a worktree,
+# GIT_DIR too). Tests that make their own repositories in temporary folders would inherit them
+# and commit to, and configure, this one instead. Nothing below needs them.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 if ! just lint; then
     echo "" >&2
     echo "pre-commit: \`just lint\` failed; commit not made. Fix the warnings above." >&2
