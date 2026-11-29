@@ -536,6 +536,9 @@ pub struct SpaceApp {
     pub(crate) deleted_side: Option<crate::side_chat::Deleted>,
     /// Composer drafts kept across restarts (see `drafts`).
     pub(crate) drafts: crate::drafts::Drafts,
+    /// At launch, until the saved threads are listed: the saved thread shown last time (by id),
+    /// to show again in place of the launch thread (its key) if that's still untouched.
+    pub(crate) restore_shown: Option<(String, u64)>,
 }
 
 impl SpaceApp {
@@ -838,6 +841,7 @@ impl SpaceApp {
             saved_sides: Default::default(),
             deleted_side: None,
             drafts,
+            restore_shown: None,
         };
         this.watch_agent_idle(cx);
         this.watch_midnight(cx);
@@ -848,9 +852,11 @@ impl SpaceApp {
         this.seed_threads(options.seed, options.select, window, cx);
         if just_a_new_thread {
             this.open_new_draft(window, cx);
+            // The saved thread shown last time comes back once the saved threads are listed.
+            this.restore_shown = this.drafts.take_shown().zip(this.selected);
         }
         this.start_services(cx);
-        this.load_saved_threads(cx);
+        this.load_saved_threads(window, cx);
         this.ensure_agent(cx);
         this.refresh_permission(cx);
         if options.open_trajectory
@@ -1530,7 +1536,14 @@ pub(crate) fn slide(spring: &mut space_ui::theme::motion::Spring, target: f32, d
 pub(crate) fn relaunch(exe: Option<std::path::PathBuf>) {
     use std::os::unix::process::CommandExt as _;
     let Some(exe) = exe.or_else(|| std::env::current_exe().ok()) else { return };
-    let error = std::process::Command::new(exe).args(std::env::args_os().skip(1)).exec();
+    let mut command = std::process::Command::new(exe);
+    command.args(std::env::args_os().skip(1));
+    // A script that relaunched goes on where it was.
+    #[cfg(feature = "dev")]
+    if let Some((key, value)) = crate::devscript::relaunch_env() {
+        command.env(key, value);
+    }
+    let error = command.exec();
     tracing::error!("couldn't start again: {error}");
 }
 

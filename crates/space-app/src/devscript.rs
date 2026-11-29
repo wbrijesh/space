@@ -46,9 +46,12 @@
 //! undo                undo the last rewind, as ⌘Z or the notice's Undo would
 //! shot name           capture this window to `$SPACE_SHOT_DIR/name.png` (or run `$SPACE_SHOT_CMD name`)
 //! shotnow name        same as `shot` without the 250 ms settle delay (animation frames)
+//! relaunch            start the app again as its update notice's Relaunch does (saved first); the
+//!                     script goes on from the next line in the new app (`SPACE_SCRIPT_FROM`)
 //! quit                quit the app
 //! ```
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use gpui::*;
@@ -56,6 +59,15 @@ use gpui::*;
 /// A script is running (enables extra diagnostics on stderr).
 pub fn active() -> bool {
     std::env::var_os("SPACE_SCRIPT").is_some()
+}
+
+/// After `relaunch`: the script's line the new app goes on from (0: none).
+static RESUME_AT: AtomicUsize = AtomicUsize::new(0);
+
+/// What a relaunch passes on to the new app, so a script goes on where it was.
+pub fn relaunch_env() -> Option<(&'static str, String)> {
+    let line = RESUME_AT.load(Ordering::Relaxed);
+    (line > 0).then(|| ("SPACE_SCRIPT_FROM", line.to_string()))
 }
 
 pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
@@ -71,7 +83,9 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
         let lines: Vec<String> = script.lines().map(str::to_string).collect();
         // Where the held mouse is (`press`, `moveto`).
         let mut held = point(px(0.), px(0.));
-        for raw in &lines {
+        // Started again by `relaunch`: from the line after it.
+        let from = std::env::var("SPACE_SCRIPT_FROM").ok().and_then(|n| n.parse::<usize>().ok()).unwrap_or(0);
+        for (ix, raw) in lines.iter().enumerate().skip(from) {
             let line = raw.split('#').next().unwrap_or("").trim();
             if line.is_empty() {
                 continue;
@@ -521,6 +535,15 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                         let app = root.downcast::<gpui::base::Root>().ok().and_then(|r| r.read(cx).view().clone().downcast::<crate::app::SpaceApp>().ok());
                         if let Some(app) = app {
                             eprintln!("script: changes {}", app.read(cx).changes_summary(cx));
+                        }
+                    });
+                }
+                "relaunch" => {
+                    RESUME_AT.store(ix + 1, Ordering::Relaxed);
+                    let _ = window.update(cx, |root, _, cx| {
+                        let app = root.downcast::<gpui::base::Root>().ok().and_then(|r| r.read(cx).view().clone().downcast::<crate::app::SpaceApp>().ok());
+                        if let Some(app) = app {
+                            app.update(cx, |app, cx| app.relaunch_from(None, cx));
                         }
                     });
                 }

@@ -115,13 +115,14 @@ impl SpaceApp {
         self.host.flush_saves_blocking(QUIT_SAVE_TIMEOUT);
     }
 
-    /// At launch: list the saved threads in the sidebar, below the launch threads.
-    pub(crate) fn load_saved_threads(&mut self, cx: &mut Context<Self>) {
+    /// At launch: list the saved threads in the sidebar, below the launch threads, and show the
+    /// one shown last time again.
+    pub(crate) fn load_saved_threads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.saving_threads() {
             return;
         }
         let host = self.host.clone();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let saved = match host.list_threads().await {
                 Ok(saved) => saved,
                 Err(e) => {
@@ -129,7 +130,7 @@ impl SpaceApp {
                     return;
                 }
             };
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 // Drafts of threads that are gone go too.
                 this.drafts.keep_only(&saved.iter().map(|m| m.id.as_str()).collect());
                 if std::mem::take(&mut this.last_folder) {
@@ -151,10 +152,36 @@ impl SpaceApp {
                     this.threads.insert(ix, thread);
                 }
                 this.adopt_live_sessions(cx);
+                this.show_again(window, cx);
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// The saved threads are listed: show the one shown when Space last quit (or relaunched),
+    /// unless the launch thread has been left or used meanwhile (selected, typed or attached in,
+    /// a terminal opened, Settings shown) or the thread is gone.
+    fn show_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, launch)) = self.restore_shown.take() else { return };
+        let untouched = self.selected == Some(launch)
+            && !self.show_settings
+            && self.input.read(cx).value().trim().is_empty()
+            && self.thread(launch).is_some_and(|t| t.is_empty() && !t.has_draft())
+            && !self.has_terminals(launch);
+        if !untouched {
+            return;
+        }
+        if let Some(key) = self.threads.iter().find(|t| t.id == id && t.done_ms.is_none()).map(|t| t.key) {
+            self.select_inner(key, false, window, cx);
+            if let Some(row) = self.listed_threads().iter().position(|k| *k == key) {
+                self.sidebar_scroll.scroll_to_item(row);
+            }
+        } else if self.done_threads.iter().any(|m| m.id == id) {
+            // Under Done, its row selected, as it was.
+            self.done_open = true;
+            self.view_done_thread(&id, window, cx);
+        }
     }
 
     /// Opened without a folder: work where you last did. The folder of the thread used last

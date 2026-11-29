@@ -253,7 +253,7 @@ chat with it. Deleted while read, it's dropped as when you leave it, and the thr
 isn't saved or listed until its first message. Without a store, threads live in memory.
 Composer drafts aren't in the store: `drafts.json` in Space's folder keeps each thread's (by id; its
 pictures in `drafts/`), written within half a second of a change and on switching, sending and quitting.
-Of new threads only the shown one's is kept, with its folder, and Space opens on it at the next launch. A reloaded session's guards start with what
+Of new threads only the shown one's is kept, with its folder, and Space opens on it at the next launch. The file also names the saved thread shown (`shown`), and a launch with just a new thread shows it again once the saved threads are listed, unless the launch thread was used or left by then; until then, the launch thread being shown doesn't replace it. A reloaded session's guards start with what
 the thread shows (`Session::seed_history`: its messages, and its tool calls by title), so their first
 judgements have the same context as later ones.
 

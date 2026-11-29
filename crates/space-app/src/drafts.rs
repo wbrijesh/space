@@ -9,6 +9,11 @@
 //! opened to read), and comes back here when it goes again (a done thread you leave). Of new
 //! threads (nothing sent: not saved, not listed) only the one shown is kept, with its folder:
 //! Space opens on it next time.
+//!
+//! The file also says which saved thread was shown (`shown`, listed or a done one being read):
+//! a launch that opens on just a new thread shows it again once the saved threads are listed
+//! (a relaunch onto a new build too). Until then, the launch thread being the one shown doesn't
+//! replace it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write as _;
@@ -62,6 +67,9 @@ impl Draft {
 struct DraftsFile {
     #[serde(default)]
     threads: BTreeMap<String, Draft>,
+    /// The saved thread shown when this was written, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shown: Option<String>,
 }
 
 /// The drafts file, and the drafts of threads that aren't made (see the module docs).
@@ -70,6 +78,8 @@ pub struct Drafts {
     /// `drafts.json` (`None`: drafts aren't kept).
     path: Option<PathBuf>,
     kept: HashMap<String, Draft>,
+    /// The saved thread shown when the file was last written, as read at launch.
+    shown: Option<String>,
     /// What was written last.
     written: Option<String>,
     /// A write is due.
@@ -83,7 +93,12 @@ impl Drafts {
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str::<DraftsFile>(&s).map_err(|e| tracing::warn!("drafts: {e}")).ok())
             .unwrap_or_default();
-        Self { path, kept: file.threads.into_iter().collect(), written: None, scheduled: false }
+        Self { path, kept: file.threads.into_iter().collect(), shown: file.shown, written: None, scheduled: false }
+    }
+
+    /// The saved thread that was shown when Space last wrote the file (once).
+    pub fn take_shown(&mut self) -> Option<String> {
+        self.shown.take()
     }
 
     /// Where the drafts' pictures are kept.
@@ -120,14 +135,14 @@ impl Drafts {
         self.kept.retain(|id, _| ids.contains(id.as_str()));
     }
 
-    /// Write `drafts` (and `pictures`, the prepared images they name) unless that's what was
-    /// written last; pictures no draft names any more go.
-    fn write(&mut self, drafts: BTreeMap<String, Draft>, pictures: &[Prepared]) -> std::io::Result<()> {
+    /// Write `drafts` (and `pictures`, the prepared images they name) and the thread `shown`
+    /// unless that's what was written last; pictures no draft names any more go.
+    fn write(&mut self, drafts: BTreeMap<String, Draft>, shown: Option<String>, pictures: &[Prepared]) -> std::io::Result<()> {
         let (Some(path), Some(dir)) = (self.path.clone(), self.pictures()) else { return Ok(()) };
-        let file = DraftsFile { threads: drafts };
+        let file = DraftsFile { threads: drafts, shown };
         let json = serde_json::to_string_pretty(&file)?;
         // Nothing to keep, and no file to empty.
-        if self.written.as_deref() == Some(json.as_str()) || (self.written.is_none() && file.threads.is_empty() && !path.exists()) {
+        if self.written.as_deref() == Some(json.as_str()) || (self.written.is_none() && file.threads.is_empty() && file.shown.is_none() && !path.exists()) {
             self.written = Some(json);
             return Ok(());
         }
@@ -221,9 +236,20 @@ impl SpaceApp {
                 pictures.append(&mut p);
             }
         }
-        if let Err(e) = self.drafts.write(drafts, &pictures) {
+        if let Err(e) = self.drafts.write(drafts, self.shown_to_keep(), &pictures) {
             tracing::warn!("saving drafts: {e}");
         }
+    }
+
+    /// The saved thread to open on next time: the one shown (a new thread isn't saved: its draft
+    /// says so), or, while the launch thread is shown before the one to show again is, that one.
+    fn shown_to_keep(&self) -> Option<String> {
+        if let Some((id, launch)) = &self.restore_shown
+            && self.selected == Some(*launch)
+        {
+            return Some(id.clone());
+        }
+        self.current().filter(|t| !t.is_empty()).map(|t| t.id.clone())
     }
 
     /// A render: write the drafts within [`SAVE_EVERY`] if they changed.
@@ -301,7 +327,7 @@ mod tests {
         assert_eq!(p.len(), 1);
 
         let mut drafts = Drafts::load(Some(dir.path().join("drafts.json")));
-        drafts.write(BTreeMap::from([(t.id.clone(), draft.clone())]), &p).unwrap();
+        drafts.write(BTreeMap::from([(t.id.clone(), draft.clone())]), None, &p).unwrap();
         let mut back = Drafts::load(Some(dir.path().join("drafts.json")));
         let (id, read) = back.take_new().unwrap();
         assert_eq!((id, &read), (t.id.clone(), &draft));
@@ -328,13 +354,13 @@ mod tests {
             images: vec![ImageRef { path: pictures.join(p.file_name()), mime: "image/png".into(), width: 1, height: 1, name: None }],
             ..Default::default()
         };
-        drafts.write(BTreeMap::from([("x".into(), named(&a)), ("y".into(), named(&b))]), &[a.clone(), b.clone()]).unwrap();
+        drafts.write(BTreeMap::from([("x".into(), named(&a)), ("y".into(), named(&b))]), None, &[a.clone(), b.clone()]).unwrap();
         assert_eq!(std::fs::read_dir(&pictures).unwrap().count(), 2);
         // Sent from "y": its picture goes; nothing is written when nothing changed.
-        drafts.write(BTreeMap::from([("x".into(), named(&a))]), std::slice::from_ref(&a)).unwrap();
+        drafts.write(BTreeMap::from([("x".into(), named(&a))]), None, std::slice::from_ref(&a)).unwrap();
         assert!(pictures.join(a.file_name()).exists() && !pictures.join(b.file_name()).exists());
         std::fs::remove_file(&path).unwrap();
-        drafts.write(BTreeMap::from([("x".into(), named(&a))]), &[a]).unwrap();
+        drafts.write(BTreeMap::from([("x".into(), named(&a))]), None, &[a]).unwrap();
         assert!(!path.exists());
     }
 
@@ -346,6 +372,25 @@ mod tests {
         assert_eq!(serde_json::to_value(&file.threads["a"]).unwrap(), serde_json::json!({"text": "hi"}));
         assert!(serde_json::from_str::<DraftsFile>("{}").unwrap().threads.is_empty());
         assert!(Draft { text: " \n".into(), ..Default::default() }.is_empty());
+    }
+
+    #[test]
+    fn the_shown_thread_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drafts.json");
+        let mut drafts = Drafts::load(Some(path.clone()));
+        assert!(drafts.take_shown().is_none());
+        // No drafts and no file yet: the shown thread is still written.
+        drafts.write(BTreeMap::new(), Some("t1".into()), &[]).unwrap();
+        assert!(path.exists());
+        let mut back = Drafts::load(Some(path.clone()));
+        assert_eq!(back.take_shown().as_deref(), Some("t1"));
+        assert!(back.take_shown().is_none(), "it's given once");
+        // A new thread shown: nothing to open on, and the file says so.
+        back.write(BTreeMap::new(), None, &[]).unwrap();
+        assert!(Drafts::load(Some(path)).take_shown().is_none());
+        // Older files don't have it.
+        assert!(serde_json::from_str::<DraftsFile>(r#"{"threads": {}}"#).unwrap().shown.is_none());
     }
 
     #[test]
