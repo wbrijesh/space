@@ -16,14 +16,18 @@ run *args: build
     SPACE_TARGET_DIR={{project}}/target/debug SPACE_PROJECT={{project}} SPACE_RELOAD_PLUGINS=1 \
         target/debug/Space.app/Contents/MacOS/Space {{args}}
 
-# The two local apps, detached and kept on the latest build: Space (this repo) on workspace 2,
-# SpaceTest (the `changes` scenario, fake gh) on 9. See scripts/dev-apps.sh
+# ── Local apps ─────────────────────────────────────────────────────────────────────────────
+# Space (workspace 2) is the user's window: agents may be running inside it. Never start, stop,
+# restart, relaunch or screenshot it; it moves to a new build only when the user picks Relaunch.
+# To see your work: `just look <scenario> [script]` (screenshots from a window of its own), or
+# `just apps-update` (SpaceTest, workspace 9, on the working tree). See CLAUDE.md, Local apps.
+
 # Start whichever of Space and SpaceTest isn't running
 apps:
     @scripts/dev-apps.sh open
 
-# Build the working tree, then restart SpaceTest on it, to check a change before committing it.
-# Never touches Space (you choose when it moves to a new build). A failed build changes nothing
+# Never touches Space (the user chooses when it moves to a new build). A failed build changes nothing.
+# Build the working tree, then restart SpaceTest on it, to check a change before committing it
 apps-update:
     @scripts/dev-apps.sh update
 
@@ -32,11 +36,17 @@ apps-update:
 self-host:
     @scripts/dev-apps.sh self-host
 
+# `just look changes`, or `just look terminal my-script.txt` (devscript commands, see
+# crates/space-app/src/devscript.rs). Prints the shots' paths; see scripts/look.sh.
+# Screenshot the working tree's build in a window of its own (never the user's Space)
+look scenario script="":
+    @scripts/look.sh {{scenario}} {{script}}
+
 # Show whether Space and SpaceTest run, on which build, and whether it's the latest
 apps-status:
     @scripts/dev-apps.sh status
 
-# Quit Space and SpaceTest
+# Quit Space and SpaceTest (only SpaceTest when run by an agent inside Space)
 apps-stop:
     @scripts/dev-apps.sh stop
 

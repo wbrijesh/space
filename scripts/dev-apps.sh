@@ -17,6 +17,9 @@
 #   dev-apps.sh status   what's running, on which build, and whether it's the latest
 #   dev-apps.sh stop     quit both
 #   dev-apps.sh log      follow both logs
+#
+# Agents: Space is the user's window (you may be running inside it). Don't start, stop, restart,
+# relaunch or screenshot it. Check your work in SpaceTest (`update`) or with `just look`.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 state="$HOME/.cache/space-dev"
@@ -211,7 +214,9 @@ case "${1:-status}" in
     update) update ;;
     self-host) self_host ;;
     status) status ;;
-    stop) stop space; stop test; echo "stopped" ;;
+    # From an agent inside Space, quitting Space would be quitting the user's window.
+    stop) if under_keeper; then echo "Space left running: it's the user's window, and this runs inside it" >&2; else stop space; fi
+          stop test; echo "stopped" ;;
     log) tail -n 40 -F "$state/space.log" "$state/test.log" ;;
     *) echo "usage: dev-apps.sh open|update|self-host|status|stop|log" >&2; exit 2 ;;
 esac

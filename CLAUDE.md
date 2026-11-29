@@ -25,13 +25,20 @@
 `just apps` starts Space (workspace 2) and SpaceTest (workspace 9), detached. Space is the user's
 window (you may be running inside it); SpaceTest and scripted windows are yours to check work in.
 
-- **Check a change before committing it**, in a window of your own: `just apps-update` builds the
-  working tree and restarts SpaceTest on it (`just apps-status` says which build it's on), or a
-  scripted run (`SPACE_SCRIPT=…`, `just run --scenario …`, see `docs/ui-development.md`) for
-  screenshots. Both run on a private server inside their own process; don't set
-  `SPACE_SERVER_DIR` for them.
-- **Never touch Space's window**: don't start, stop, restart or relaunch it, and don't click its
-  update notice. Moving it to a new build is the user's decision.
+- **Check a change before committing it**, in a window of your own:
+  - **Screenshots:** `just look <scenario> [script]` builds the working tree, opens the scenario
+    (`just run --scenario list`) in a new window, replays the script (commands in
+    `crates/space-app/src/devscript.rs`: `key cmd-b`, `click x y`, `shot name`, `shotnow name`
+    mid-animation, `quit`), and prints the shots' paths. Read them to check what you changed.
+  - **Trying it by hand / leaving it up for the user:** `just apps-update` restarts SpaceTest on
+    the working tree (`just apps-status` says which build it's on).
+
+  Both run on a private server inside their own process. Don't set `SPACE_SERVER_DIR` for them:
+  that sends them to a shared server, without the stub agent (the real one runs instead).
+- **Never touch Space's window**: don't start, stop, restart, relaunch or screenshot it
+  (`screencapture`, window ids from AeroSpace), and don't click its update notice. It's on another
+  build, and moving it to a new one is the user's decision. `dev-apps.sh` won't stop it or
+  self-host from inside it.
 
 Space builds itself: once it runs from a staged build (`just self-host`, done once), its server
 builds each new commit on the checkout's branch in `~/.space/builds/worktree` and offers it (a
