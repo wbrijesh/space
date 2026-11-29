@@ -665,7 +665,8 @@ pub fn tool_row(ix: usize, call: &ToolCallInfo, open: bool, on_toggle: ToggleHan
         .rounded(radius::LG)
         .when(has_body, |d| d.cursor_pointer().hover(|s| s.bg(color::surface())))
         .child(tool_icon(&call.kind).size(size::ICON).text_color(color::text_3()))
-        .child(div().flex_none().text_size(text::SM).font_weight(FontWeight::MEDIUM).text_color(color::text_2()).child(name))
+        // The name gives way only after the detail has; the status and chevron never do.
+        .child(div().flex_shrink(1.).min_w_0().truncate().text_size(text::SM).font_weight(FontWeight::MEDIUM).text_color(color::text_2()).child(name))
         .child(
             div()
                 .flex_1()
@@ -676,12 +677,13 @@ pub fn tool_row(ix: usize, call: &ToolCallInfo, open: bool, on_toggle: ToggleHan
                 .text_color(color::text_3())
                 .child(detail),
         )
-        .child(status)
+        .child(div().flex_none().child(status))
         .when(has_body, |d| {
             d.child(
                 Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight })
                     .size(size::ICON_SM)
-                    .text_color(color::text_3()),
+                    .text_color(color::text_3())
+                    .flex_none(),
             )
             .on_click(move |_, w, cx| on_toggle(ix, w, cx))
         });
@@ -783,9 +785,11 @@ pub fn permission_card(request: &PermissionRequest, resolved: Option<&Permission
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().text_size(text::MD).font_weight(FontWeight::MEDIUM).child(name))
+                .min_w_0()
+                .child(div().flex_shrink(1.).min_w_0().truncate().text_size(text::MD).font_weight(FontWeight::MEDIUM).child(name))
                 .child(
                     div()
+                        .flex_1()
                         .min_w_0()
                         .truncate()
                         .font_family(text::MONO_FONT)

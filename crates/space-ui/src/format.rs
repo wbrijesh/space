@@ -185,10 +185,11 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// Tool titles like `bash: ls -la` → ("Bash", "ls -la"); other titles → (title, "").
+/// Tool titles like `bash: ls -la` → ("Bash", "ls -la") and `web search: q` → ("Web search", "q");
+/// other titles → (title, ""). A name is one or two words, not a path.
 pub fn tool_parts(title: &str) -> (String, String) {
     match title.split_once(": ") {
-        Some((name, detail)) if !name.is_empty() && !name.contains(' ') => {
+        Some((name, detail)) if !name.is_empty() && name.split(' ').count() <= 2 && !name.contains(['/', '\\']) => {
             let mut chars = name.chars();
             let name = chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default();
             (name, detail.to_string())
@@ -453,6 +454,9 @@ mod tests {
     fn misc() {
         assert_eq!(tool_parts("bash: ls -la"), ("Bash".into(), "ls -la".into()));
         assert_eq!(tool_parts("Run tests"), ("Run tests".into(), String::new()));
+        assert_eq!(tool_parts("web search: iOS Safari"), ("Web search".into(), "iOS Safari".into()));
+        assert_eq!(tool_parts("Fix the bug in this: thing"), ("Fix the bug in this: thing".into(), String::new()));
+        assert_eq!(tool_parts("src/a.rs: line 3"), ("src/a.rs: line 3".into(), String::new()));
         assert_eq!(
             clean_error("session/prompt failed: The model request failed\nplugin stderr:\nx"),
             "The model request failed"
