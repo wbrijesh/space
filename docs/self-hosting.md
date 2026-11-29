@@ -187,8 +187,10 @@ be lost.
 ### Local apps
 
 - `just self-host` (once) stages this checkout's build, quits the old server and starts Space from
-  the staged build. From then on Space updates itself, and `just apps-update` only restarts
-  SpaceTest.
+  the staged build. From then on its server builds each commit and offers it; Space switches only
+  when you choose.
+- `just apps-update` builds the working tree and restarts SpaceTest on it: a separate window, on a
+  private server, for checking a change (before committing it, too). It never touches Space.
 - Logs are in `~/.space/logs`: `keeper.log`, `server.log`, `build-<commit>.log`.
 
 ## Where it lives

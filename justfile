@@ -22,8 +22,8 @@ run *args: build
 apps:
     @scripts/dev-apps.sh open
 
-# Build, then restart SpaceTest on the new build (and Space, until it's self-hosting: then it
-# updates itself). A failed build leaves them running
+# Build the working tree, then restart SpaceTest on it, to check a change before committing it.
+# Never touches Space (you choose when it moves to a new build). A failed build changes nothing
 apps-update:
     @scripts/dev-apps.sh update
 

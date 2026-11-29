@@ -22,13 +22,21 @@
 
 ## Local apps
 
-`just apps` starts Space (workspace 2) and SpaceTest (workspace 9), detached. After each committed
-change, run `just apps-update` (build, then restart SpaceTest on it) and check `just apps-status`.
+`just apps` starts Space (workspace 2) and SpaceTest (workspace 9), detached. Space is the user's
+window (you may be running inside it); SpaceTest and scripted windows are yours to check work in.
+
+- **Check a change before committing it**, in a window of your own: `just apps-update` builds the
+  working tree and restarts SpaceTest on it (`just apps-status` says which build it's on), or a
+  scripted run (`SPACE_SCRIPT=…`, `just run --scenario …`, see `docs/ui-development.md`) for
+  screenshots. Both run on a private server inside their own process; don't set
+  `SPACE_SERVER_DIR` for them.
+- **Never touch Space's window**: don't start, stop, restart or relaunch it, and don't click its
+  update notice. Moving it to a new build is the user's decision.
 
 Space builds itself: once it runs from a staged build (`just self-host`, done once), its server
 builds each new commit on the checkout's branch in `~/.space/builds/worktree` and offers it (a
-notice and the menu bar item: Relaunch, Restart, or Restart now / when idle). Don't restart it
-yourself: the user chooses when. Never kill its server or keeper (`~/.space/*.sock`), and test
+notice and the menu bar item: Relaunch, Restart, or Restart now / when idle). It never switches by
+itself: the user chooses when. Never kill its server or keeper (`~/.space/*.sock`), and test
 servers only in scratch folders (`SPACE_SERVER_DIR=<dir>`).
 
 ## Disk use

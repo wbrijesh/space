@@ -8,9 +8,10 @@
 # and neither app takes focus: each start checks that it didn't (guard).
 #
 #   dev-apps.sh open     start whichever isn't running
-#   dev-apps.sh update   build, then restart SpaceTest on it (a failed build changes nothing); Space
-#                        updates itself (its server builds each commit and offers it), so it's
-#                        left alone once self-hosting, and restarted on the dev bundle before
+#   dev-apps.sh update   build the working tree (committed or not), then restart SpaceTest on it (a
+#                        failed build changes nothing). It never touches Space: you choose when
+#                        Space moves to a new build (its notice or menu bar item once self-hosting,
+#                        `stop` and `open` before)
 #   dev-apps.sh self-host  stage this build, quit Space's server (running turns stop, once) and
 #                        start Space from the staged build: from then on it updates itself
 #   dev-apps.sh status   what's running, on which build, and whether it's the latest
@@ -127,14 +128,12 @@ stop() {
 update() {
     (cd "$root" && just build) || { echo "build failed: the running apps are unchanged" >&2; exit 1; }
     "$root/scripts/dev-bundle.sh" > /dev/null
-    # Self-hosting, Space updates itself: its server builds this commit and offers it.
-    if [ -z "$(staged)" ]; then stop space; fi
+    # Only SpaceTest: Space is the user's window, and moves to a new build when they choose.
     stop test
     # rm before cp: copying over the old file keeps its inode, and macOS kills the new binary at
     # launch for a stale code signature.
     rm -f "$test_dir/SpaceTest" && cp "$root/target/debug/Space" "$test_dir/SpaceTest"
     cp "$root/target/debug/Space.app/Contents/MacOS/build.txt" "$test_dir/build.txt"
-    start space
     start test
 }
 
@@ -180,7 +179,7 @@ status() {
             local running head
             running="$(ps -o command= -p "$pid" | sed -n "s|^$HOME/.space/builds/\([^/]*\)/.*|\1|p")"
             head="$(git -C "$root" rev-parse --short=7 HEAD)"
-            printf '%11s%s\n' "" "self-hosting on ${running:-an unknown build}: updates itself"
+            printf '%11s%s\n' "" "self-hosting on ${running:-an unknown build}: switches to a new build when you choose"
             if [ "$running" = "$head" ]; then
                 printf '%11s%s\n' "" "✓ latest"
             elif [ -d "$HOME/.space/builds/$head" ]; then
