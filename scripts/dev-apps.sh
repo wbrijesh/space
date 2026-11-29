@@ -37,7 +37,17 @@ pattern() { case "$1" in space) echo "Space.app/Contents/MacOS/Space\$" ;; test)
 workspace() { case "$1" in space) echo 2 ;; test) echo 9 ;; esac; }
 name() { case "$1" in space) echo Space ;; test) echo SpaceTest ;; esac; }
 
-pid_of() { pgrep -f "$(pattern "$1")" | head -1 || true; }
+# `-a` everywhere: pgrep and pkill skip their own ancestors by default, and an agent working
+# inside Space runs these under it (Space → keeper → server → agent → shell). Without it, Space
+# looks stopped from there, and `update` starts a second one that exits at launch.
+pid_of() { pgrep -a -f "$(pattern "$1")" | head -1 || true; }
+
+# This script runs under Space's keeper (an agent in Space ran it): quitting the keeper would
+# stop the script itself.
+under_keeper() {
+    local keeper="space-keeper --socket $HOME/.space/keeper.sock"
+    [ -n "$(pgrep -a -f "$keeper" || true)" ] && [ -z "$(pgrep -f "$keeper" || true)" ]
+}
 
 start() {
     local app="$1" pid
@@ -70,8 +80,15 @@ start() {
 # same name), without focusing it.
 place() {
     local app="$1" pid="$2" id=""
+    # Without AeroSpace there are no workspaces to move it to: the window stays where it opens.
+    if ! aerospace list-workspaces --focused > /dev/null 2>&1; then
+        sleep 2
+        kill -0 "$pid" 2>/dev/null || { echo "$(name "$app"): exited at launch; see $state/$app.log" >&2; return 1; }
+        echo "$(name "$app"): running (pid $pid); AeroSpace isn't, so it stays where it opened"
+        return 0
+    fi
     for _ in $(seq 1 120); do
-        id="$(aerospace list-windows --all --format '%{window-id}|%{app-pid}' 2>/dev/null | awk -F'|' -v p="$pid" '$2 == p { print $1; exit }')"
+        id="$(aerospace list-windows --all --format '%{window-id}|%{app-pid}' 2>/dev/null | awk -F'|' -v p="$pid" '$2 == p { print $1; exit }' || true)"
         [ -n "$id" ] && break
         kill -0 "$pid" 2>/dev/null || { echo "$(name "$app"): exited at launch; see $state/$app.log" >&2; return 1; }
         sleep 0.5
@@ -102,9 +119,9 @@ stop() {
     local app="$1" pid
     pid="$(pid_of "$app")"
     [ -n "$pid" ] || return 0
-    pkill -f "$(pattern "$app")" || true
+    pkill -a -f "$(pattern "$app")" || true
     for _ in $(seq 1 25); do [ -z "$(pid_of "$app")" ] && return 0; sleep 0.2; done
-    pkill -9 -f "$(pattern "$app")" || true
+    pkill -a -9 -f "$(pattern "$app")" || true
 }
 
 update() {
@@ -124,6 +141,10 @@ update() {
 # Move Space onto a staged build of this checkout, after which it follows the checkout's branch
 # by itself. Quitting the old server stops any running turn, so it asks first if one runs.
 self_host() {
+    if under_keeper; then
+        echo "self-host quits Space's server, and this runs under it (from an agent in Space): run it from a terminal outside Space" >&2
+        exit 1
+    fi
     (cd "$root" && just build) || { echo "build failed" >&2; exit 1; }
     local version dest
     version="$(git -C "$root" rev-parse --short=7 HEAD)"
@@ -153,6 +174,22 @@ status() {
         if [ -z "$pid" ]; then echo "not running   → just apps"; continue; fi
         since="$(ps -o etime= -p "$pid" | tr -d ' ')"
         echo "running   workspace $(workspace "$app")   pid $pid   up $since"
+        # Self-hosting, Space relaunches itself onto new builds (not through here), so its build
+        # is where it runs from, not what dev-apps last started.
+        if [ "$app" = space ] && [ -n "$(staged)" ]; then
+            local running head
+            running="$(ps -o command= -p "$pid" | sed -n "s|^$HOME/.space/builds/\([^/]*\)/.*|\1|p")"
+            head="$(git -C "$root" rev-parse --short=7 HEAD)"
+            printf '%11s%s\n' "" "self-hosting on ${running:-an unknown build}: updates itself"
+            if [ "$running" = "$head" ]; then
+                printf '%11s%s\n' "" "✓ latest"
+            elif [ -d "$HOME/.space/builds/$head" ]; then
+                printf '%11s%s\n' "" "$head is built: Relaunch or Restart from Space's notice or menu bar item"
+            else
+                printf '%11s%s\n' "" "$head isn't built yet: Space's server builds it and offers it"
+            fi
+            continue
+        fi
         if [ "$pid" != "$(cat "$state/$app.pid" 2>/dev/null)" ] || [ ! -f "$info" ]; then
             printf '%11s%s\n' "" "started outside dev-apps: build unknown   → just apps-update"
             continue
@@ -160,9 +197,7 @@ status() {
         local edited=""
         [ "$(field "$info" edited)" = true ] && edited=" · edited"
         printf '%11s%s%s · built %s\n' "" "$(field "$info" commit | cut -c1-7)" "$edited" "$(field "$info" built)"
-        if [ "$app" = space ] && [ -n "$(staged)" ]; then
-            printf '%11s%s\n' "" "self-hosting: updates itself (from $(staged | sed "s|$HOME|~|"))"
-        elif [ "$(field "$info" binary)" != "$built_binary" ]; then
+        if [ "$(field "$info" binary)" != "$built_binary" ]; then
             printf '%11s%s\n' "" "✗ stale: a newer build exists   → just apps-update"
         elif [ "$(field "$info" source)" != "$now_source" ]; then
             printf '%11s%s\n' "" "✗ the code changed since this build   → just apps-update"
