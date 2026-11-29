@@ -4,6 +4,7 @@ gpui::actions!(
     space,
     [
         NewThread,
+        CloseThread,
         MarkDone,
         DeleteThread,
         RenameThread,

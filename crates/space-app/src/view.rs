@@ -22,10 +22,9 @@ use space_ui::components::images::{Pic, ViewerHandlers, viewer};
 use space_ui::components::message_actions::ActionHandlers;
 use space_ui::components::trajectory::{TrajectoryHandlers, TrajectoryView};
 use space_ui::components::shell::{
-    Activity, activity_bar, banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_column, sidebar_header,
+    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_column, sidebar_foot,
 };
 use space_ui::components::thread_row::{RowIndicator, ThreadRow, done_header, section_header};
-use space_ui::components::tip::TipExt as _;
 use space_ui::components::title_bar::{TitleBar, TitleBarNav};
 use gpui::component::Icon;
 use gpui::assets::IconName as Lucide;
@@ -36,7 +35,7 @@ use space_ui::theme::{color, size, text};
 use space_ui::ClickHandler;
 
 use crate::app::{
-    CloseSettings, ClosePaneTab, DeleteThread, MarkDone, CyclePermissionMode, NextThread, PreviousThread, FocusComposer, GoBack, GoForward, MaximizePane, NewPaneTab, NewThread,
+    CloseSettings, ClosePaneTab, CloseThread, DeleteThread, MarkDone, CyclePermissionMode, NextThread, PreviousThread, FocusComposer, GoBack, GoForward, MaximizePane, NewPaneTab, NewThread,
     NextPaneTab, OpenSettings, PreviousPaneTab, Quit, ScrollToBottom, SpaceApp, ToggleSidebar, ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, ToggleTrajectory,
     OpenFind, FindNext, FindPrevious, CloseFind, RenameThread, TogglePinThread, UndoRewind,
 };
@@ -68,11 +67,15 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         window.request_animation_frame();
     }
     let nav = TitleBarNav {
+        sidebar_open: app.sidebar_open,
         // On the Settings page, Back returns to the current thread.
         can_back: (app.show_settings && app.current().is_some()) || app.back.iter().any(|k| app.thread(*k).is_some()),
         can_forward: app.forward.iter().any(|k| app.thread(*k).is_some()),
+        on_toggle_sidebar: click(cx, |this, _, cx| this.toggle_sidebar(cx)),
         on_back: click(cx, |this, w, cx| this.go_back(w, cx)),
         on_forward: click(cx, |this, w, cx| this.go_forward(w, cx)),
+        on_new_thread: click(cx, |this, w, cx| this.new_thread(None, w, cx)),
+        new_thread_active: !app.show_settings && app.current().is_some_and(Thread::is_empty),
     };
 
     // The terminal pane, when the current thread has it open (and a terminal plugin runs).
@@ -94,17 +97,13 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
             terminal_shown > 0. && !app.show_settings && app.terminals.pane(*k).is_some()
         })
     });
-    // The content starts after the left panel (the activity bar, and the sidebar as far as it's
-    // shown) and the gaps on either side of it.
-    let inset = size::PANEL_INSET;
-    let content_x = f32::from(size::ACTIVITY_W) + f32::from(size::SIDEBAR_W) * shown + f32::from(inset) + f32::from(size::PANEL_GAP);
     let title = if app.show_settings {
         format!("Settings · {}", app.current_settings_tab().label())
     } else {
         app.current().map(|t| t.title()).unwrap_or_default()
     };
     // Entering and leaving fullscreen resize the window, which renders it again.
-    let title_bar = TitleBar::new(title, nav, content_x)
+    let title_bar = TitleBar::new(title, nav, shown)
     .fullscreen(window.is_fullscreen())
     .when_some((!app.show_settings).then(|| app.share_view(cx)).flatten(), |b, s| b.share(s))
     .when_some((!app.show_settings).then(|| app.open_in_view(cx)).flatten(), |b, o| b.open_in(o))
@@ -131,34 +130,23 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
             None => panel().flex_1().min_w_0().flex().flex_col().child(body).into_any_element(),
         }
     };
-    // Under the title bar, on the window's chrome with a small gap around each: the left panel
-    // (the activity bar, and the sidebar's view beside it), then the content's panels. The
-    // sidebar's view holds still, anchored to its left edge: opening or closing it, the content
-    // slides off it or back over it, and only the content's edge moves.
-    let activity = {
-        let active = (!app.show_settings && app.sidebar_open).then_some(app.activity);
-        let this = cx.entity().downgrade();
-        let on_pick = Rc::new(move |a, w: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| this.pick_activity(a, w, cx));
-        });
-        activity_bar(active, app.show_settings, on_pick, click(cx, |this, w, cx| this.toggle_settings(w, cx)))
-    };
-    let sidebar_view = (shown > 0.).then(|| {
-        // The hairline beside the icons is the opening's own edge, so it's there from the first
-        // frame of the slide; the view is uncovered from it outward.
-        div().relative().flex_none().h_full().overflow_hidden().w(size::SIDEBAR_W * shown).border_l_1().border_color(color::border()).child(
-            div().absolute().top_0().left_0().h_full().w(size::SIDEBAR_W - px(1.)).child(sidebar(app, cx)),
-        )
+    // Under the title bar, on the window's chrome with a small gap around each: the sidebar's
+    // panel, then the content's panels. The sidebar's view holds still, anchored to the window's
+    // left: opening or closing it, the content's edge slides off it or back over it. Its panel
+    // is what widens, with the gap after it, so the moving edge keeps its rounded corners and
+    // hairline (as the right pane's does), and hidden, neither takes any room.
+    let sidebar_slot = (shown > 0.).then(|| {
+        let view = div().absolute().top_0().left_0().h_full().w(size::SIDEBAR_W - px(2.)).child(sidebar(app, cx));
+        div().flex_none().h_full().w((size::SIDEBAR_W + size::PANEL_GAP) * shown).pr(size::PANEL_GAP).child(side_panel().relative().size_full().child(view))
     });
-    let left_panel = side_panel().flex_none().h_full().flex().child(activity).children(sidebar_view);
+    let inset = size::PANEL_INSET;
     let below = div()
         .flex_1()
         .min_h_0()
         .flex()
-        .gap(size::PANEL_GAP)
         .px(inset)
         .pb(inset)
-        .child(left_panel)
+        .children(sidebar_slot)
         .child(div().flex_1().min_w_0().h_full().flex().child(content));
 
     div()
@@ -177,6 +165,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         .track_focus(&app.focus)
         .when(app.takes_dropped_files(), |d| crate::attach::file_drop_target(d, cx))
         .on_action(cx.listener(|this, _: &NewThread, window, cx| this.new_thread(None, window, cx)))
+        .on_action(cx.listener(|this, _: &CloseThread, window, cx| this.close_current_thread(window, cx)))
         .on_action(cx.listener(|this, _: &MarkDone, window, cx| this.mark_current_done(window, cx)))
         .on_action(cx.listener(|this, _: &DeleteThread, window, cx| this.delete_current_done(window, cx)))
         .on_action(cx.listener(|this, _: &RenameThread, window, cx| this.rename_current_thread(window, cx)))
@@ -439,9 +428,9 @@ fn queued_pic(p: &crate::images::Prepared) -> Pic {
     Pic { src: Arc::new(Image::from_bytes(p.gpui_format(), p.bytes.to_vec())).into(), width: p.width, height: p.height }
 }
 
-/// The sidebar's box: Settings' pages while it's open, else what the activity bar
-/// picked: the threads (with a new one), or for views still to come, just their header.
+/// The sidebar's box: Settings' pages while it's open, else the threads; Settings at its foot.
 fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
+    let foot = sidebar_foot(app.show_settings, click(cx, |this, w, cx| this.toggle_settings(w, cx)));
     if app.show_settings {
         let current = app.current_settings_tab();
         let rows = app
@@ -456,10 +445,7 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                     .into_any_element()
             })
             .collect();
-        return sidebar_column(sidebar_header("Settings", None), rows, &app.sidebar_scroll);
-    }
-    if app.activity != Activity::Threads {
-        return sidebar_column(sidebar_header(app.activity.label(), None), Vec::new(), &app.sidebar_scroll);
+        return sidebar_column(rows, &app.sidebar_scroll, foot);
     }
     let shortcuts = app.row_shortcuts();
     // Pinned threads first, under "Pinned", then the rest under date headers by when each was
@@ -537,23 +523,7 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
             }));
         }
     }
-
-    // Just the icon: it brightens under the pointer.
-    let new_thread = div()
-        .id("new-thread")
-        .size(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .text_color(color::text_2())
-        .hover(|s| s.text_color(color::text()))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(Icon::new(Lucide::Plus).size(size::ICON))
-        .tip_action("New thread", &NewThread)
-        .on_click(cx.listener(|this, _, w, cx| this.new_thread(None, w, cx)))
-        .into_any_element();
-    sidebar_column(sidebar_header("Threads", Some(new_thread)), rows, &app.sidebar_scroll)
+    sidebar_column(rows, &app.sidebar_scroll, foot)
 }
 
 /// The thread's body with the terminal pane beside it (or instead of it, maximized). `shown`:

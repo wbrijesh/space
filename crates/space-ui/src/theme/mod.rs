@@ -182,8 +182,6 @@ pub mod size {
     /// Between two panels: two-thirds of the inset, since two borders face each other there
     /// and the same space reads wider than at the window's edge.
     pub const PANEL_GAP: Pixels = px(8. / 3.);
-    /// The activity bar's width (its icons and the room around them).
-    pub const ACTIVITY_W: Pixels = px(44.);
     /// The bars along the top of a pane (Chat | Trajectory, the terminal's tabs), the same
     /// height so they line up side by side. Includes the bottom border.
     pub const PANE_BAR_H: Pixels = px(33.);
@@ -194,9 +192,10 @@ pub mod size {
     /// the first title-bar button, while the window shows them (not in fullscreen).
     pub const TRAFFIC_LIGHTS_W: Pixels = px(76.);
     /// The title bar's left inset in fullscreen, where macOS hides the traffic lights (they come
-    /// down with the menu bar): Back sits centered over the activity bar's icons,
-    /// `(ACTIVITY_W - ICON_BUTTON) / 2`.
-    pub const FULLSCREEN_INSET: Pixels = px((44. - 28.) / 2.);
+    /// down with the menu bar): the sidebar toggle, the first button, sits over the sidebar's
+    /// column of icons, its icon centered over the Settings gear at the sidebar's foot (the panel's
+    /// inset and border, the list's 6 px and a row's 10 px, then half the 14 px icon: 28).
+    pub const FULLSCREEN_INSET: Pixels = px(14.);
     pub const CONTENT_MAX_W: Pixels = px(760.);
     /// The chat's narrowest: a narrowing window closes the right pane, then the sidebar, to keep it.
     pub const CHAT_MIN_W: Pixels = px(600.);
@@ -445,8 +444,10 @@ mod tests {
     }
 
     #[test]
-    fn fullscreen_inset_centers_back_over_the_activity_bar() {
+    fn fullscreen_toggle_sits_over_the_settings_gear() {
         use super::size::*;
-        assert_eq!(FULLSCREEN_INSET, (ACTIVITY_W - ICON_BUTTON) / 2.);
+        // The gear's center: the panel's inset and border, the list's and a row's padding, half the icon.
+        let gear = PANEL_INSET + gpui::px(1. + 6. + 10.) + ICON / 2.;
+        assert_eq!(FULLSCREEN_INSET + ICON_BUTTON / 2., gear);
     }
 }

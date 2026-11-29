@@ -22,108 +22,14 @@ pub fn side_panel() -> Div {
     panel().bg(color::bg_side())
 }
 
-/// What the activity bar can show in the sidebar.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Activity {
-    #[default]
-    Threads,
-    Search,
-    SourceControl,
-    Automations,
-    Plugins,
-}
-
-impl Activity {
-    pub const ALL: [Activity; 5] = [Activity::Threads, Activity::Search, Activity::SourceControl, Activity::Automations, Activity::Plugins];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Activity::Threads => "Threads",
-            Activity::Search => "Search",
-            Activity::SourceControl => "Source control",
-            Activity::Automations => "Automations",
-            Activity::Plugins => "Plugins",
-        }
-    }
-
-    fn icon(self) -> Icon {
-        match self {
-            Activity::Threads => Icon::new(Lucide::MessagesSquare),
-            Activity::Search => Icon::new(IconName::Search),
-            Activity::SourceControl => Icon::new(Lucide::GitPullRequest),
-            Activity::Automations => Icon::new(Lucide::Zap),
-            Activity::Plugins => Icon::new(Lucide::Blocks),
-        }
-    }
-}
-
-pub type ActivityHandler = std::rc::Rc<dyn Fn(Activity, &mut Window, &mut App)>;
-
-/// The activity bar, the left panel's icon column: what the sidebar can show, then Settings at
-/// the bottom. `active`: the item shown (in the open sidebar), or Settings while its page is
-/// open. Big icons in snug cells, as editors draw theirs.
-pub fn activity_bar(active: Option<Activity>, settings: bool, on_pick: ActivityHandler, on_settings: ClickHandler) -> Div {
-    let item = |id: ElementId, icon: Icon, on: bool| {
-        div()
-            .id(id)
-            .size(px(36.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(radius::LG)
-            .cursor_pointer()
-            .map(|d| if on { d.bg(color::pressed()).text_color(color::text()) } else { d.text_color(color::text_3()) })
-            .hover(|s| s.bg(color::hover()).text_color(color::text()))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(icon.size(px(21.)))
-    };
-    let items = Activity::ALL.map(|a| {
-        let pick = on_pick.clone();
-        item(ElementId::Name(format!("activity-{}", a.label()).into()), a.icon(), active == Some(a))
-            .tip(a.label())
-            .on_click(move |_, w, cx| pick(a, w, cx))
-    });
-    div()
-        .w(size::ACTIVITY_W)
-        .flex_none()
-        .h_full()
-        .pt(px(4.))
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(2.))
-        .children(items)
-        .child(div().flex_1())
-        .child(item("activity-settings".into(), Icon::new(Lucide::Settings), settings).tip("Settings").on_click(move |e, w, cx| on_settings(e, w, cx)))
-        .child(div().h(px(4.)))
-}
-
-/// The sidebar's header: what it shows, and its one action (Threads: a new thread).
-pub fn sidebar_header(title: impl Into<SharedString>, action: Option<AnyElement>) -> Div {
-    div()
-        .h(px(36.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_between()
-        .pl_3()
-        .pr_1p5()
-        .text_size(text::SM)
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color::text_2())
-        .child(title.into())
-        .children(action)
-}
-
-/// The sidebar's view, beside the activity bar in the left panel: its header, then the
-/// scrolling list. The rows are the list's direct children, so `scroll` can tell which are in
-/// view.
-pub fn sidebar_column(header: impl IntoElement, rows: Vec<AnyElement>, scroll: &ScrollHandle) -> Div {
+/// The sidebar's view, the left panel's content: the scrolling list (the threads, or Settings'
+/// pages), then its foot. The rows are the list's direct children, so `scroll` can tell which
+/// are in view.
+pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, foot: impl IntoElement) -> Div {
     div()
         .flex()
         .flex_col()
         .size_full()
-        .child(header)
         .child(
             div()
                 .id("thread-list")
@@ -135,9 +41,39 @@ pub fn sidebar_column(header: impl IntoElement, rows: Vec<AnyElement>, scroll: &
                 .flex_col()
                 .gap_0p5()
                 .px_1p5()
+                .pt_1()
                 .pb_4()
                 .children(rows),
         )
+        .child(foot)
+}
+
+/// The sidebar's foot: Settings, in its bottom-left corner, a gear and the word. It opens and
+/// closes the Settings page (⌘,); `open`: the page is open (it shows as the selected row does).
+pub fn sidebar_foot(open: bool, on_settings: ClickHandler) -> Div {
+    let settings = div()
+        .id("sidebar-settings")
+        .h(size::THREAD_ROW_H)
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_2p5()
+        .rounded(radius::MD)
+        .cursor_pointer()
+        .text_size(text::MD)
+        .map(|d| {
+            if open {
+                d.bg(color::pressed()).text_color(color::text())
+            } else {
+                d.text_color(color::text_2()).hover(|s| s.bg(color::surface()).text_color(color::text())).active(|s| s.bg(color::hover()))
+            }
+        })
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(Icon::new(Lucide::Settings).size(size::ICON))
+        .child("Settings")
+        .tip_action("Settings", &crate::actions::OpenSettings)
+        .on_click(move |e, w, cx| on_settings(e, w, cx));
+    div().flex_none().flex().px_1p5().pb_1p5().child(settings)
 }
 
 /// Quiet info banner with a dismiss button.
@@ -278,6 +214,21 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                 move |_, _| div().relative().w(px(420.)).h(px(260.)).child(too_narrow(Some(noop.clone()), Some(noop.clone()))).into_any_element()
             }),
         ),
+        ComponentPreview::new(Area::Sidebar, "Sidebar foot", "Settings, in the open sidebar's bottom-left corner (⌘,).")
+            .example(
+                Example::new("closed", {
+                    let noop = noop.clone();
+                    move |_, _| div().w(size::SIDEBAR_W - px(2.)).child(sidebar_foot(false, noop.clone())).into_any_element()
+                })
+                .width(size::SIDEBAR_W),
+            )
+            .example(
+                Example::new("Settings open", {
+                    let noop = noop.clone();
+                    move |_, _| div().w(size::SIDEBAR_W - px(2.)).child(sidebar_foot(true, noop.clone())).into_any_element()
+                })
+                .width(size::SIDEBAR_W),
+            ),
         ComponentPreview::new(Area::Shell, "Empty state", "New thread: heading over the centered composer.")
             .example(Example::new("heading", |_, _| empty_heading().into_any_element()).width(size::CONTENT_MAX_W)),
     ]

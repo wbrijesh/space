@@ -26,7 +26,7 @@ use space_core::{Approval, DiscoveredPlugin, HostEvent, PermissionDecision, Plug
 use space_ui::components::settings::FieldCheck;
 
 pub use space_ui::actions::{
-    CloseSettings, MarkDone, DeleteThread, CyclePermissionMode, FocusComposer, NextThread, PreviousThread, GoBack, GoForward, NewThread, OpenSettings, Quit, RecallNext, RecallPrevious, UndoRewind, CompleteCommand,
+    CloseSettings, CloseThread, MarkDone, DeleteThread, CyclePermissionMode, FocusComposer, NextThread, PreviousThread, GoBack, GoForward, NewThread, OpenSettings, Quit, RecallNext, RecallPrevious, UndoRewind, CompleteCommand,
     ScrollToBottom,
     ToggleSidebar,
     ToggleTrajectory, OpenInLastApp,
@@ -184,7 +184,9 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
             // Maximize the right pane, from anywhere (the terminal would take the key otherwise).
             KeyBinding::new("cmd-shift-enter", MaximizePane, None),
             KeyBinding::new("cmd-shift-enter", MaximizePane, Some("Terminal")),
-            // ⇧⌘W, not ⌘W: a stray ⌘W (meant for a tab) shouldn't send the thread away.
+            // ⌘W only takes the thread out of view (to a new thread, as ⌘N; ⌘[ brings it back);
+            // marking it done is ⇧⌘W, so a stray ⌘W (meant for a tab) can't send it away.
+            KeyBinding::new("cmd-w", CloseThread, None),
             KeyBinding::new("cmd-shift-w", MarkDone, None),
             // ⌘⌫ deletes the done thread being read. Text fields keep their own ⌘⌫ (delete to
             // the line's start): bound after, at the same depth, so they win; an empty composer
@@ -261,6 +263,7 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
             Menu {
                 name: "File".into(),
                 items: vec![MenuItem::action("New Thread", NewThread),
+                    MenuItem::action("Close Thread", CloseThread),
                     MenuItem::action("Rename Thread…", RenameThread),
                     MenuItem::action("Mark as Done", MarkDone),
                     MenuItem::separator(),
@@ -408,8 +411,6 @@ pub struct SpaceApp {
     /// The selected thread's transcript; every thread opens at the bottom.
     pub(crate) transcript_scroll: FollowScroll,
     pub(crate) sidebar_open: bool,
-    /// What the sidebar shows (the activity bar's pick).
-    pub(crate) activity: space_ui::components::shell::Activity,
     /// The window's width when last resized: only narrowing closes panels (`fit`).
     pub(crate) window_width: f32,
     /// What narrowing closed, in order, to reopen on widening (`fit`).
@@ -798,7 +799,6 @@ impl SpaceApp {
             usage_open: None,
             transcript_scroll: FollowScroll::new(),
             sidebar_open: true,
-            activity: Default::default(),
             window_width: f32::from(window.viewport_size().width),
             auto_closed: Vec::new(),
             sidebar_shown: space_ui::theme::motion::Spring::new(1.),
@@ -1138,6 +1138,17 @@ impl SpaceApp {
         self.create_session(key, cx);
     }
 
+    /// ⌘W: close what's in view. Settings close; a thread leaves view for a new one (as ⌘N),
+    /// recorded in Back so ⌘[ returns to it. Nothing else happens to it: a turn keeps running,
+    /// its draft is kept, and it stays in the sidebar. On a new thread there's nothing to close.
+    pub(crate) fn close_current_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show_settings {
+            self.close_settings(window, cx);
+            return;
+        }
+        self.new_thread(None, window, cx);
+    }
+
     /// Move the selected (still empty) thread to another folder: its session is replaced.
     pub(crate) fn set_thread_dir(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.selected else { return };
@@ -1438,20 +1449,6 @@ impl SpaceApp {
             return;
         }
         self.transcript_scroll.glide_to_bottom();
-        cx.notify();
-    }
-
-    /// An activity bar item: show it in the sidebar (opening the sidebar), or hide the sidebar
-    /// when it's the one shown. From Settings, it goes back to the thread first.
-    pub(crate) fn pick_activity(&mut self, activity: space_ui::components::shell::Activity, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.sidebar_open && !self.show_settings && self.activity == activity;
-        if self.show_settings {
-            self.close_settings(window, cx);
-        }
-        self.activity = activity;
-        if shown || !self.sidebar_open {
-            self.toggle_sidebar(cx);
-        }
         cx.notify();
     }
 

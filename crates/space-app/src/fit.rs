@@ -23,15 +23,13 @@ impl SpaceApp {
         !self.show_settings && self.selected.and_then(|k| self.terminals.pane(k)).is_some_and(|p| p.open && !p.maximized)
     }
 
-    /// The content's room (the chat's panel, the gap and the pane's panel) right of the left
-    /// panel (the activity bar, and the sidebar where it's headed); the gaps around off.
+    /// The content's room (the chat's panel, the gap and the pane's panel) right of the
+    /// sidebar's panel and the gap beside it, where the sidebar is headed; the window's edge
+    /// margins off.
     pub(crate) fn main_width(&self, window: &Window) -> f32 {
         f32::from(window.viewport_size().width)
-            - f32::from(size::ACTIVITY_W)
-            - 2.
-            - f32::from(size::SIDEBAR_W) * self.sidebar_shown.target()
             - 2. * f32::from(size::PANEL_INSET)
-            - f32::from(size::PANEL_GAP)
+            - f32::from(size::SIDEBAR_W + size::PANEL_GAP) * self.sidebar_shown.target()
     }
 
     /// The widest the pane can be dragged and leave the chat its minimum (and the gap).
@@ -79,7 +77,7 @@ impl SpaceApp {
             while let Some(&last) = self.auto_closed.last() {
                 let chat = self.chat_width(window);
                 let room = match last {
-                    Closed::Sidebar => chat - f32::from(size::SIDEBAR_W),
+                    Closed::Sidebar => chat - f32::from(size::SIDEBAR_W + size::PANEL_GAP),
                     // Another thread's pane takes no room from this chat.
                     Closed::Pane(k) if Some(k) == self.selected && !self.show_settings => chat - self.terminals.width - f32::from(size::PANEL_GAP),
                     Closed::Pane(_) => chat,

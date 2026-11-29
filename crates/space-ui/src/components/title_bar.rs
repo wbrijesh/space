@@ -1,6 +1,7 @@
 //! The app's own title bar (the window title bar is transparent), one row across the window
-//! above the activity bar and the panels: the window's buttons, back and forward, the title
-//! over the content, then the thread's tools. All of it but the controls drags the window.
+//! above the panels: the window's buttons, the sidebar toggle, back and forward, a new thread
+//! over the sidebar's edge, the title over the content, then the thread's tools. All of it but
+//! the controls drags the window.
 
 use std::rc::Rc;
 
@@ -12,7 +13,7 @@ use gpui::*;
 use super::tip::TipExt as _;
 use super::widgets::icon_button;
 use crate::ClickHandler;
-use crate::actions::{GoBack, GoForward, ToggleRightPane, ToggleTrajectory};
+use crate::actions::{GoBack, GoForward, NewThread, ToggleRightPane, ToggleSidebar, ToggleTrajectory};
 use crate::theme::{color, size, text};
 
 /// Makes `el` a window drag region: dragging moves the window, a double click zooms or
@@ -39,29 +40,50 @@ pub fn drag_region(el: Stateful<Div>, key: &'static str, window: &mut Window, cx
     })
 }
 
-/// Back and forward through the threads you've been to (and from Settings back to the thread).
+/// The sidebar toggle, back and forward through the threads you've been to (and from Settings
+/// back to the thread), and a new thread.
 #[derive(Clone)]
 pub struct TitleBarNav {
+    pub sidebar_open: bool,
     pub can_back: bool,
     pub can_forward: bool,
+    pub on_toggle_sidebar: ClickHandler,
     pub on_back: ClickHandler,
     pub on_forward: ClickHandler,
+    pub on_new_thread: ClickHandler,
+    /// The current thread is a new one (nothing sent yet): the button shows it's where you are.
+    pub new_thread_active: bool,
 }
 
 impl TitleBarNav {
     /// No-op handlers (previews).
-    pub fn inert(can_back: bool, can_forward: bool) -> Self {
+    pub fn inert(sidebar_open: bool, can_back: bool, can_forward: bool) -> Self {
         let noop: ClickHandler = Rc::new(|_, _, _| {});
-        Self { can_back, can_forward, on_back: noop.clone(), on_forward: noop }
+        Self {
+            sidebar_open,
+            can_back,
+            can_forward,
+            on_toggle_sidebar: noop.clone(),
+            on_back: noop.clone(),
+            on_forward: noop.clone(),
+            on_new_thread: noop,
+            new_thread_active: false,
+        }
     }
 
     fn buttons(&self) -> Div {
-        let (back, fwd) = (self.on_back.clone(), self.on_forward.clone());
+        let (toggle, back, fwd) = (self.on_toggle_sidebar.clone(), self.on_back.clone(), self.on_forward.clone());
+        let toggle_tip = if self.sidebar_open { "Hide sidebar" } else { "Show sidebar" };
         div()
             .flex_none()
             .flex()
             .items_center()
             .gap_0p5()
+            .child(
+                icon_button("toggle-sidebar", IconName::PanelLeft, true, false)
+                    .tip_action(toggle_tip, &ToggleSidebar)
+                    .on_click(move |e, w, cx| toggle(e, w, cx)),
+            )
             .child(
                 icon_button("go-back", IconName::ArrowLeft, self.can_back, false)
                     .when(self.can_back, |b| b.tip_action("Back", &GoBack).on_click(move |e, w, cx| back(e, w, cx))),
@@ -71,22 +93,31 @@ impl TitleBarNav {
                     .when(self.can_forward, |b| b.tip_action("Forward", &GoForward).on_click(move |e, w, cx| fwd(e, w, cx))),
             )
     }
+
+    fn new_thread(&self) -> Stateful<Div> {
+        let f = self.on_new_thread.clone();
+        icon_button("new-thread", Lucide::SquarePen, true, self.new_thread_active)
+            .tip_action("New thread", &NewThread)
+            .on_click(move |e, w, cx| f(e, w, cx))
+    }
 }
 
-/// Back and forward's width (two buttons and the gap between them).
-const NAV_W: f32 = 2. * 28. + 2.;
+/// The sidebar toggle, back and forward's width (three buttons and the gaps between them).
+const NAV_W: f32 = 3. * 28. + 2. * 2.;
 /// The title's inset from the content's left edge.
 const TITLE_INSET: f32 = 8.;
 
-/// The window's title bar: the traffic lights' room (while the window shows them), back and
-/// forward, the title over the content (it glides with the sidebar, but never under back and
-/// forward), then Open in, the trajectory, Share and the right pane.
+/// The window's title bar: the traffic lights' room (while the window shows them), the sidebar
+/// toggle, back and forward, a new thread over the sidebar's right edge, the title over the
+/// content (it glides with the sidebar, but never under the buttons), then Open in, the
+/// trajectory, Share and the right pane.
 #[derive(IntoElement)]
 pub struct TitleBar {
     title: SharedString,
     nav: TitleBarNav,
-    /// Where the content panel starts (window x): the title lines up just inside it.
-    content_x: f32,
+    /// How far the sidebar is shown (0 hidden … 1 shown): where the content starts, which the
+    /// title lines up just inside, and how much of the new-thread button is uncovered.
+    sidebar: f32,
     /// The window is fullscreen: macOS hides the traffic lights (they come down with the menu
     /// bar, over this bar), so their room goes too.
     fullscreen: bool,
@@ -101,8 +132,8 @@ pub struct TitleBar {
 }
 
 impl TitleBar {
-    pub fn new(title: impl Into<SharedString>, nav: TitleBarNav, content_x: f32) -> Self {
-        Self { title: title.into(), nav, content_x, fullscreen: false, right_pane: None, share: None, open_in: None, trajectory: None }
+    pub fn new(title: impl Into<SharedString>, nav: TitleBarNav, sidebar: f32) -> Self {
+        Self { title: title.into(), nav, sidebar: sidebar.clamp(0., 1.), fullscreen: false, right_pane: None, share: None, open_in: None, trajectory: None }
     }
 
     /// In a fullscreen window: no room for the traffic lights.
@@ -140,14 +171,33 @@ impl RenderOnce for TitleBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let inset = if self.fullscreen { size::FULLSCREEN_INSET } else { size::TRAFFIC_LIGHTS_W };
         let nav_end = f32::from(inset) + NAV_W;
-        let title_x = (self.content_x + TITLE_INSET).max(nav_end + TITLE_INSET);
+        // The content starts after the sidebar's panel and the gap beside it, as far as it's shown.
+        let content_x = f32::from(size::PANEL_INSET + (size::SIDEBAR_W + size::PANEL_GAP) * self.sidebar);
+        let title_x = (content_x + TITLE_INSET).max(nav_end + TITLE_INSET);
+        // A new thread, over the sidebar's right edge. It holds still as the sidebar does, and the
+        // content's edge covers it as the sidebar hides (its box ends there); it fades too, gone
+        // before the title glides over its place.
+        let fade = ((self.sidebar - 0.7) / 0.3).clamp(0., 1.);
+        let new_thread = (fade > 0.).then(|| {
+            let x = size::PANEL_INSET + size::SIDEBAR_W - size::ICON_BUTTON - px(4.);
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .h_full()
+                .w(px(content_x))
+                .overflow_hidden()
+                .child(div().absolute().left(x).h_full().flex().items_center().opacity(fade).child(self.nav.new_thread()))
+        });
         drag_region(div().id("titlebar"), "titlebar", window, cx)
+            .relative()
             .h(size::TITLE_BAR_H)
             .flex_none()
             .flex()
             .items_center()
             .pl(inset)
             .pr(size::PANEL_INSET)
+            .children(new_thread)
             .child(self.nav.buttons())
             .child(div().flex_none().w(px(title_x - nav_end)))
             .child(div().min_w_0().flex_1().truncate().text_size(text::MD).text_color(color::text_2()).child(self.title))
@@ -175,9 +225,8 @@ impl RenderOnce for TitleBar {
 pub fn previews() -> Vec<crate::preview::ComponentPreview> {
     use crate::preview::{Area, ComponentPreview, Example};
     let title = "Fix the failing smoke test in space-core";
-    let content_x = f32::from(size::ACTIVITY_W) + f32::from(size::SIDEBAR_W);
     let tools = move |shown: bool| {
-        TitleBar::new(title, TitleBarNav::inert(true, false), content_x)
+        TitleBar::new(title, TitleBarNav::inert(true, true, false), 1.)
             .share(super::share::fixture(super::share::ShareState::Off, false))
             .open_in(super::open_in::fixture())
             .trajectory(shown, Rc::new(|_, _, _| {}))
@@ -190,20 +239,20 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
             .example(Example::new("fullscreen", move |_, _| tools(false).fullscreen(true).into_any_element()).width(px(1100.)))
             .example(
                 Example::new("fullscreen, sidebar hidden", move |_, _| {
-                    TitleBar::new(title, TitleBarNav::inert(true, true), f32::from(size::ACTIVITY_W)).fullscreen(true).into_any_element()
+                    TitleBar::new(title, TitleBarNav::inert(false, true, true), 0.).fullscreen(true).into_any_element()
                 })
                 .width(px(1100.)),
             )
             .example(Example::new("trajectory shown", move |_, _| tools(true).into_any_element()).width(px(1100.)))
             .example(
                 Example::new("sidebar hidden", move |_, _| {
-                    TitleBar::new(title, TitleBarNav::inert(true, true), f32::from(size::ACTIVITY_W)).into_any_element()
+                    TitleBar::new(title, TitleBarNav::inert(false, true, true), 0.).into_any_element()
                 })
                 .width(px(1100.)),
             )
             .example(
                 Example::new("shared", move |_, _| {
-                    TitleBar::new(title, TitleBarNav::inert(true, false), content_x)
+                    TitleBar::new(title, TitleBarNav::inert(true, true, false), 1.)
                         .share(super::share::fixture(super::share::ShareState::Shared, false))
                         .open_in(super::open_in::fixture())
                         .right_pane(false, Rc::new(|_, _, _| {}))
@@ -213,7 +262,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
             )
             .example(
                 Example::new("sharing", move |_, _| {
-                    TitleBar::new(title, TitleBarNav::inert(true, false), content_x)
+                    TitleBar::new(title, TitleBarNav::inert(true, true, false), 1.)
                         .share(super::share::fixture(super::share::ShareState::Busy, false))
                         .open_in(super::open_in::fixture())
                         .right_pane(false, Rc::new(|_, _, _| {}))
