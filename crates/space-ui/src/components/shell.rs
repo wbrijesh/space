@@ -23,9 +23,9 @@ pub fn side_panel() -> Div {
 }
 
 /// The sidebar's view, the left panel's content: the scrolling list (the threads, or Settings'
-/// pages), then its foot. The rows are the list's direct children, so `scroll` can tell which
-/// are in view.
-pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, foot: impl IntoElement) -> Div {
+/// pages), then what's anchored at the bottom (the Done list), then its foot. The rows are the
+/// list's direct children, so `scroll` can tell which are in view.
+pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, bottom: Option<AnyElement>, foot: impl IntoElement) -> Div {
     div()
         .flex()
         .flex_col()
@@ -45,7 +45,27 @@ pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, foot: impl I
                 .pb_4()
                 .children(rows),
         )
+        .children(bottom)
         .child(foot)
+}
+
+/// A list anchored at the sidebar's bottom, above Settings (the Done list): its header, then,
+/// expanded, its rows, growing up to half the sidebar and scrolling inside past that. The rows
+/// are the list's direct children, so `scroll` can tell which are in view.
+pub fn sidebar_bottom_list(header: impl IntoElement, rows: Vec<AnyElement>, scroll: &ScrollHandle) -> Div {
+    let list = (!rows.is_empty()).then(|| {
+        div()
+            .id("sidebar-bottom-list")
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(scroll)
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .pb_1()
+            .children(rows)
+    });
+    div().flex_none().max_h(relative(0.5)).min_h_0().flex().flex_col().px_1p5().child(div().flex_none().child(header)).children(list)
 }
 
 /// The sidebar's foot: Settings, in its bottom-left corner, a gear and the word. It opens and

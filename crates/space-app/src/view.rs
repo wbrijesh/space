@@ -22,7 +22,7 @@ use space_ui::components::images::{Pic, ViewerHandlers, viewer};
 use space_ui::components::message_actions::ActionHandlers;
 use space_ui::components::trajectory::{TrajectoryHandlers, TrajectoryView};
 use space_ui::components::shell::{
-    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_column, sidebar_foot,
+    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_bottom_list, sidebar_column, sidebar_foot,
 };
 use space_ui::components::thread_row::{RowIndicator, ThreadRow, done_header, section_header};
 use space_ui::components::title_bar::{TitleBar, TitleBarNav};
@@ -445,7 +445,7 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                     .into_any_element()
             })
             .collect();
-        return sidebar_column(rows, &app.sidebar_scroll, foot);
+        return sidebar_column(rows, &app.sidebar_scroll, None, foot);
     }
     let shortcuts = app.row_shortcuts();
     // Pinned threads first, under "Pinned", then the rest under date headers by when each was
@@ -457,7 +457,7 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
     let pinned = listed.iter().take_while(|t| t.pinned_ms.is_some()).count();
     let dates = crate::pin::date_headers(&listed[pinned..], |t| t.created_ms);
     let date_header = |ix: usize| ix.checked_sub(pinned).and_then(|i| dates.get(i)).and_then(|(_, h)| h.clone());
-    let mut rows: Vec<AnyElement> = listed
+    let rows: Vec<AnyElement> = listed
         .iter()
         .enumerate()
         .zip(shortcuts)
@@ -496,19 +496,18 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
             }
         })
         .collect();
-    // Done threads, under a header at the bottom that expands and collapses them; grouped by
-    // when each was marked done. A click opens one to read (it stays here, selected); its
-    // restore button reopens it. None (or threads not saved): no header.
+    // Done threads, apart at the sidebar's bottom (above Settings, which marks them as the
+    // archive, not the work), under a header that expands and collapses them; grouped by when
+    // each was marked done. A click opens one to read (it stays here, selected); its restore
+    // button reopens it. None (or threads not saved): no header.
     let done = app.done_sections();
     let reading = app.reading_done();
+    let mut bottom = None;
     if !done.is_empty() {
-        rows.push(
-            done_header(done.len(), app.done_open, listed.is_empty())
-                .on_click(cx.listener(|this, _, _, cx| this.toggle_done_list(cx)))
-                .into_any_element(),
-        );
+        let header = done_header(done.len(), app.done_open, false).on_click(cx.listener(|this, _, _, cx| this.toggle_done_list(cx)));
+        let mut done_rows = Vec::new();
         if app.done_open {
-            rows.extend(done.into_iter().enumerate().map(|(ix, (meta, header))| {
+            done_rows.extend(done.into_iter().enumerate().map(|(ix, (meta, header))| {
                 let (id, reopen, delete) = (meta.id.clone(), meta.id.clone(), meta.id.clone());
                 let row = ThreadRow::new(SharedString::from(format!("done-{}", meta.id)), meta.title.clone())
                     .done(true)
@@ -522,8 +521,9 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                 }
             }));
         }
+        bottom = Some(sidebar_bottom_list(header, done_rows, &app.done_scroll).into_any_element());
     }
-    sidebar_column(rows, &app.sidebar_scroll, foot)
+    sidebar_column(rows, &app.sidebar_scroll, bottom, foot)
 }
 
 /// The thread's body with the terminal pane beside it (or instead of it, maximized). `shown`:

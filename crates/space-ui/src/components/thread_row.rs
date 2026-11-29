@@ -280,7 +280,7 @@ pub fn section_header(label: impl Into<SharedString>, first: bool) -> Div {
         )
 }
 
-/// The header of the Done list at the bottom of the thread list: "Done" (a step brighter than
+/// The header of the Done list, anchored at the sidebar's bottom above Settings: "Done" (a step brighter than
 /// the date headers inside it), how many, and a chevron that says whether it's expanded; a
 /// click expands or collapses it. `first`: nothing
 /// above it.
