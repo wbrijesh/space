@@ -172,6 +172,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         }))
         // Focus sink: a click on anything non-focusable lands here and blurs the composer.
         .track_focus(&app.focus)
+        .when(app.takes_dropped_files(), |d| crate::attach::file_drop_target(d, cx))
         .on_action(cx.listener(|this, _: &NewThread, window, cx| this.new_thread(None, window, cx)))
         .on_action(cx.listener(|this, _: &MarkDone, window, cx| this.mark_current_done(window, cx)))
         .on_action(cx.listener(|this, _: &DeleteThread, window, cx| this.delete_current_done(window, cx)))
@@ -1321,12 +1322,6 @@ fn composer(app: &SpaceApp, thread: &Thread, cx: &mut Context<SpaceApp>) -> AnyE
             })
         },
         on_remove_quote: handler(cx, |this, _, cx| this.remove_quote(cx)),
-        on_drop: {
-            let this = cx.entity().downgrade();
-            Rc::new(move |paths, _: &mut Window, cx: &mut App| {
-                let _ = this.update(cx, |this, cx| this.add_files(paths, cx));
-            })
-        },
         on_recall: {
             let this = cx.entity().downgrade();
             // The `/` menu's selection first, then the sent messages.

@@ -41,12 +41,37 @@ pub fn thread_attachments_dir(thread: Option<&Thread>) -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("space-attachments").join(id))
 }
 
+/// The whole window takes dropped files while a thread is shown (a new one too): they go to its
+/// draft, as from the picker, and the composer's card lights up while they're dragged over
+/// (`DROP_GROUP`). `el` is the window's root.
+pub fn file_drop_target<E: InteractiveElement>(el: E, cx: &mut Context<SpaceApp>) -> E {
+    el.group(space_ui::components::composer::DROP_GROUP)
+        .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.add_files(paths.paths().to_vec(), cx)))
+        // After typing, GPUI counts the keyboard as the last input until the mouse moves, and a
+        // file drag's moves aren't mouse moves to it: nothing is under the pointer, so the drop
+        // would find no target. The drag moving over the window is the pointer moving: say so.
+        .on_drag_move(|e: &DragMoveEvent<ExternalPaths>, window, cx| {
+            if window.last_input_was_keyboard() {
+                let moved = e.event.clone();
+                window.defer(cx, move |window, cx| {
+                    window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+                });
+            }
+        })
+}
+
 enum Source {
     File(PathBuf),
     Bytes(Vec<u8>),
 }
 
 impl SpaceApp {
+    /// A thread is shown (a new one too), so the window takes dropped files for it
+    /// ([`file_drop_target`]). Not on Settings.
+    pub(crate) fn takes_dropped_files(&self) -> bool {
+        !self.show_settings && self.current().is_some()
+    }
+
     /// Files from the picker, a drop or a paste: images become draft images; anything else
     /// (other files, folders) is attached as a path.
     pub(crate) fn add_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {

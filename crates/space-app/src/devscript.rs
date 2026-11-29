@@ -15,6 +15,8 @@
 //! moveto 400 300      move with the left button held, in 8 steps from where the last press or move was
 //! release 400 300     left mouse up
 //! selection           print the window's selected text and where it ends, and the quote state
+//! dragfiles 400 300 a.png b.txt  files dragged in from the Finder, held over (400, 300)
+//! drop 400 300 a.png b.txt       the same, then dropped there
 //! scroll 400 300 -120 trackpad scroll at (400, 300) moving the view 120 px (negative: up)
 //! swipe 400 300 -200 [30]  a two-finger trackpad gesture at (400, 300): began, moved 200 px across
 //!                     (and 30 down) as the platform reports it (with natural scrolling, negative:
@@ -114,6 +116,26 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                         window.refresh();
                     });
                     cx.background_executor().timer(Duration::from_millis(16)).await;
+                }
+                "dragfiles" | "drop" => {
+                    // Files dragged in from the Finder, as the platform reports them: they enter
+                    // the window and move over it (`dragfiles` holds them there), then drop.
+                    let position = point(px(num(0)), px(num(1)));
+                    let paths = ExternalPaths(args.iter().skip(2).map(std::path::PathBuf::from).collect());
+                    let mut events = vec![
+                        FileDropEvent::Entered { position, paths },
+                        FileDropEvent::Pending { position },
+                    ];
+                    if cmd == "drop" {
+                        events.push(FileDropEvent::Submit { position });
+                    }
+                    for e in events {
+                        let _ = window.update(cx, |_, window, cx| {
+                            window.dispatch_event(PlatformInput::FileDrop(e), cx);
+                            window.refresh();
+                        });
+                        cx.background_executor().timer(Duration::from_millis(20)).await;
+                    }
                 }
                 "drag" => {
                     let (from, to) = (point(px(num(0)), px(num(1))), point(px(num(2)), px(num(3))));

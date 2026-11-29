@@ -91,10 +91,13 @@ pub type BoolHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 pub type StringHandler = Rc<dyn Fn(String, &mut Window, &mut App)>;
 /// Takes a key (`true`), or lets it go on (`false`).
 pub type KeyHandler = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
-pub type PathsHandler = Rc<dyn Fn(Vec<PathBuf>, &mut Window, &mut App)>;
 /// Gets a paste first: `true` took it (images, copied files, long text), `false` lets the text
 /// go in.
 pub type PasteHandler = Rc<dyn Fn(&ClipboardItem, &mut Window, &mut App) -> bool>;
+
+/// The group of the element that takes dropped files for the composer (the window's root, while
+/// a thread is shown): files dragged over it light the composer's card.
+pub const DROP_GROUP: &str = "composer-drop";
 
 /// Callbacks; every one defaults to a no-op.
 #[derive(Clone)]
@@ -117,8 +120,6 @@ pub struct ComposerHandlers {
     pub on_remove_paste: IndexHandler,
     /// The quote's × was clicked.
     pub on_remove_quote: Handler,
-    /// Files dropped on the card.
-    pub on_drop: PathsHandler,
     pub on_paste: PasteHandler,
     /// Open (`true`) or close the context panel.
     pub on_context: BoolHandler,
@@ -179,7 +180,6 @@ impl Default for ComposerHandlers {
             on_open_paste: Rc::new(|_, _, _| {}),
             on_remove_paste: Rc::new(|_, _, _| {}),
             on_remove_quote: Rc::new(|_, _| {}),
-            on_drop: Rc::new(|_, _, _| {}),
             on_paste: Rc::new(|_, _, _| false),
             on_context: Rc::new(|_, _, _| {}),
             on_menu: Rc::new(|_, _, _| {}),
@@ -579,12 +579,9 @@ impl RenderOnce for Composer {
             .cursor_text()
             // Clicking the card's padding focuses the input, like a real text field.
             .on_click(move |_, w, cx| focus(w, cx))
-            // Files dragged over it: images become draft images, other files are attached.
-            .drag_over::<ExternalPaths>(|s, _, _, _| s.border_color(color::accent()))
-            .on_drop({
-                let drop = h.on_drop.clone();
-                move |paths: &ExternalPaths, w, cx| drop(paths.paths().to_vec(), w, cx)
-            })
+            // Files dragged anywhere over the window's drop target (the whole window, on a
+            // thread) light it up: that's where they go (see `DROP_GROUP`).
+            .group_drag_over::<ExternalPaths>(DROP_GROUP, |s| s.border_color(color::accent()))
             .relative()
             .children(quote.map(|q| composer_quote(&q, h.on_remove_quote.clone())))
             .children(thumbs)
