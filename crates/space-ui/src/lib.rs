@@ -8,7 +8,7 @@ pub mod actions;
 pub mod assets;
 pub mod clock;
 pub mod components;
-pub mod format;
+pub use space_core::format;
 pub mod side_scroll;
 pub mod theme;
 

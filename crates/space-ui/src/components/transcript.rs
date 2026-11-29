@@ -13,7 +13,7 @@ use gpui::component::text::{TextView, TextViewMotion, TextViewState};
 use gpui::component::{Icon, IconName, Sizable as _};
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
-use space_core::protocol::{RetryKind, RetryState, TurnUsage};
+use space_core::protocol::{RetryState, TurnUsage};
 use space_core::{PermissionDecision, PermissionRequest, PlanEntry, SessionState, TextRef, ToolCallInfo, ToolStatus, TranscriptItem};
 
 use super::images::{OpenPicsHandler, Pic, message_images};
@@ -883,14 +883,7 @@ pub fn error_card_with(message: &str, on_continue: Option<ContinueHandler>) -> D
 /// Sends "Continue" after a failed turn.
 pub type ContinueHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// The working row's label while the model request waits out a bad network.
-pub fn retry_label(retry: &RetryState) -> String {
-    match retry.kind {
-        RetryKind::Offline => "Waiting for the network…".into(),
-        RetryKind::Retrying => format!("Connection lost · reconnecting (attempt {})…", retry.attempt),
-        RetryKind::Busy => format!("Claude is busy · retrying (attempt {})…", retry.attempt),
-    }
-}
+pub use space_core::format::retry_label;
 
 /// The working row while a request waits: its label, and the last error on hover.
 pub fn retry_row(retry: &RetryState) -> Stateful<Div> {
@@ -1366,6 +1359,7 @@ test crash_is_reported ... ok\ntest full_turn_streams_and_ends ... ok\ntest resu
 #[cfg(feature = "dev")]
 pub fn previews() -> Vec<crate::preview::ComponentPreview> {
     use space_core::SessionEvent;
+    use space_core::protocol::RetryKind;
 
     use crate::preview::{Area, ComponentPreview, Example};
     use fixtures::*;

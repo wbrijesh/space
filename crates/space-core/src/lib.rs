@@ -14,11 +14,13 @@
 pub mod build_info;
 mod convert;
 pub mod discovery;
+pub mod format;
 pub mod grants;
 mod host;
 pub mod process;
 pub mod remote;
 pub mod secrets;
+pub mod sections;
 pub mod session;
 pub mod smoke;
 pub mod stub_script;

@@ -95,21 +95,7 @@ impl SpaceApp {
 /// sections as [`space_ui::format::date_section`], from the time `at` gives. A list that's all
 /// one section has no header: it would only repeat what every row shares.
 pub(crate) fn date_headers<T>(items: impl IntoIterator<Item = T>, at: impl Fn(&T) -> u64) -> Vec<(T, Option<String>)> {
-    let (now, offset) = (now_ms(), space_ui::format::local_offset_secs());
-    let mut last = None;
-    let mut items: Vec<_> = items
-        .into_iter()
-        .map(|item| {
-            let section = space_ui::format::date_section(at(&item), now, offset);
-            let header = (last.as_ref() != Some(&section)).then(|| section.clone());
-            last = Some(section);
-            (item, header)
-        })
-        .collect();
-    if items.iter().filter(|(_, header)| header.is_some()).count() == 1 {
-        items.iter_mut().for_each(|(_, header)| *header = None);
-    }
-    items
+    space_ui::format::date_headers(items, at, now_ms(), space_ui::format::local_offset_secs())
 }
 
 #[cfg(test)]

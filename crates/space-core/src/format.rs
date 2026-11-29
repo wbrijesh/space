@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use space_core::protocol::ModelInfo;
-use space_core::{SessionState, TranscriptItem};
+use crate::protocol::ModelInfo;
+use crate::{SessionState, TranscriptItem};
 
 /// "Opus 5.5" for `claude-opus-5-5` / "Claude Opus 5.5": drop the vendor prefix and any
 /// "(latest)" suffix from the provider's display name, else derive it from the id.
@@ -126,7 +126,7 @@ pub fn thread_preview(state: &SessionState) -> Preview {
     }
     if state.running {
         let tool = state.items.iter().rev().find_map(|i| match i {
-            TranscriptItem::Tool(t) if t.status == space_core::ToolStatus::InProgress => Some(tool_parts(&t.title)),
+            TranscriptItem::Tool(t) if t.status == crate::ToolStatus::InProgress => Some(tool_parts(&t.title)),
             _ => None,
         });
         return Preview::Working(tool.map(|(name, detail)| one_line(&format!("{name} {detail}"))));
@@ -311,6 +311,35 @@ pub fn date_section(at_ms: u64, now_ms: u64, offset_secs: i32) -> String {
     }
 }
 
+/// Each item with the header of the date section it starts ([`date_section`] of `at(item)`);
+/// none at all when everything is in one section. Items come in the order shown.
+pub fn date_headers<T>(items: impl IntoIterator<Item = T>, at: impl Fn(&T) -> u64, now_ms: u64, offset_secs: i32) -> Vec<(T, Option<String>)> {
+    let mut last = None;
+    let mut items: Vec<_> = items
+        .into_iter()
+        .map(|item| {
+            let section = date_section(at(&item), now_ms, offset_secs);
+            let header = (last.as_ref() != Some(&section)).then(|| section.clone());
+            last = Some(section);
+            (item, header)
+        })
+        .collect();
+    if items.iter().filter(|(_, header)| header.is_some()).count() == 1 {
+        items.iter_mut().for_each(|(_, header)| *header = None);
+    }
+    items
+}
+
+/// The working row's label while the model request waits out a bad network.
+pub fn retry_label(retry: &crate::protocol::RetryState) -> String {
+    use crate::protocol::RetryKind;
+    match retry.kind {
+        RetryKind::Offline => "Waiting for the network…".into(),
+        RetryKind::Retrying => format!("Connection lost · reconnecting (attempt {})…", retry.attempt),
+        RetryKind::Busy => format!("Claude is busy · retrying (attempt {})…", retry.attempt),
+    }
+}
+
 /// How far this Mac's time zone is ahead of UTC right now, in seconds.
 pub fn local_offset_secs() -> i32 {
     chrono::Local::now().offset().local_minus_utc()
@@ -332,7 +361,7 @@ pub fn thousands(n: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use space_core::SessionEvent;
+    use crate::SessionEvent;
 
     #[test]
     fn pasted_text_sizes() {
