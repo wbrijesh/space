@@ -41,7 +41,7 @@ cask clears macOS's download mark so it opens normally.
   quote) stays with that thread, through restarts and while it's done, until you send it. A new
   thread with only a draft isn't listed, but if it's the one shown when Space quits, Space opens on it.
 - **Where you were.** Space opens on the thread you had open when it quit or relaunched (a done
-  one you were reading too), once the sidebar lists it.
+  one you were reading, too), once the sidebar lists it.
 - **Titles** come from the agent's model after your first message. A name you give (⌘R) stays.
 - **The sidebar** lists pinned threads first, then the rest, each newest first (by when it was
   made: writing in one doesn't move it, so ⌘1–9 keep their rows), the rest under the same date
