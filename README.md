@@ -20,7 +20,7 @@ cask clears macOS's download mark so it opens normally.
 
 | | |
 |---|---|
-| **Threads** | ⌘N new · ⌘W close (out of view, to a new thread; ⌘[ brings it back) · ⇧⌘W done · ⌘R rename · ⇧⌘P pin / unpin (or right-click a row) · ⌘⌫ delete the done thread you're reading · ⌘O open its folder in the app used last · ⌘[ / ⌘] back / forward · ⌘⌥↑ / ⌘⌥↓ previous / next · hold ⌘ and type a row's number to jump (the numbers show after 0.3 s of holding) · ⌘B sidebar |
+| **Threads** | ⌘N new · ⌘W close (out of view, to a new thread; ⌘[ brings it back) · ⇧⌘W done (on a done thread: reopen) · ⌘R rename · ⇧⌘P pin / unpin (or right-click a row) · ⌘⌫ delete the done thread you're reading · ⌘O open its folder in the app used last · ⌘[ / ⌘] back / forward · ⌘⌥↑ / ⌘⌥↓ previous / next · hold ⌘ and type a row's number to jump (the numbers show after 0.3 s of holding) · ⌘B sidebar |
 | **Composer** | ⏎ send · ⇧⏎ newline · ↑ / ↓ your earlier messages · `/` the agent's commands (↑ / ↓ pick, Tab completes, ⏎ runs, Esc closes) · ⌘L focus · Esc stops the agent · a paste over 4,096 characters becomes a "Pasted text" attachment (click to read it) · a quote from the transcript sits above the input (× removes it) |
 | **While the agent works** | ⏎ queues a message for when it's done · ⌘⏎ sends it into the running turn, after the current step |
 | **Transcript** | ⌘F find · ⌘G / ⇧⌘G next / previous · ⌘↓ scroll to the bottom · ⇧⌘T the trajectory (Esc back to the chat) · select text in a message, then **Quote** to answer it (the agent gets it as a blockquote) |
@@ -33,8 +33,8 @@ cask clears macOS's download mark so it opens normally.
   ([writing a plugin](docs/plugins.md)).
 - **Done** (⇧⌘W, or the archive button on a thread's row) moves a thread to the sidebar's **Done**
   list at the bottom, collapsed until you open it; **⌘Z** brings it back. Clicking a done thread
-  there opens it to read, and it stays done; its row's restore button reopens it, and so does
-  sending a message in it. Done threads are grouped by when they were done (Today, Yesterday, Previous 7 Days,
+  there opens it to read, and it stays done; its row's restore button reopens it, and so do
+  ⇧⌘W and sending a message in it. Done threads are grouped by when they were done (Today, Yesterday, Previous 7 Days,
   Previous 30 Days, then by month and year), and deleted after 30 days (Settings ▸ Threads: 7, 30 or 90 days, or never).
   To delete one sooner, for good, right-click its row ▸ Delete Thread…, or press ⌘⌫ while reading it; Space asks first.
 - **Drafts.** What you leave unsent in a thread's composer (text, pictures, pasted text, files, a

@@ -265,7 +265,7 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
                 items: vec![MenuItem::action("New Thread", NewThread),
                     MenuItem::action("Close Thread", CloseThread),
                     MenuItem::action("Rename Thread…", RenameThread),
-                    MenuItem::action("Mark as Done", MarkDone),
+                    MenuItem::action("Mark as Done or Reopen", MarkDone),
                     MenuItem::separator(),
                     MenuItem::action("Pin or Unpin Thread", TogglePinThread),
                     MenuItem::action("Open Thread's Folder", OpenInLastApp),

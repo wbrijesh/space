@@ -211,7 +211,7 @@ impl RenderOnce for ThreadRow {
             self.on_reopen.clone().filter(|_| show_button).map(|f| {
                 icon_button(SharedString::from(format!("{menu_key}-reopen")), gpui::assets::IconName::ArchiveRestore, true, false)
                     .size(px(20.))
-                    .tip("Reopen Thread")
+                    .tip_action("Reopen Thread", &MarkDone)
                     .on_click(move |e, w, cx| {
                         cx.stop_propagation();
                         f(e, w, cx)
@@ -327,7 +327,7 @@ fn done_menu(on_reopen: Option<ClickHandler>, on_delete: Option<ClickHandler>) -
     let pick = |f: ClickHandler| move |w: &mut Window, cx: &mut App| f(&ClickEvent::default(), w, cx);
     let mut items = Vec::new();
     if let Some(f) = on_reopen {
-        items.push(ContextItem::new("Reopen Thread", pick(f)));
+        items.push(ContextItem::new("Reopen Thread", pick(f)).shortcut(&MarkDone));
     }
     if let Some(f) = on_delete {
         if !items.is_empty() {

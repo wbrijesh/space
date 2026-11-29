@@ -299,9 +299,11 @@ impl SpaceApp {
         self.done_notice(id, title, stopped, cx);
     }
 
-    /// ⇧⌘W: mark the selected thread done.
+    /// ⇧⌘W: mark the selected thread done, or reopen the done thread open to read.
     pub(crate) fn mark_current_done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(key) = self.selected.filter(|_| !self.show_settings) {
+        if let Some(id) = self.reading_done() {
+            self.reopen_thread(&id, window, cx);
+        } else if let Some(key) = self.selected.filter(|_| !self.show_settings) {
             self.mark_done(key, window, cx);
         }
     }
