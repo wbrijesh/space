@@ -8,6 +8,12 @@
 //! after it), and the last one of a stopped or failed turn stays open; the rest are folded.
 //! Opening or folding one by hand sticks (see [`SectionOverrides`]).
 //!
+//! A section of one row (a thought, a tool call, an answered permission) has nothing to
+//! summarise: that row stands in its place, with no header (see [`WorkSection::single`]). When a
+//! second item comes, the header takes the row's place and the rows go under it. A live section
+//! has one spinner, on its header, and says what's going on in the present tense ("Thought,
+//! reading 2 files…").
+//!
 //! Also [`StreamReveal`]: the streaming reply shown at an even pace instead of in bursts.
 
 use std::collections::HashMap;
@@ -43,6 +49,20 @@ impl WorkSection {
     pub fn open(&self, overrides: &SectionOverrides) -> bool {
         overrides.get(&self.start).copied().unwrap_or(self.live || self.stopped)
     }
+
+    /// Its only item, when it holds just one and that one is a row of its own (a thought, a
+    /// tool call, an answered permission): shown in the header's place. A plan card keeps its
+    /// header, which folds it.
+    pub fn single(&self, items: &[TranscriptItem]) -> Option<usize> {
+        let mut shown = (self.start..self.end).filter(|&ix| !is_blank_reply(&items[ix]));
+        let only = shown.next().filter(|_| shown.next().is_none())?;
+        matches!(items[only], TranscriptItem::Thought(_) | TranscriptItem::Tool(_) | TranscriptItem::Permission { .. }).then_some(only)
+    }
+}
+
+/// A tool call still going: running or about to (not held or blocked).
+pub fn tool_going(call: &space_core::ToolCallInfo) -> bool {
+    matches!(call.status, ToolStatus::InProgress | ToolStatus::Pending) && call.held.is_none() && call.blocked.is_none()
 }
 
 /// Goes in a section.
@@ -107,21 +127,32 @@ pub fn work_sections(items: &[TranscriptItem], running: bool) -> Vec<WorkSection
 /// What a section did, by kind, in the order each kind first came: "Read 4 files, searched 2
 /// patterns, ran 3 commands". Folded, the first three parts and "+2 more"; open, all of them.
 /// And how many of its tool calls failed.
-pub fn section_summary(items: &[TranscriptItem], all: bool) -> (String, usize) {
-    let mut parts: Vec<(&'static str, usize)> = Vec::new();
-    let mut add = |kind: &'static str| match parts.iter_mut().find(|(k, _)| *k == kind) {
-        Some((_, n)) => *n += 1,
-        None => parts.push((kind, 1)),
+///
+/// `live`: the section's turn is still at it. A kind with something still going (the last
+/// thought, a running tool call) reads in the present tense, and the label ends in "…":
+/// "Thought, reading 2 files…".
+pub fn section_summary(items: &[TranscriptItem], all: bool, live: bool) -> (String, usize) {
+    // Each kind: how many, and whether one of them is still going.
+    let mut parts: Vec<(&'static str, usize, bool)> = Vec::new();
+    let mut add = |kind: &'static str, going: bool| match parts.iter_mut().find(|(k, ..)| *k == kind) {
+        Some((_, n, g)) => {
+            *n += 1;
+            *g |= going;
+        }
+        None => parts.push((kind, 1, going)),
     };
+    let last = items.iter().rposition(|i| !is_blank_reply(i));
     let mut failed = 0;
-    for item in items {
+    for (ix, item) in items.iter().enumerate() {
         match item {
-            TranscriptItem::Thought(_) => add("think"),
-            TranscriptItem::Plan(_) => add("plan"),
+            // A thought is still coming while it's the last thing in a live section.
+            TranscriptItem::Thought(_) => add("think", live && last == Some(ix)),
+            TranscriptItem::Plan(_) => add("plan", false),
             TranscriptItem::Tool(call) => {
                 if call.status == ToolStatus::Failed {
                     failed += 1;
                 }
+                let going = live && tool_going(call);
                 add(match call.kind.as_str() {
                     _ if call.subagent => "agent",
                     "read" => "read",
@@ -133,7 +164,7 @@ pub fn section_summary(items: &[TranscriptItem], all: bool) -> (String, usize) {
                     "fetch" => "fetch",
                     "think" => "think",
                     _ => "other",
-                })
+                }, going)
             }
             _ => {}
         }
@@ -141,18 +172,22 @@ pub fn section_summary(items: &[TranscriptItem], all: bool) -> (String, usize) {
     let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
     let words: Vec<String> = parts
         .iter()
-        .map(|&(kind, n)| match kind {
-            "think" => "thought".to_string(),
-            "plan" => "updated the plan".to_string(),
-            "read" => format!("read {}", plural(n, "file", "files")),
-            "edit" => format!("edited {}", plural(n, "file", "files")),
-            "delete" => format!("deleted {}", plural(n, "file", "files")),
-            "move" => format!("moved {}", plural(n, "file", "files")),
-            "search" => format!("searched {}", plural(n, "pattern", "patterns")),
-            "execute" => format!("ran {}", plural(n, "command", "commands")),
-            "fetch" => format!("fetched {}", plural(n, "page", "pages")),
-            "agent" => format!("ran {}", plural(n, "subagent", "subagents")),
-            _ => format!("used {}", plural(n, "tool", "tools")),
+        .map(|&(kind, n, going)| {
+            // The verb: done, or still going.
+            let verb = |done: &str, now: &str| if going { now.to_string() } else { done.to_string() };
+            match kind {
+                "think" => verb("thought", "thinking"),
+                "plan" => verb("updated the plan", "updating the plan"),
+                "read" => format!("{} {}", verb("read", "reading"), plural(n, "file", "files")),
+                "edit" => format!("{} {}", verb("edited", "editing"), plural(n, "file", "files")),
+                "delete" => format!("{} {}", verb("deleted", "deleting"), plural(n, "file", "files")),
+                "move" => format!("{} {}", verb("moved", "moving"), plural(n, "file", "files")),
+                "search" => format!("{} {}", verb("searched", "searching"), plural(n, "pattern", "patterns")),
+                "execute" => format!("{} {}", verb("ran", "running"), plural(n, "command", "commands")),
+                "fetch" => format!("{} {}", verb("fetched", "fetching"), plural(n, "page", "pages")),
+                "agent" => format!("{} {}", verb("ran", "running"), plural(n, "subagent", "subagents")),
+                _ => format!("{} {}", verb("used", "using"), plural(n, "tool", "tools")),
+            }
         })
         .collect();
     const SHOWN: usize = 3;
@@ -161,6 +196,9 @@ pub fn section_summary(items: &[TranscriptItem], all: bool) -> (String, usize) {
     } else {
         format!("{} +{} more", words[..SHOWN].join(", "), words.len() - SHOWN)
     };
+    if parts.iter().any(|&(_, _, going)| going) {
+        label.push('…');
+    }
     if let Some(first) = label.get(..1) {
         label = first.to_uppercase() + &label[1..];
     }
@@ -195,7 +233,7 @@ pub fn section_row(
     on_toggle: SectionToggleHandler,
 ) -> Stateful<Div> {
     let start = section.start;
-    let (label, failed) = section_summary(&items[section.start..section.end], open);
+    let (label, failed) = section_summary(&items[section.start..section.end], open, section.live);
     let reduce_motion = cx.reduce_motion();
     let focus = window.use_keyed_state(("section-focus", start), cx, |_, cx| cx.focus_handle()).read(cx).clone();
     let (toggle, focus_for_click) = (on_toggle.clone(), focus.clone());
@@ -423,9 +461,39 @@ mod tests {
             tool_of("edit", Completed),
             tool_of("read", Completed),
         ];
-        assert_eq!(section_summary(&items, false), ("Read 3 files, searched 1 pattern, thought +2 more".to_string(), 1));
-        assert_eq!(section_summary(&items, true).0, "Read 3 files, searched 1 pattern, thought, ran 1 command, edited 1 file");
-        assert_eq!(section_summary(&[tool()], false).0, "Ran 1 command");
+        assert_eq!(section_summary(&items, false, false), ("Read 3 files, searched 1 pattern, thought +2 more".to_string(), 1));
+        assert_eq!(section_summary(&items, true, false).0, "Read 3 files, searched 1 pattern, thought, ran 1 command, edited 1 file");
+        assert_eq!(section_summary(&[tool()], false, false).0, "Ran 1 command");
+    }
+
+    #[test]
+    fn a_live_summary_says_what_is_still_going() {
+        use ToolStatus::{Completed, InProgress};
+        use TranscriptItem::Thought;
+        // The last thought is still coming; an earlier one is done.
+        assert_eq!(section_summary(&[tool_of("read", Completed), Thought("hm".into())], true, true).0, "Read 1 file, thinking…");
+        assert_eq!(section_summary(&[Thought("hm".into()), tool_of("read", Completed)], true, true).0, "Thought, read 1 file");
+        // Any running call puts its kind in the present tense.
+        let items = [Thought("hm".into()), tool_of("read", InProgress), tool_of("read", Completed)];
+        assert_eq!(section_summary(&items, true, true).0, "Thought, reading 2 files…");
+        // Once the turn is over, nothing is going.
+        assert_eq!(section_summary(&items, true, false).0, "Thought, read 2 files");
+    }
+
+    #[test]
+    fn a_section_of_one_row_is_that_row() {
+        use TranscriptItem::{Agent, Plan, Thought};
+        let items = vec![user(None), Thought("hm".into()), Agent(" ".into()), tool(), Agent("ok".into()), Thought("hm".into()), Agent("ok".into()), Plan(vec![])];
+        let s = work_sections(&items, false);
+        assert_eq!(s, [span(1, 4), span(5, 6), span(7, 8)]);
+        // Two items (blank text between them doesn't count): a header.
+        assert_eq!(s[0].single(&items), None);
+        assert_eq!(s[1].single(&items), Some(5));
+        // A plan card alone keeps its header, which folds it.
+        assert_eq!(s[2].single(&items), None);
+        let answered = permission(Some(PermissionDecision::Selected("allow".into())));
+        let items = vec![user(None), answered];
+        assert_eq!(work_sections(&items, false)[0].single(&items), Some(1));
     }
 
     #[test]

@@ -548,8 +548,9 @@ pub fn agent_reply(state: &Entity<TextViewState>, fade: bool, on_reveal: Option<
     div().text_size(text::BODY).line_height(relative(text::LEADING_PROSE)).text_color(color::text()).child(view)
 }
 
-/// "Thinking…" while live (with a spinner), else "Thought for Ns"; expands to the text.
-pub fn thought_row(ix: usize, text_: &str, live: bool, secs: Option<u64>, open: bool, on_toggle: ToggleHandler) -> Div {
+/// "Thinking…" while live, else "Thought for Ns"; expands to the text. `spin`: a live thought
+/// shows a spinner in its icon's place, unless it's in a section, whose header has the spinner.
+pub fn thought_row(ix: usize, text_: &str, live: bool, spin: bool, secs: Option<u64>, open: bool, on_toggle: ToggleHandler) -> Div {
     let label = if live {
         "Thinking…".to_string()
     } else {
@@ -576,7 +577,7 @@ pub fn thought_row(ix: usize, text_: &str, live: bool, secs: Option<u64>, open: 
                 .cursor_pointer()
                 .hover(|s| s.text_color(color::text_2()).bg(color::surface()))
                 .map(|d| {
-                    if live {
+                    if live && spin {
                         d.child(Spinner::new(size::SPINNER_MD))
                     } else {
                         d.child(Icon::new(Lucide::Brain).size(size::ICON))
@@ -1079,7 +1080,8 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
         if is_blank_reply(item) {
             continue;
         }
-        if let Some(s) = sections.get(&ix).copied() {
+        // A section of one row has no header: the row stands in its place.
+        if let Some(s) = sections.get(&ix).copied().filter(|s| s.single(items).is_none()) {
             let open = s.open(section_overrides);
             let el = section_row(s, items, open, window, cx, on_toggle_section.clone());
             turn.push(div().mt(gap_before(prev, after_row, &summary_marker)).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
@@ -1171,6 +1173,7 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
                 ix,
                 t,
                 last && state.running,
+                in_section.is_none(),
                 thought_secs.get(&ix).copied(),
                 expanded.contains(&ix),
                 on_toggle.clone(),
@@ -1187,6 +1190,12 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
     if section.is_some_and(|(_, open)| open) {
         turn.push(section_body(section_items));
     }
+    // A section's one row shows a spinner of its own: a thought still coming, a call running.
+    let row_going = |item: &TranscriptItem| match item {
+        TranscriptItem::Thought(_) => true,
+        TranscriptItem::Tool(call) => call.status == ToolStatus::InProgress && super::turns::tool_going(call),
+        _ => false,
+    };
     // The running turn: no row until it ends.
     if !turn.is_empty() {
         out.push(div().flex().flex_col().children(turn).into_any_element());
@@ -1196,8 +1205,9 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
         out.push(div().mt(GAP).child(working_row("Starting agent…")).into_any_element());
     } else if state.running
         && state.pending_permission().is_none()
-        // A live section shows the work going on (a spinner on its row) unless the request waits.
-        && (state.retry.is_some() || !sections.values().any(|s| s.live))
+        // A live section shows the work going on (a spinner on its header, or on its one row
+        // while that row is still going) unless the request waits.
+        && (state.retry.is_some() || !sections.values().any(|s| s.live && s.single(items).is_none_or(|ix| row_going(&items[ix]))))
         // A live thought shows the spinner in its own "Thinking…" row (unless the request waits).
         && (state.retry.is_some() || !matches!(items.last(), Some(TranscriptItem::Thought(_))))
     {
@@ -1442,6 +1452,18 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
         turn("permission answered between tool calls", events, false, None)
     };
 
+    // A live turn's first steps: one thought (its own row), then a call after it (a header).
+    let thinking = {
+        let mut events = work(None);
+        events.truncate(3);
+        turn("thinking: one thought, its own row", events, false, None)
+    };
+    let thought_then_call = {
+        let mut events = work(None);
+        events.truncate(3);
+        events.push(SessionEvent::ToolCall(tool(ToolStatus::InProgress, "")));
+        turn("a thought, then a call running: one header", events, false, None)
+    };
     let (t1, t2, t3, t4, t5, t6, t7, t8, t9) =
         (t.clone(), t.clone(), t.clone(), t.clone(), t.clone(), t.clone(), t.clone(), t.clone(), t);
     let (a1, a2, a3) = (answer.clone(), answer.clone(), answer);
@@ -1498,9 +1520,9 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
         ComponentPreview::new(Area::Transcript, "Thought", "Collapsed by default; expands to the reasoning.")
             .stacked()
             .examples([
-                ex("collapsed", Rc::new(move || thought_row(0, "Check the manifest first.", false, Some(4), false, t1.clone()))),
-                ex("expanded", Rc::new(move || thought_row(1, "Check the manifest first, then the stub.", false, Some(4), true, t2.clone()))),
-                ex("thinking (live)", Rc::new(move || thought_row(2, "", true, None, false, t3.clone()))),
+                ex("collapsed", Rc::new(move || thought_row(0, "Check the manifest first.", false, true, Some(4), false, t1.clone()))),
+                ex("expanded", Rc::new(move || thought_row(1, "Check the manifest first, then the stub.", false, true, Some(4), true, t2.clone()))),
+                ex("thinking (live)", Rc::new(move || thought_row(2, "", true, true, None, false, t3.clone()))),
             ]),
         ComponentPreview::new(Area::Transcript, "Tool call", "Compact row; expands to the output.").stacked().examples([
             ex("running", Rc::new(move || tool_row(0, &tool(ToolStatus::InProgress, ""), false, t4.clone()))),
@@ -1541,7 +1563,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
         ]),
         ComponentPreview::new(Area::Transcript, "Transcript", "A whole turn laid out by transcript_items.")
             .stacked()
-            .examples([full, streaming, answered]),
+            .examples([thinking, thought_then_call, full, streaming, answered]),
         ComponentPreview::new(
             Area::Transcript,
             "Finished turns",
