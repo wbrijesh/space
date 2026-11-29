@@ -32,7 +32,7 @@ export function AddToHomeScreen() {
     <div className="scroll flex flex-1 flex-col items-center px-8 pb-10 pt-[calc(env(safe-area-inset-top)+4rem)] text-center">
       <SpaceMark size={64} />
       <h1 className="mt-6 text-[24px] font-semibold">Space on your iPhone</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-2">Add it to your Home Screen, then open it from there to pair it with your Mac.</p>
+      <p className="mt-3 text-[15px] leading-relaxed text-ink-2">Add it to your Home Screen, then open it from there to pair it with your computer.</p>
       <ol className="mt-8 w-full max-w-sm space-y-4 text-left text-[15px]">
         <li className="flex items-start gap-3">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[13px]">1</span>
@@ -46,10 +46,10 @@ export function AddToHomeScreen() {
         </li>
         <li className="flex items-start gap-3">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[13px]">3</span>
-          <span>Open Space from your Home Screen and tap Pair with a Mac.</span>
+          <span>Open Space from your Home Screen and tap Pair.</span>
         </li>
       </ol>
-      <p className="mt-10 max-w-sm text-[13px] leading-relaxed text-ink-3">Your phone reaches your Mac over Tailscale: have the Tailscale app on, signed in to the same tailnet.</p>
+      <p className="mt-10 max-w-sm text-[13px] leading-relaxed text-ink-3">Your phone reaches your computer over Tailscale: have the Tailscale app on, signed in to the same tailnet.</p>
     </div>
   );
 }
@@ -98,7 +98,7 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
           setError(null);
         } else if (st.kind === "down") {
           setError(
-            `Can't reach ${h}. Check that Tailscale is connected on this phone with "Use Tailscale DNS settings" on, that iCloud Private Relay is off, and that the Mac is awake with Space on your phone turned on. Opening https://${h} in Safari should show a page from Space, not an error.`,
+            `Can't reach ${h}. Check that Tailscale is connected on this phone with "Use Tailscale DNS settings" on, that iCloud Private Relay is off, and that the computer is awake with Space on your phone turned on. Opening https://${h} in Safari should show a page from Space, not an error.`,
           );
           setBusy(false);
           stop();
@@ -126,9 +126,9 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
           </button>
         )}
         <SpaceMark size={36} />
-        <h1 className="text-[22px] font-semibold">Pair with a Mac</h1>
+        <h1 className="text-[22px] font-semibold">Pair with your computer</h1>
       </div>
-      <p className="mt-4 text-[15px] leading-relaxed text-ink-2">On your Mac, open Space's Settings ▸ Mobile, turn on Space on your phone and click Show code.</p>
+      <p className="mt-4 text-[15px] leading-relaxed text-ink-2">On your computer, open Space's Settings ▸ Mobile, turn on Space on your phone and click Show code.</p>
       {message && <div className="mt-4 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3 text-[14px]">{message}</div>}
 
       {scanning ? (
@@ -151,7 +151,7 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
         </button>
       )}
 
-      <div className="mt-8 text-[13px] text-ink-3">Or type what the Mac shows</div>
+      <div className="mt-8 text-[13px] text-ink-3">Or type what the computer shows</div>
       <form
         className="mt-2 flex flex-col gap-2"
         onSubmit={(e) => {
@@ -180,7 +180,7 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
         <button type="submit" className="mt-1 flex h-12 items-center justify-center gap-2 rounded-xl bg-surface-2 text-[16px] font-medium active:bg-pressed disabled:opacity-50" disabled={busy || !cleanHost(host) || !code.trim()}>
           {busy ? (
             <span className="flex items-center gap-2 text-ink-2">
-              <Spinner size={18} /> Reaching the Mac…
+              <Spinner size={18} /> Reaching your computer…
             </span>
           ) : (
             "Pair"

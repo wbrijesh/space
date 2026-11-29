@@ -1061,7 +1061,7 @@ fn mobile_cards(m: &MobileView, h: &SettingsHandlers, window: &Window) -> Vec<Ve
     // A state that needs something done says so, with the button that does it.
     let (status, detail, action): (SharedString, &str, Option<AnyElement>) = match &state.tailscale {
         Tailscale::Unknown => ("Checking…".into(), "", None),
-        Tailscale::NotInstalled => ("".into(), "Not installed. Your phone reaches this Mac through Tailscale.", Some(link("mobile-get", "Get Tailscale", TAILSCALE_DOWNLOAD))),
+        Tailscale::NotInstalled => ("".into(), "Not installed. Your phone reaches this computer through Tailscale.", Some(link("mobile-get", "Get Tailscale", TAILSCALE_DOWNLOAD))),
         Tailscale::Off => ("".into(), "Not connected. Connect from Tailscale's menu bar item, then check again.", Some(check)),
         Tailscale::NoHttps => ("".into(), "HTTPS is off. Turn on MagicDNS and HTTPS Certificates for your tailnet.", Some(link("mobile-dns", "Open DNS settings", TAILSCALE_DNS))),
         Tailscale::Ready { host } => (host.clone().into(), "", None),
@@ -1074,7 +1074,7 @@ fn mobile_cards(m: &MobileView, h: &SettingsHandlers, window: &Window) -> Vec<Ve
     let switch_detail = if on || !ready {
         "Use Space from your iPhone, over Tailscale."
     } else {
-        "This gets the Mac an HTTPS certificate: its name and your tailnet's are then in public certificate logs."
+        "This gets this computer an HTTPS certificate: its name and your tailnet's are then in public certificate logs."
     };
     let switch = toggle("mobile-on", on, h.on_mobile.clone(), window).disabled(!on && !ready);
     first.push(row("Space on your phone", switch_detail, Some(switch.into_any_element())).into_any_element());
@@ -1149,7 +1149,7 @@ fn pairing_panel(qr: &[Vec<bool>], code: &str, address: &str, done: AnyElement) 
                         .child("Open space.brijesh.dev on the iPhone, add it to the Home Screen, open it from there and tap Pair. It works for five minutes."),
                 )
                 .child(line("Or type", code.to_string(), true))
-                .child(line("Mac", address.trim_start_matches("wss://").trim_start_matches("ws://").to_string(), true))
+                .child(line("Address", address.trim_start_matches("wss://").trim_start_matches("ws://").to_string(), true))
                 .child(div().flex().child(done)),
         )
 }

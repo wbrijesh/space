@@ -96,14 +96,14 @@ impl Hub {
                 ok(p::Paired { token, mac_name: mac_name() })
             }
             PairOutcome::BadCode => Err((codes::BAD_CODE, "That code isn't right, or it expired.".into())),
-            PairOutcome::SlowDown => Err((codes::SLOW_DOWN, "Too many tries. Wait a minute, then show a new code on the Mac.".into())),
+            PairOutcome::SlowDown => Err((codes::SLOW_DOWN, "Too many tries. Wait a minute, then show a new code on your computer.".into())),
         }
     }
 
     fn sign_in(&self, conn: &Conn, params: p::SignInParams) -> Answer {
         let device = self.devices.lock().unwrap().sign_in(&params.token, now_ms());
         let Some(device) = device else {
-            return Err((codes::UNKNOWN_DEVICE, "This phone isn't paired with this Mac.".into()));
+            return Err((codes::UNKNOWN_DEVICE, "This phone isn't paired with this computer.".into()));
         };
         *conn.device.lock().unwrap() = Some(device);
         self.touch();
@@ -245,7 +245,7 @@ impl Hub {
     fn new_thread(&self, project: &str) -> Result<p::ThreadRow, (i64, String)> {
         let path = PathBuf::from(project);
         if !path.is_dir() {
-            return Err(cant(format!("{project} isn't a folder on this Mac")));
+            return Err(cant(format!("{project} isn't a folder on this computer")));
         }
         let now = now_ms();
         let meta = ThreadMeta {
@@ -455,5 +455,5 @@ fn mac_name() -> String {
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| "Mac".into())
+        .unwrap_or_else(|| "Computer".into())
 }

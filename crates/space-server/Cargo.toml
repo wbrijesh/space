@@ -28,7 +28,7 @@ uuid = { version = "1", features = ["v4"] }
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSTimer", "NSDate", "NSRunLoop", "NSData", "NSGeometry", "block2"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSRunningApplication", "NSResponder", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSMenu", "NSMenuItem", "NSAlert", "NSImage", "NSSwitch", "NSTextField", "NSCell", "NSFont", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSRunningApplication", "NSResponder", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSMenu", "NSMenuItem", "NSAlert", "NSImage", "NSTextField", "NSFont", "NSBezierPath", "NSColor", "NSGraphics", "objc2-core-foundation"] }
 
 [dev-dependencies]
 tempfile.workspace = true

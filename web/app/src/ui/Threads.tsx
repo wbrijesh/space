@@ -126,7 +126,7 @@ function Macs({ onClose, onPair }: { onClose: () => void; onPair: () => void }) 
   const s = useStore();
   const all = macs();
   return (
-    <Sheet title="Macs" onClose={onClose}>
+    <Sheet title="Computers" onClose={onClose}>
       {all.map((m) => (
         <button
           key={m.host}
@@ -145,7 +145,7 @@ function Macs({ onClose, onPair }: { onClose: () => void; onPair: () => void }) 
         </button>
       ))}
       <button className="flex h-12 w-full items-center px-4 text-left text-[16px] active:bg-surface-2" onClick={() => { onClose(); onPair(); }}>
-        Pair another Mac
+        Pair another computer
       </button>
       {s.mac && (
         <button

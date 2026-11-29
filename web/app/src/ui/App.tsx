@@ -48,7 +48,7 @@ export function App() {
   if (pairing || s.status.kind === "unpaired") {
     return (
       <Pair
-        message={s.status.kind === "unpaired" && !pairing ? `${s.mac?.name ?? "This Mac"} doesn't know this phone any more. Pair it again.` : undefined}
+        message={s.status.kind === "unpaired" && !pairing ? `${s.mac?.name ?? "Your computer"} doesn't know this phone any more. Pair it again.` : undefined}
         onCancel={currentMac() && s.status.kind !== "unpaired" ? () => setPairing(false) : undefined}
         onPaired={() => {
           setPairing(false);
@@ -96,11 +96,11 @@ function ConnectionBar() {
     // A moment: reconnecting. Longer: say what to check.
     if (now - st.since < 8000) text = "Reconnecting…";
     else {
-      text = `Can't reach ${s.mac?.name ?? "your Mac"}. Is Tailscale on here, and the Mac awake with Space running? Trying again${st.retryAt > now ? ` in ${Math.ceil((st.retryAt - now) / 1000)}s` : "…"}`;
+      text = `Can't reach ${s.mac?.name ?? "your computer"}. Is Tailscale on here, and the computer awake with Space running? Trying again${st.retryAt > now ? ` in ${Math.ceil((st.retryAt - now) / 1000)}s` : "…"}`;
       tone = "bg-warn/15 text-warn";
     }
   }
-  if (st.kind === "live" && st.updateReady) text = "A newer Space is ready on your Mac.";
+  if (st.kind === "live" && st.updateReady) text = "A newer Space is ready on your computer.";
   if (!text) return null;
   return (
     <button className={`safe-top shrink-0 px-4 pb-2 text-left text-[13px] ${tone}`} onClick={() => store.wake()}>
@@ -113,11 +113,11 @@ function Mismatch({ mac }: { mac: number }) {
   const newer = mac > P.MOBILE_PROTOCOL;
   return (
     <div className="safe-top flex flex-1 flex-col items-center justify-center px-8 text-center">
-      <h1 className="text-[20px] font-semibold">{newer ? "Your Mac's Space is newer" : "Update Space on your Mac"}</h1>
+      <h1 className="text-[20px] font-semibold">{newer ? "Your computer's Space is newer" : "Update Space on your computer"}</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
         {newer
           ? "This app doesn't have a version for it yet. Try again in a little while."
-          : "This Mac runs a Space too old for the app. Update it from its notice or menu bar item, then come back."}
+          : "Your computer runs a Space too old for the app. Update it from its notice or menu bar item, then come back."}
       </p>
       <button className="mt-6 h-11 rounded-xl bg-surface-2 px-5 text-[15px] active:bg-pressed" onClick={() => location.replace("/")}>
         Try again

@@ -68,9 +68,9 @@ pub struct SavedConfig {
     /// threads started without the app (on a phone).
     #[serde(default)]
     pub thread_defaults: Option<space_protocol::ConfigureSession>,
-    /// Keep Mac Awake is on (the menu bar item's switch).
-    #[serde(default)]
-    pub keep_awake: bool,
+    /// Stay Awake is on (the menu bar item's switch).
+    #[serde(default, alias = "keep_awake")]
+    pub stay_awake: bool,
 }
 
 struct Entry {
@@ -188,13 +188,13 @@ impl Server {
         self.host.start_services().await;
     }
 
-    /// Keep Mac Awake, as last set.
-    pub fn keep_awake(&self) -> bool {
-        self.config.lock().unwrap().keep_awake
+    /// Stay Awake, as last set.
+    pub fn stay_awake(&self) -> bool {
+        self.config.lock().unwrap().stay_awake
     }
 
-    pub fn set_keep_awake(&self, on: bool) {
-        self.save_config(|c| c.keep_awake = on);
+    pub fn set_stay_awake(&self, on: bool) {
+        self.save_config(|c| c.stay_awake = on);
     }
 
     fn save_config(&self, change: impl FnOnce(&mut SavedConfig)) {

@@ -231,7 +231,7 @@ pub async fn serve(hub: Arc<Hub>, stream: TcpStream) {
             && &who != owner
         {
             tracing::info!("refused a connection from {who}");
-            return Err(refuse(403, "Only this Mac's owner can connect."));
+            return Err(refuse(403, "Only this computer's owner can connect."));
         }
         Ok(resp)
     };

@@ -1,7 +1,7 @@
-//! Keep Mac Awake (the menu bar item's switch): while it's on, the Mac doesn't go to sleep when
+//! Stay Awake (the menu bar item's switch): while it's on, the computer doesn't go to sleep when
 //! left alone, so its agents keep working and a phone can reach it. The display may still sleep.
 //! It's macOS's power assertion `PreventUserIdleSystemSleep`, as `caffeinate -i` holds it; closing
-//! a MacBook's lid still sleeps it.
+//! a laptop's lid still sleeps it.
 
 use std::ffi::c_void;
 
@@ -27,7 +27,7 @@ pub struct Awake {
 
 impl Default for Awake {
     fn default() -> Self {
-        Self::named("Space: Keep Mac Awake")
+        Self::named("Space: Stay Awake")
     }
 }
 
@@ -58,15 +58,15 @@ impl Awake {
                 };
                 if result == SUCCESS {
                     self.held = Some(id);
-                    tracing::info!("keeping the Mac awake");
+                    tracing::info!("staying awake");
                 } else {
-                    tracing::warn!("couldn't keep the Mac awake (IOKit error {result:#x})");
+                    tracing::warn!("couldn't stay awake (IOKit error {result:#x})");
                 }
             }
             (false, Some(id)) => {
                 unsafe { IOPMAssertionRelease(id) };
                 self.held = None;
-                tracing::info!("letting the Mac sleep again");
+                tracing::info!("sleeping when idle again");
             }
             _ => {}
         }
