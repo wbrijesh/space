@@ -645,6 +645,9 @@ fn terminal_pane(app: &mut SpaceApp, key: u64, window: &mut Window, cx: &mut Con
         Some(p) => (p.maximized, p.active, p.active_tab().cloned()),
         None => (false, 0, None),
     };
+    if matches!(tab, Some(PaneTab::Launcher | PaneTab::Files | PaneTab::File(_))) {
+        app.watch_shown_files(key, cx);
+    }
     let content = match tab {
         None => div().flex_1().into_any_element(),
         Some(PaneTab::Launcher) => app.launcher_content(key, window, cx),

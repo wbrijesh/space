@@ -1,6 +1,7 @@
 //! The Files view, wired to the app: a tree per thread (in memory), listed as folders open, a
-//! watcher on the shown thread's folder that lists changed folders again and refreshes git
-//! status, the filter field, and what clicks, keys and the row menu do.
+//! watcher on the shown thread's folder (while its pane shows a search, Files or a file) that
+//! brings everything read from it up to date (see [`SpaceApp::folder_changed`]), the filter
+//! field, and what clicks, keys and the row menu do.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -124,43 +125,58 @@ impl SpaceApp {
         .detach();
     }
 
-    /// Search every file under the folder (once per filter, and again after changes).
-    pub(crate) fn walk_all(&mut self, key: u64, cx: &mut Context<Self>) {
-        let Some(root) = self.file_trees.get(&key).map(|t| t.root.clone()) else { return };
-        cx.spawn(async move |this, cx| {
-            let all = cx.background_spawn(async move { files::all_files(&root) }).await;
-            let _ = this.update(cx, |this, cx| {
-                if let Some(tree) = this.file_trees.get_mut(&key) {
-                    tree.all = Some(all);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
+    /// Every file under thread `key`'s folder, for a search showing now: what's walked so far,
+    /// and a walk started when that's missing or out of date (it shows when it's in).
+    pub(crate) fn search_files(&mut self, key: u64, cx: &mut Context<Self>) -> Option<&[PathBuf]> {
+        let tree = self.file_trees.get_mut(&key)?;
+        if let Some(ticket) = tree.all.start() {
+            let root = tree.root.clone();
+            cx.spawn(async move |this, cx| {
+                let all = cx.background_spawn(async move { files::all_files(&root) }).await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(tree) = this.file_trees.get_mut(&key) {
+                        tree.all.walked(ticket, all);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        self.file_trees.get(&key)?.all.files()
     }
 
     fn set_files_filter(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(key) = self.selected else { return };
         let Some(tree) = self.files_tree_for(key, cx) else { return };
         tree.filter = text;
-        let walk = !tree.filter.trim().is_empty() && tree.all.is_none();
-        if walk {
-            self.walk_all(key, cx);
-        }
         self.files.scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
     }
 
-    /// Watch the shown thread's folder while its Files view shows (one folder at a time).
+    /// Keep thread `key`'s folder watched while its pane shows something read from it (the new
+    /// tab's search, Files, a file). One folder is watched at a time: the last one shown.
+    pub(crate) fn watch_shown_files(&mut self, key: u64, cx: &mut Context<Self>) {
+        let Some(root) = self.files_tree_for(key, cx).map(|t| t.root.clone()) else { return };
+        self.watch_files(&root, cx);
+    }
+
+    /// Watch `root` (in place of the folder watched before).
     fn watch_files(&mut self, root: &Path, cx: &mut Context<Self>) {
         if self.files.watch.as_ref().is_some_and(|w| w.root == root) {
             return;
         }
-        let (tx, mut rx) = futures::channel::mpsc::unbounded::<Vec<PathBuf>>();
+        // `None`: changes were missed (the system dropped events), so everything is read again.
+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<Option<Vec<PathBuf>>>();
         let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            if let Ok(e) = res {
-                let _ = tx.unbounded_send(e.paths);
-            }
+            let paths = match res {
+                Ok(e) if e.need_rescan() => None,
+                Ok(e) => Some(e.paths),
+                Err(e) => {
+                    tracing::warn!("files: watching: {e}");
+                    None
+                }
+            };
+            let _ = tx.unbounded_send(paths);
         });
         let mut watcher = match watcher {
             Ok(w) => w,
@@ -169,84 +185,82 @@ impl SpaceApp {
         if let Err(e) = watcher.watch(root, notify::RecursiveMode::Recursive) {
             return tracing::warn!("files: can't watch {}: {e}", root.display());
         }
-        // Changes under ignored folders (build output) don't touch the tree.
-        let ignored = {
+        let ignore_rules = |root: &Path| {
             let mut b = ignore::gitignore::GitignoreBuilder::new(root);
             b.add(root.join(".gitignore"));
             b.build().ok()
         };
+        // Changes under ignored folders (build output) don't touch the tree.
+        let mut ignored = ignore_rules(root);
         let watched = root.to_path_buf();
         let task = cx.spawn(async move |this, cx| {
             while let Some(first) = rx.next().await {
-                let mut paths = first;
+                let mut changes = vec![first];
                 cx.background_executor().timer(SETTLE).await;
                 while let Ok(more) = rx.try_recv() {
-                    paths.extend(more);
+                    changes.push(more);
+                }
+                let mut paths: Option<Vec<PathBuf>> = changes.into_iter().try_fold(Vec::new(), |mut all, c| {
+                    all.extend(c?);
+                    Some(all)
+                });
+                // New ignore rules change what's listed and searched anywhere.
+                if paths.as_ref().is_some_and(|ps| ps.iter().any(|p| p.file_name().is_some_and(|n| n == ".gitignore" || n == ".ignore"))) {
+                    ignored = ignore_rules(&watched);
+                    paths = None;
                 }
                 let git_dir = watched.join(".git");
                 let mut git = false;
-                paths.retain(|p| {
-                    if p.starts_with(&git_dir) {
-                        // Staging, commits, checkouts.
-                        git |= p.file_name().is_some_and(|n| n == "index" || n == "HEAD");
-                        return false;
+                if let Some(ps) = &mut paths {
+                    ps.retain(|p| {
+                        if p.starts_with(&git_dir) {
+                            // Staging, commits, checkouts.
+                            git |= p.file_name().is_some_and(|n| n == "index" || n == "HEAD");
+                            return false;
+                        }
+                        !ignored.as_ref().is_some_and(|i| i.matched_path_or_any_parents(p, false).is_ignore())
+                    });
+                    if ps.is_empty() && !git {
+                        continue;
                     }
-                    !ignored.as_ref().is_some_and(|i| i.matched_path_or_any_parents(p, false).is_ignore())
-                });
-                if paths.is_empty() && !git {
-                    continue;
                 }
                 let root = watched.clone();
-                let _ = this.update(cx, |this, cx| this.files_changed(&root, &paths, cx));
+                let _ = this.update(cx, |this, cx| this.folder_changed(&root, paths.as_deref(), cx));
             }
         });
         self.files.watch = Some(Watch { root: root.to_path_buf(), _watcher: watcher, _task: task });
-        self.relist(root, cx);
+        // Nothing watched it while another folder showed.
+        self.folder_changed(root, None, cx);
     }
 
-    /// List again every folder already listed under `root`: nothing watched it while another
-    /// thread or pane showed, so its trees may be out of date.
-    fn relist(&mut self, root: &Path, cx: &mut Context<Self>) {
-        let keys: Vec<u64> = self.file_trees.iter().filter(|(_, t)| t.root == root && !t.children.is_empty()).map(|(k, _)| *k).collect();
-        for key in keys {
-            let Some(tree) = self.file_trees.get_mut(&key) else { continue };
-            // A folder gone since is dropped when its parent lists again.
-            let dirs: Vec<PathBuf> = tree.children.keys().filter(|d| d.is_dir()).cloned().collect();
-            let refilter = !tree.filter.trim().is_empty();
-            tree.all = None;
-            for dir in dirs {
-                self.list_dir(key, dir, cx);
-            }
-            self.refresh_git(key, cx);
-            if refilter {
-                self.walk_all(key, cx);
-            }
-        }
-    }
-
-    /// Files changed under `root`: list their listed folders again, refresh git status, search
-    /// again if a filter is on, and read open files again.
-    fn files_changed(&mut self, root: &Path, paths: &[PathBuf], cx: &mut Context<Self>) {
+    /// What's on disk under `root` changed (`paths`; `None`: anything, it wasn't watched): every
+    /// thread's tree on it lists the changed folders again, searches walk again, git status is
+    /// read again, and so are the open files that changed.
+    fn folder_changed(&mut self, root: &Path, paths: Option<&[PathBuf]>, cx: &mut Context<Self>) {
         let keys: Vec<u64> = self.file_trees.iter().filter(|(_, t)| t.root == root).map(|(k, _)| *k).collect();
         for key in keys {
             let Some(tree) = self.file_trees.get_mut(&key) else { continue };
-            let mut dirs: Vec<PathBuf> = paths.iter().filter_map(|p| tree.listed_parent(p)).collect();
+            let mut dirs: Vec<PathBuf> = match paths {
+                Some(paths) => paths.iter().filter_map(|p| tree.listed_parent(p)).collect(),
+                // A folder gone since is dropped when its parent lists again.
+                None => tree.children.keys().filter(|d| d.is_dir()).cloned().collect(),
+            };
             dirs.sort();
             dirs.dedup();
-            let refilter = !tree.filter.trim().is_empty();
-            tree.all = None;
+            // Only git's own files changing (a commit, a stage) adds or removes none.
+            if paths.is_none_or(|p| !p.is_empty()) {
+                tree.all.changed();
+            }
             for dir in dirs {
                 self.list_dir(key, dir, cx);
             }
             self.refresh_git(key, cx);
-            if refilter {
-                self.walk_all(key, cx);
-            }
             let open: Vec<PathBuf> = self.file_tabs.get(&key).map(|t| t.tabs.iter().map(|t| t.path.clone()).collect()).unwrap_or_default();
-            for path in open.into_iter().filter(|p| paths.contains(p)) {
+            for path in open.into_iter().filter(|p| paths.is_none_or(|ps| ps.contains(p))) {
                 self.read_tab(key, path, cx);
             }
         }
+        cx.notify();
     }
 
     // ----- the view ------------------------------------------------------------------------
@@ -273,22 +287,24 @@ impl SpaceApp {
         let focus = self.files.focus.clone();
         let notice = move |m: SharedString| div().flex_1().min_h_0().track_focus(&focus).child(notice(m));
         let Some(tree) = self.files_tree_for(key, cx) else { return notice("No folder.".into()).into_any_element() };
+        if !tree.filter.trim().is_empty() {
+            self.search_files(key, cx);
+        }
+        let Some(tree) = self.file_trees.get(&key) else { return notice("No folder.".into()).into_any_element() };
         let root = tree.root.clone();
         let rows = tree.rows();
-        let content = if let Some(e) = tree.errors.get(&root) {
+        if let Some(e) = tree.errors.get(&root) {
             notice(format!("Can't list this folder: {e}").into()).into_any_element()
         } else if !tree.children.contains_key(&root) {
             notice("Listing…".into()).into_any_element()
-        } else if !tree.filter.trim().is_empty() && tree.all.is_none() {
+        } else if !tree.filter.trim().is_empty() && tree.all.files().is_none() {
             notice("Searching…".into()).into_any_element()
         } else if rows.is_empty() {
             notice((if tree.filter.trim().is_empty() { "This folder is empty." } else { "No files match." }).into()).into_any_element()
         } else {
             let open_label = self.open_in_label().into();
             file_tree(Rc::new(rows), open_label, &self.files.scroll, &self.files.focus, self.tree_handlers(cx)).into_any_element()
-        };
-        self.watch_files(&root, cx);
-        content
+        }
     }
 
     fn open_in_label(&self) -> String {

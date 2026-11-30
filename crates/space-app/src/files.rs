@@ -199,8 +199,58 @@ pub struct Tree {
     pub selected: Option<PathBuf>,
     pub git: GitStatus,
     pub filter: String,
-    /// With a filter: every file under the root (relative), once walked.
-    pub all: Option<Vec<PathBuf>>,
+    /// Every file under the root, for searches (the Files filter, the new tab's search).
+    pub all: AllFiles,
+}
+
+/// Every file under a folder (relative), walked when a search needs it, and walked again when
+/// the folder changed since. Searches ask for it as they show ([`AllFiles::start`]); changes
+/// only mark it out of date ([`AllFiles::changed`]), so no change can leave a search on an old
+/// walk, and none walks while nothing searches.
+#[derive(Debug, Default)]
+pub struct AllFiles {
+    files: Option<Vec<PathBuf>>,
+    /// Bumped by each change to the folder.
+    changes: u64,
+    /// The change count the files were walked at.
+    walked: Option<u64>,
+    /// The change count the walk running now started at.
+    walking: Option<u64>,
+}
+
+impl AllFiles {
+    /// The latest walk's files (while a newer walk runs, the one before), or none yet.
+    pub fn files(&self) -> Option<&[PathBuf]> {
+        self.files.as_deref()
+    }
+
+    /// The folder changed: the files walked so far may be out of date.
+    pub fn changed(&mut self) {
+        self.changes += 1;
+    }
+
+    /// A walk to start, when the files are missing or out of date and no walk since the last
+    /// change runs: its ticket, for [`AllFiles::walked`].
+    pub fn start(&mut self) -> Option<u64> {
+        let now = self.changes;
+        if self.walked == Some(now) || self.walking == Some(now) {
+            return None;
+        }
+        self.walking = Some(now);
+        Some(now)
+    }
+
+    /// Walk `ticket` finished. One older than what's kept (they can finish out of order) is
+    /// dropped.
+    pub fn walked(&mut self, ticket: u64, files: Vec<PathBuf>) {
+        if self.walking == Some(ticket) {
+            self.walking = None;
+        }
+        if self.walked.is_none_or(|w| ticket > w) {
+            self.files = Some(files);
+            self.walked = Some(ticket);
+        }
+    }
 }
 
 impl Tree {
@@ -266,7 +316,7 @@ impl Tree {
 
     fn push_matches(&self, rows: &mut Vec<FileRow>) {
         let words = filter_words(&self.filter);
-        let Some(all) = &self.all else { return };
+        let Some(all) = self.all.files() else { return };
         // The matching files, grouped under their folders (folders first, as in the tree).
         #[derive(Default)]
         struct Node {
@@ -381,14 +431,45 @@ mod tests {
         let tmp = tree_on_disk();
         let root = tmp.path().to_path_buf();
         let mut tree = Tree::new(root.clone());
-        tree.all = Some(all_files(&root));
-        assert!(!tree.all.as_ref().unwrap().iter().any(|p| p.starts_with("target")), "ignored files aren't searched");
+        let ticket = tree.all.start().unwrap();
+        tree.all.walked(ticket, all_files(&root));
+        assert!(!tree.all.files().unwrap().iter().any(|p| p.starts_with("target")), "ignored files aren't searched");
         tree.filter = "inner RS".into();
         assert_eq!(names(&tree.rows()), ["src/main/inner/", "  app.rs", "  lib.rs"]);
         tree.filter = "guide".into();
         assert_eq!(names(&tree.rows()), ["docs/", "  guide.md"]);
         tree.filter = "nothing-like-this".into();
         assert!(tree.rows().is_empty());
+    }
+
+    #[test]
+    fn searches_walk_again_after_changes_and_keep_the_newest_walk() {
+        let files = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+        let mut all = AllFiles::default();
+        assert_eq!(all.files(), None);
+        let first = all.start().expect("nothing walked yet");
+        assert_eq!(all.start(), None, "one walk at a time for the same folder");
+        all.walked(first, files(&["a"]));
+        assert_eq!(all.start(), None, "up to date");
+
+        // A file is added while nothing searches: the next search walks again, and shows the
+        // old files until that walk is in.
+        all.changed();
+        let second = all.start().expect("out of date");
+        assert_eq!(all.files(), Some(&files(&["a"])[..]));
+        all.walked(second, files(&["a", "b"]));
+        assert_eq!(all.files(), Some(&files(&["a", "b"])[..]));
+
+        // A change while a walk runs: that walk may have missed it, so another starts; if the
+        // older one finishes last, it's dropped.
+        all.changed();
+        let third = all.start().unwrap();
+        all.changed();
+        let fourth = all.start().expect("the running walk may have missed this change");
+        all.walked(fourth, files(&["a", "b", "c", "d"]));
+        all.walked(third, files(&["a", "b", "c"]));
+        assert_eq!(all.files(), Some(&files(&["a", "b", "c", "d"])[..]));
+        assert_eq!(all.start(), None);
     }
 
     #[test]

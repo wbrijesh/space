@@ -151,11 +151,11 @@ const MATCHES_MAX: usize = 50;
 impl Launcher {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<SpaceApp>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search files"));
-        let sub = cx.subscribe_in(&search, window, |this, input, e: &InputEvent, _, cx| {
+        // The rows follow the search as they show (`launcher_rows`).
+        let sub = cx.subscribe_in(&search, window, |this, _, e: &InputEvent, _, cx| {
             if matches!(e, InputEvent::Change) {
                 this.launcher.selected = 0;
-                let text = input.read(cx).value().to_string();
-                this.launcher_search(text, cx);
+                cx.notify();
             }
         });
         Self { search, selected: 0, _sub: sub }
@@ -321,16 +321,6 @@ impl SpaceApp {
         }
     }
 
-    /// The search changed: search every file under the folder (once walked).
-    fn launcher_search(&mut self, text: String, cx: &mut Context<Self>) {
-        let Some(key) = self.selected else { return };
-        let walk = !text.trim().is_empty() && self.files_tree_for(key, cx).is_some_and(|t| t.all.is_none());
-        if walk {
-            self.walk_all(key, cx);
-        }
-        cx.notify();
-    }
-
     /// The launcher's rows, in order, with what each opens; or a note in their place.
     #[allow(clippy::type_complexity)]
     fn launcher_rows(&mut self, key: u64, window: &mut Window, cx: &mut Context<Self>) -> (Vec<(Option<&'static str>, Vec<(Pick, LauncherRow)>)>, Option<SharedString>) {
@@ -345,9 +335,8 @@ impl SpaceApp {
             LauncherRow::new(Icon::new(file_icon(&name)), name, Rc::new(|_, _| {})).detail(dir)
         };
         if !words.is_empty() {
-            let Some(tree) = self.file_trees.get(&key) else { return (Vec::new(), Some("No folder".into())) };
-            let Some(all) = &tree.all else { return (Vec::new(), Some("Searching…".into())) };
-            let root = tree.root.clone();
+            let Some(root) = root else { return (Vec::new(), Some("No folder".into())) };
+            let Some(all) = self.search_files(key, cx) else { return (Vec::new(), Some("Searching…".into())) };
             let rows: Vec<_> = all
                 .iter()
                 .filter(|p| crate::files::matches(p, &words))
@@ -386,7 +375,8 @@ impl SpaceApp {
         let recent: Vec<_> = self
             .recent_files
             .get(&key)
-            .map(|r| r.iter().map(|p| row(Pick::File(p.clone()), file_row(p, root.as_deref()))).collect())
+            // Not those deleted since.
+            .map(|r| r.iter().filter(|p| p.is_file()).map(|p| row(Pick::File(p.clone()), file_row(p, root.as_deref()))).collect())
             .unwrap_or_default();
         (vec![(None, open), (Some("Side chats"), sides), (Some("Recent"), recent)], None)
     }
