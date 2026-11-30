@@ -1,7 +1,7 @@
 // The thread list, as the Mac's sidebar has it: pinned first, then by date, done ones folded
 // away under Done. A new thread starts in one of the folders threads worked in.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type * as P from "../generated";
 import { macs } from "../macs";
@@ -9,12 +9,19 @@ import { store, useStore } from "../store";
 import { Icon, Spinner } from "./icons";
 import { ScrollArea } from "./ScrollArea";
 import { Sheet } from "./Sheet";
+import { ThreadMenu } from "./Thread";
+
+/** How long a press is held before it's a long press (as iOS's context menus). */
+const LONG_PRESS = 450;
+/** A finger that moves this far is scrolling, not pressing. */
+const SLOP = 10;
 
 export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPair: () => void }) {
   const s = useStore();
   const [doneOpen, setDoneOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [macsOpen, setMacsOpen] = useState(false);
+  const [menuFor, setMenuFor] = useState<P.ThreadRow | null>(null);
   const macName = s.status.kind === "live" ? s.status.macName : s.mac?.name;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -44,7 +51,7 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
         {s.list && (
           <div className="mx-auto max-w-3xl px-2 py-2">
             {s.list.open.map((r, i) => (
-              <Row key={r.id} row={r} first={i === 0} onOpen={onOpen} />
+              <Row key={r.id} row={r} first={i === 0} onOpen={onOpen} onMenu={setMenuFor} />
             ))}
             {s.list.done.length > 0 && (
               <>
@@ -52,7 +59,7 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
                   Done <span className="text-ink-3">{s.list.done.length}</span>
                   <Icon name="right" size={14} className={`ml-auto transition-transform ${doneOpen ? "rotate-90" : ""}`} />
                 </button>
-                {doneOpen && s.list.done.map((r, i) => <Row key={r.id} row={r} first={i === 0} onOpen={onOpen} dim />)}
+                {doneOpen && s.list.done.map((r, i) => <Row key={r.id} row={r} first={i === 0} onOpen={onOpen} onMenu={setMenuFor} dim />)}
               </>
             )}
           </div>
@@ -68,15 +75,71 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
         />
       )}
       {macsOpen && <Macs onClose={() => setMacsOpen(false)} onPair={onPair} />}
+      {menuFor && (
+        <ThreadMenu head={{ id: menuFor.id, title: menuFor.title, pinned: menuFor.pinned, done: menuFor.doneMs !== null }} onClose={() => setMenuFor(null)} />
+      )}
     </div>
   );
 }
 
-function Row({ row: r, first, onOpen, dim = false }: { row: P.ThreadRow; first: boolean; onOpen: (id: string) => void; dim?: boolean }) {
+/** A press held still for [`LONG_PRESS`] calls `onLong` (and the tap that ends it does nothing);
+ * a right click does too. */
+function useLongPress(onLong: () => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const cancel = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  return {
+    fired,
+    handlers: {
+      onTouchStart: (e: React.TouchEvent) => {
+        const t = e.touches[0];
+        fired.current = false;
+        start.current = t ? { x: t.clientX, y: t.clientY } : null;
+        cancel();
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          fired.current = true;
+          onLong();
+        }, LONG_PRESS);
+      },
+      onTouchMove: (e: React.TouchEvent) => {
+        const t = e.touches[0];
+        if (t && start.current && Math.hypot(t.clientX - start.current.x, t.clientY - start.current.y) > SLOP) cancel();
+      },
+      onTouchEnd: (e: React.TouchEvent) => {
+        cancel();
+        // No tap after a long press: it would land on the menu that just opened.
+        if (fired.current) e.preventDefault();
+      },
+      onTouchCancel: cancel,
+      onContextMenu: (e: React.MouseEvent) => {
+        e.preventDefault();
+        cancel();
+        fired.current = true;
+        onLong();
+      },
+    },
+  };
+}
+
+function Row({ row: r, first, onOpen, onMenu, dim = false }: { row: P.ThreadRow; first: boolean; onOpen: (id: string) => void; onMenu: (row: P.ThreadRow) => void; dim?: boolean }) {
+  const press = useLongPress(() => onMenu(r));
   return (
     <>
       {r.header && <div className={`px-3 pb-1 text-[12px] text-ink-3 ${first ? "pt-1" : "pt-4"}`}>{r.header}</div>}
-      <button className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left active:bg-surface" onClick={() => onOpen(r.id)}>
+      <button
+        className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left active:bg-surface"
+        {...press.handlers}
+        onClick={() => {
+          // The tap that ended a long press doesn't open the thread.
+          if (press.fired.current) press.fired.current = false;
+          else onOpen(r.id);
+        }}
+      >
         <div className="min-w-0 flex-1">
           <div className={`truncate text-[15.5px] ${dim ? "text-ink-2" : ""}`}>{r.title}</div>
           <div className="truncate text-[12.5px] text-ink-3">{r.projectName}</div>

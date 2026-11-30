@@ -32,6 +32,11 @@ html, body { overflow: hidden; overscroll-behavior: none; }
 body { font-family: var(--font-sans); font-size: 15px; -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 ::selection { background: #2f7cf655; }
+/* Like a native app: the app's own chrome (lists, headers, buttons, sheets) isn't text to select,
+   and a long press doesn't bring up iOS's callout. What a thread says (.selectable) and what you
+   type are. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.selectable, input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 
 /* The app fills what the keyboard leaves (see ui/viewport.ts): fixed to the visual viewport. */
 .app { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-height, 100dvh); display: flex;

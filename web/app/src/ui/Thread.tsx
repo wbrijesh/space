@@ -57,7 +57,7 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
       </header>
 
       <ScrollArea ref={scroller} onScroll={onScroll} className="min-h-0 flex-1">
-        <div className="mx-auto max-w-3xl px-4 pb-6 pt-4">
+        <div className="selectable mx-auto max-w-3xl px-4 pb-6 pt-4">
           {!view && !s.openError && (
             <div className="flex justify-center py-16 text-ink-3">
               <Spinner size={20} />
@@ -282,7 +282,11 @@ function Composer({ id, head }: { id: string; head: P.ThreadHead }) {
   );
 }
 
-function ThreadMenu({ head, onClose, onDone }: { head: P.ThreadHead; onClose: () => void; onDone: () => void }) {
+/** What the menu needs of a thread: the list's rows don't say its model and effort. */
+export type MenuThread = Pick<P.ThreadHead, "id" | "title" | "pinned" | "done"> & Partial<Pick<P.ThreadHead, "model" | "effort">>;
+
+/** A thread's actions: from its header in the thread, or a long press on its row in the list. */
+export function ThreadMenu({ head, onClose, onDone }: { head: MenuThread; onClose: () => void; onDone?: () => void }) {
   const status = useStore().status;
   const offer = status.kind === "live" ? status.agent : null;
   const [page, setPage] = useState<"main" | "model" | "effort">("main");
@@ -336,7 +340,7 @@ function ThreadMenu({ head, onClose, onDone }: { head: P.ThreadHead; onClose: ()
             () => {
               store.update({ threadId: head.id, done: true });
               onClose();
-              onDone();
+              onDone?.();
             },
             true,
           )}
