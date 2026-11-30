@@ -1,6 +1,7 @@
 // The app: pairing until there's a Mac, then its threads and the thread you open. What the
 // connection is doing shows at the top when it matters: reconnecting (what's shown stays, as
-// it was), the Mac not answering, a newer Space waiting on the Mac.
+// it was), the Mac not answering, a newer Space on the Mac (which can be switched to from here,
+// ui/Update.tsx), the Mac switching to it.
 
 import { useEffect, useState } from "react";
 
@@ -10,6 +11,7 @@ import { store, useStore } from "../store";
 import { AddToHomeScreen, Pair, inIosBrowser } from "./Pair";
 import { Thread } from "./Thread";
 import { Threads } from "./Threads";
+import { UpdateBar, UpdateSheet, switchingNow, updateLine } from "./Update";
 
 /** The Mac's protocol, when the loader found no build for it (`/p/<latest>/?mac=N`). */
 const otherProtocol = Number(new URLSearchParams(location.search).get("mac")) || null;
@@ -71,6 +73,7 @@ export function App() {
     <>
       <ConnectionBar />
       {s.openId ? <Thread key={s.openId} id={s.openId} onBack={back} /> : <Threads onOpen={open} onPair={() => setPairing(true)} />}
+      {s.updateOpen && <UpdateSheet s={s} />}
       {s.notice && (
         <button className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-30 rounded-xl border border-line bg-surface-2 px-4 py-3 text-left text-[14px] shadow-lg" onClick={() => store.clearNotice()}>
           {s.notice}
@@ -89,6 +92,9 @@ function ConnectionBar() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [st.kind]);
+  // Switching, the Mac doesn't answer for a while: that's expected, and said instead.
+  const update = updateLine(s);
+  if (update && (st.kind === "live" || switchingNow(s))) return <UpdateBar line={update} />;
   let text: string | null = null;
   let tone = "bg-surface-2 text-ink-2";
   if (st.kind === "connecting" && s.list) text = "Reconnecting…";
@@ -100,7 +106,6 @@ function ConnectionBar() {
       tone = "bg-warn/15 text-warn";
     }
   }
-  if (st.kind === "live" && st.updateReady) text = "A newer Space is ready on your computer.";
   if (!text) return null;
   return (
     <button className={`safe-top shrink-0 px-4 pb-2 text-left text-[13px] ${tone}`} onClick={() => store.wake()}>

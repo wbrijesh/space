@@ -313,3 +313,62 @@ async fn a_message_sent_while_a_turn_runs_waits_and_stop_gives_it_back() {
     assert!(view.blocks.iter().any(|b| matches!(b, Block::Divider { note, .. } if note == "Stopped")), "{:#?}", view.blocks);
     server.host().shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_sees_a_new_build_and_switches_to_it() {
+    use space_core::remote::{Update, UpdateKind, UpdateStage};
+    let (server, port, code, _tmp) = server(r#"{"turns": []}"#).await;
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    {
+        let asked = asked.clone();
+        server.on_apply(move |a| asked.lock().unwrap().push(a));
+    }
+    let ready = |version: &str| Update { version: version.into(), stage: UpdateStage::Ready, kind: Some(UpdateKind::Server), waiting_for_idle: false, error: None };
+    server.set_update(Some(ready("aaaaaaa")));
+
+    // Signing in says what's ready.
+    let mut phone = Phone::new(port).await;
+    let paired = phone.call("pair", json!({ "code": code, "deviceName": "iPhone" })).await.unwrap();
+    let signed = phone.call("signIn", json!({ "token": paired["token"] })).await.unwrap();
+    assert_eq!(signed["update"]["version"], "aaaaaaa");
+    assert_eq!(signed["update"]["stage"], "ready");
+    assert_eq!(signed["update"]["kind"], "server");
+    assert_eq!(signed["update"]["working"], 0);
+
+    // A newer build comes: the phone is told.
+    server.set_update(Some(ready("bbbbbbb")));
+    let note = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let m = recv(&mut phone.ws).await;
+            if m["method"] == "updateChanged" {
+                return m;
+            }
+        }
+    })
+    .await
+    .expect("told of the new build");
+    assert_eq!(note["params"]["update"]["version"], "bbbbbbb");
+
+    // Only the build the phone showed is switched to (one sent again after a switch does nothing).
+    let stale = phone.call("applyUpdate", json!({ "version": "aaaaaaa", "whenIdle": false })).await.unwrap_err();
+    assert_eq!(stale.0, -32014, "{stale:?}");
+    assert!(asked.lock().unwrap().is_empty());
+    phone.call("applyUpdate", json!({ "version": "bbbbbbb", "whenIdle": true })).await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), vec![space_server::Apply { when_idle: true, from_phone: true }]);
+
+    // Switching: the phone is told before the connection drops.
+    server.mobile().unwrap().switching(Some("bbbbbbb".into()));
+    let note = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let m = recv(&mut phone.ws).await;
+            if m["method"] == "updateChanged" {
+                return m;
+            }
+        }
+    })
+    .await
+    .expect("told of the switch");
+    assert_eq!(note["params"]["update"]["stage"], "switching");
+    assert!(server.mobile().unwrap().phone_signed_in());
+    server.host().shutdown();
+}

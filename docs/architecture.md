@@ -326,7 +326,8 @@ Mobile, only Space's own entry) passes to the server on `127.0.0.1`. The server'
   loads the build made for it (each protocol's build is kept, under `/p/<N>/`);
 - then JSON-RPC with named params: pair (a five-minute, single-use code from Settings) or sign in
   (the token pairing gave; the Mac keeps its hash), the thread list, a thread's view, and send,
-  stop, unqueue, answer, pin, rename, done, model and effort, new threads.
+  stop, unqueue, answer, pin, rename, done, model and effort, new threads, and switching the Mac
+  to its new build (protocol 3; see [self-hosting.md](self-hosting.md)).
 
 The server works a thread's view out with the app's own rules (`space_core::sections` and
 `format`), and sends each change as the blocks from the first that changed (or the text a reply

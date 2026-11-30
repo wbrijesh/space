@@ -11,9 +11,15 @@
 //!
 //! A new app that doesn't come up goes back to the one before; a new server that keeps failing,
 //! the keeper replaces with the one before. The running build and the one before it are kept.
+//!
+//! A phone can switch too ([`crate::mobile`]). Away from the Mac, a new server that runs but that
+//! no phone can reach would leave you stranded, so a switch a phone asked for is written down
+//! ([`PHONE_CHECK`]) and the new server goes back to the build before unless a phone signs in to
+//! it within [`PHONE_GRACE`].
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -22,7 +28,7 @@ use space_core::build_info::{self, Build};
 use space_core::remote::{Components, Update, UpdateKind, UpdateStage};
 use space_keeper::{KeeperClient, ServerCommand};
 
-use crate::Server;
+use crate::{Apply, Server};
 
 /// How often the checkout is looked at for a new commit.
 const WATCH_EVERY: Duration = Duration::from_secs(3);
@@ -33,6 +39,28 @@ const RELEASES_EVERY: Duration = Duration::from_secs(3 * 3600);
 const RELEASES: &str = "https://api.github.com/repos/wbrijesh/space/releases/latest";
 /// How long a relaunched app has to come up before the one before it comes back.
 const APP_GRACE: Duration = Duration::from_secs(25);
+/// How long after a switch a phone asked for one has to sign in before Space goes back.
+pub const PHONE_GRACE: Duration = Duration::from_secs(5 * 60);
+/// In `builds/`: a switch a phone asked for, until a phone signs in to the new server.
+const PHONE_CHECK: &str = "phone-check.json";
+/// In `builds/`: the last build gone back from because no phone reached it.
+const WENT_BACK: &str = "went-back.json";
+
+/// A switch a phone asked for ([`PHONE_CHECK`]).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct PhoneCheck {
+    /// The build switched to.
+    version: String,
+    /// The `Space.app` switched from.
+    previous: PathBuf,
+}
+
+/// A build gone back from ([`WENT_BACK`]): it can still be switched to, with why it was left.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct WentBack {
+    version: String,
+    why: String,
+}
 
 /// A build ready to switch to.
 #[derive(Debug, Clone)]
@@ -54,6 +82,8 @@ pub struct Updater {
     running_components: Option<Components>,
     staged: Mutex<Option<Staged>>,
     applying: Mutex<bool>,
+    /// Restart now: stop waiting for threads to finish.
+    hurry: AtomicBool,
 }
 
 impl Updater {
@@ -67,6 +97,7 @@ impl Updater {
             server_args,
             staged: Mutex::new(None),
             applying: Mutex::new(false),
+            hurry: AtomicBool::new(false),
         })
     }
 
@@ -184,7 +215,9 @@ impl Updater {
 
     fn ready(&self, staged: Staged) {
         tracing::info!("Space {} is ready ({:?})", staged.version, staged.kind);
-        self.set(Some(Update { version: staged.version.clone(), stage: UpdateStage::Ready, kind: Some(staged.kind), waiting_for_idle: false, error: None }));
+        // Gone back from once: offered again, with why.
+        let error = read_json::<WentBack>(&self.builds().join(WENT_BACK)).filter(|w| w.version == staged.version).map(|w| w.why);
+        self.set(Some(Update { version: staged.version.clone(), stage: UpdateStage::Ready, kind: Some(staged.kind), waiting_for_idle: false, error }));
         *self.staged.lock().unwrap() = Some(staged);
         self.clean_old_builds();
     }
@@ -242,19 +275,23 @@ impl Updater {
     }
 
     /// Switch to the staged build: now, or (an Agent update with `when_idle`) once no thread
-    /// is working.
-    pub async fn apply(self: Arc<Self>, when_idle: bool) {
+    /// is working. Asked again while waiting, without `when_idle`, it stops waiting.
+    pub async fn apply(self: Arc<Self>, apply: Apply) {
         let Some(staged) = self.staged.lock().unwrap().clone() else { return };
         {
             let mut applying = self.applying.lock().unwrap();
             if *applying {
+                if !apply.when_idle {
+                    self.hurry.store(true, Ordering::SeqCst);
+                }
                 return;
             }
             *applying = true;
         }
-        if staged.kind == UpdateKind::Agent && when_idle {
+        self.hurry.store(false, Ordering::SeqCst);
+        if staged.kind == UpdateKind::Agent && apply.when_idle {
             let mut waiting = false;
-            while self.server.working() > 0 {
+            while self.server.working() > 0 && !self.hurry.load(Ordering::SeqCst) {
                 if !waiting {
                     waiting = true;
                     self.set(Some(Update { version: staged.version.clone(), stage: UpdateStage::Ready, kind: Some(staged.kind), waiting_for_idle: true, error: None }));
@@ -262,11 +299,85 @@ impl Updater {
                 tokio::time::sleep(Duration::from_millis(500)).await;
             }
         }
+        let check = self.builds().join(PHONE_CHECK);
+        // Only a new server can leave a phone unable to reach it.
+        if apply.from_phone
+            && staged.kind != UpdateKind::App
+            && let Some(previous) = running_bundle()
+        {
+            write_json(&check, &PhoneCheck { version: staged.version.clone(), previous });
+        }
+        if let Some(hub) = self.server.mobile()
+            && staged.kind != UpdateKind::App
+        {
+            // Phones are told before the connection drops (it goes out within the coalescing).
+            hub.switching(Some(staged.version.clone()));
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
         if let Err(e) = self.switch(&staged).await {
             tracing::warn!("switching to {}: {e:#}", staged.version);
+            let _ = std::fs::remove_file(&check);
+            if let Some(hub) = self.server.mobile() {
+                hub.switching(None);
+            }
             *self.applying.lock().unwrap() = false;
             self.set(Some(Update { version: staged.version, stage: UpdateStage::Failed, kind: Some(staged.kind), waiting_for_idle: false, error: Some(format!("{e:#}")) }));
         }
+    }
+
+    /// Started with the server: if a phone asked for the switch to this build, a phone has to
+    /// sign in within [`PHONE_GRACE`], or Space goes back to the build before.
+    pub async fn check_phone_returns(self: Arc<Self>) {
+        let file = self.builds().join(PHONE_CHECK);
+        let Some(check) = read_json::<PhoneCheck>(&file) else { return };
+        if check.version != self.running.version {
+            // This isn't the build switched to (the keeper went back already, or the switch failed).
+            let _ = std::fs::remove_file(&file);
+            return;
+        }
+        tracing::info!("a phone switched to Space {}: waiting for a phone to sign in", check.version);
+        let deadline = tokio::time::Instant::now() + PHONE_GRACE;
+        while tokio::time::Instant::now() < deadline {
+            if self.server.mobile().is_some_and(|h| h.phone_signed_in()) {
+                tracing::info!("a phone signed in to Space {}", check.version);
+                let _ = std::fs::remove_file(&file);
+                return;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        let _ = std::fs::remove_file(&file);
+        let Some(staged) = self.staged_from(&check.previous) else {
+            tracing::warn!("no phone reached Space {}, and the build before ({}) isn't there", check.version, check.previous.display());
+            return;
+        };
+        let why = format!(
+            "A phone switched to Space {}, but no phone reached it within {} minutes, so Space went back to {}. See ~/.space/logs/server.log.",
+            check.version,
+            PHONE_GRACE.as_secs() / 60,
+            staged.version
+        );
+        tracing::warn!("{why}");
+        write_json(&self.builds().join(WENT_BACK), &WentBack { version: check.version.clone(), why });
+        *self.staged.lock().unwrap() = Some(staged.clone());
+        *self.applying.lock().unwrap() = true;
+        if let Err(e) = self.switch(&staged).await {
+            tracing::warn!("going back to {}: {e:#}", staged.version);
+            *self.applying.lock().unwrap() = false;
+        }
+    }
+
+    /// An already staged build, to switch to (going back to it).
+    fn staged_from(&self, app: &Path) -> Option<Staged> {
+        if !app.join("Contents/MacOS/Space").is_file() {
+            return None;
+        }
+        let version = app.parent()?.file_name()?.to_string_lossy().into_owned();
+        let components: Option<Components> = read_json(&app.join("Contents/Resources/components.json"));
+        let kind = match &components {
+            Some(c) => c.kind_from(self.running_components.as_ref()).unwrap_or(UpdateKind::App),
+            None => UpdateKind::Agent,
+        };
+        Some(Staged { version, app: app.to_path_buf(), components, kind })
     }
 
     async fn switch(&self, staged: &Staged) -> Result<()> {
@@ -413,6 +524,16 @@ pub fn running_bundle() -> Option<PathBuf> {
 fn running_components() -> Option<Components> {
     let app = running_bundle()?;
     serde_json::from_slice(&std::fs::read(app.join("Contents/Resources/components.json")).ok()?).ok()
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+fn write_json(path: &Path, value: &impl serde::Serialize) {
+    if let Err(e) = serde_json::to_vec_pretty(value).map_err(std::io::Error::other).and_then(|b| std::fs::write(path, b)) {
+        tracing::warn!("writing {}: {e}", path.display());
+    }
 }
 
 /// The build that ran before the last switch.

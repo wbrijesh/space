@@ -74,6 +74,8 @@ pub struct Hub {
     /// What the agent last said it offers.
     models: Mutex<Vec<ModelInfo>>,
     efforts: Mutex<Vec<String>>,
+    /// The build the Mac is switching to now (phones are told before the connection drops).
+    switching: Mutex<Option<String>>,
 }
 
 impl Hub {
@@ -99,6 +101,7 @@ impl Hub {
             attachments: attachments::Attachments::new(space_dir),
             models: Mutex::new(Vec::new()),
             efforts: Mutex::new(Vec::new()),
+            switching: Mutex::new(None),
         });
         let enabled = hub.devices.lock().unwrap().saved.enabled;
         let h = hub.clone();
@@ -334,6 +337,50 @@ impl Hub {
         self.conns.lock().unwrap().iter().flat_map(|c| c.open_threads()).collect()
     }
 
+    /// A phone is connected and signed in now.
+    pub fn phone_signed_in(&self) -> bool {
+        self.conns.lock().unwrap().iter().any(|c| c.signed_in())
+    }
+
+    /// The new build changed: phones get it again.
+    pub fn update_changed(&self) {
+        for c in self.conns.lock().unwrap().iter() {
+            c.update_changed();
+        }
+    }
+
+    /// The Mac is switching to `version` now (`None`: the switch failed).
+    pub fn switching(&self, version: Option<String>) {
+        *self.switching.lock().unwrap() = version;
+        self.update_changed();
+    }
+
+    /// The new build, as phones are shown it.
+    pub(crate) fn mac_update(&self) -> Option<space_mobile::protocol::MacUpdate> {
+        use space_core::remote::{UpdateKind as K, UpdateStage as S};
+        use space_mobile::protocol::{MacUpdate, UpdateKind, UpdateStage};
+        let server = self.server()?;
+        let update = server.update()?;
+        let switching = self.switching.lock().unwrap().as_deref() == Some(update.version.as_str());
+        Some(MacUpdate {
+            stage: match update.stage {
+                _ if switching => UpdateStage::Switching,
+                S::Getting => UpdateStage::Getting,
+                S::Ready => UpdateStage::Ready,
+                S::Failed => UpdateStage::Failed,
+            },
+            kind: update.kind.map(|k| match k {
+                K::App => UpdateKind::App,
+                K::Server => UpdateKind::Server,
+                K::Agent => UpdateKind::Agent,
+            }),
+            waiting_for_idle: update.waiting_for_idle,
+            working: server.working() as u32,
+            error: update.error,
+            version: update.version,
+        })
+    }
+
     /// A permission request waits in session `id`.
     pub fn waiting_in(&self, session_id: &str) -> bool {
         self.waiting.lock().unwrap().get(session_id).is_some_and(|w| !w.is_empty())
@@ -391,6 +438,8 @@ impl Hub {
     pub fn list_changed(&self) {
         for c in self.conns.lock().unwrap().iter() {
             c.list_changed();
+            // A turn starting or ending changes what an Agent update would stop.
+            c.update_changed();
         }
     }
 

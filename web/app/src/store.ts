@@ -20,6 +20,33 @@ export interface Outgoing {
   failed: string | null;
 }
 
+/** The Mac is switching to `version` (from `from`) since `since` (ms): kept on the phone, since a
+ * new protocol reloads the page (the loader picks the build for it). */
+export interface Switching {
+  host: string;
+  version: string;
+  from: string;
+  since: number;
+}
+
+const SWITCHING = "space.switching";
+/** Past this, a switch is over whatever happened (the Mac goes back after 5 minutes). */
+export const SWITCH_LIMIT = 7 * 60 * 1000;
+
+function readSwitching(): Switching | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SWITCHING) ?? "null") as Switching | null;
+    return s && Date.now() - s.since < SWITCH_LIMIT ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepSwitching(s: Switching | null) {
+  if (s) localStorage.setItem(SWITCHING, JSON.stringify(s));
+  else localStorage.removeItem(SWITCHING);
+}
+
 export interface State {
   mac: Mac | null;
   status: Status;
@@ -32,6 +59,12 @@ export interface State {
   outgoing: Record<string, Outgoing[]>;
   /** A short message about something that didn't work. */
   notice: string | null;
+  /** The Mac's new build, kept current while connected. */
+  update: P.MacUpdate | null;
+  /** The Mac is switching to a new build (the connection drops meanwhile). */
+  switching: Switching | null;
+  /** The update sheet is open. */
+  updateOpen: boolean;
 }
 
 export function applyChange(view: P.ThreadView, change: P.ViewChange): P.ThreadView {
@@ -61,7 +94,19 @@ export function shownIds(view: P.ThreadView): Set<string> {
 const offset = () => -new Date().getTimezoneOffset();
 
 class Store {
-  private state: State = { mac: null, status: { kind: "connecting" }, list: null, openId: null, view: null, openError: null, outgoing: {}, notice: null };
+  private state: State = {
+    mac: null,
+    status: { kind: "connecting" },
+    list: null,
+    openId: null,
+    view: null,
+    openError: null,
+    outgoing: {},
+    notice: null,
+    update: null,
+    switching: readSwitching(),
+    updateOpen: false,
+  };
   private listeners = new Set<() => void>();
   conn: Connection | null = null;
   private unsubscribe: (() => void)[] = [];
@@ -81,7 +126,7 @@ class Store {
   /** Connect to the Mac in use (or `mac`). */
   connect(mac: Mac | null = currentMac()) {
     this.disconnect();
-    this.set({ mac, list: null, view: null, openError: null, status: { kind: "connecting" } });
+    this.set({ mac, list: null, view: null, openError: null, status: { kind: "connecting" }, update: null });
     if (!mac) return;
     const conn = new Connection({
       url: socketUrl(mac.host),
@@ -94,7 +139,10 @@ class Store {
       conn.onStatus((status) => {
         const wasLive = this.state.status.kind === "live";
         this.set({ status });
-        if (status.kind === "live" && !wasLive) this.refresh();
+        if (status.kind === "live" && !wasLive) {
+          this.setUpdate(status.update, status.build);
+          this.refresh();
+        }
         if (status.kind === "live" && status.macName !== mac.name) saveMac({ ...mac, name: status.macName });
       }),
       conn.onNotification((method, params) => this.note(method, params)),
@@ -149,7 +197,10 @@ class Store {
   }
 
   private note(method: string, params: unknown) {
-    if (method === P.THREADS_CHANGED) {
+    if (method === P.UPDATE_CHANGED) {
+      const st = this.state.status;
+      if (st.kind === "live") this.setUpdate((params as P.UpdateChanged).update, st.build);
+    } else if (method === P.THREADS_CHANGED) {
       this.set({ list: params as P.ThreadList });
     } else if (method === P.THREAD_CHANGED) {
       const { threadId, change } = params as P.ThreadChanged;
@@ -250,6 +301,37 @@ class Store {
 
   configure(params: P.ConfigureParams) {
     this.call(P.CONFIGURE, params).catch((e) => this.notify(e));
+  }
+
+  /** What the Mac says of its new build, running `build`: a switch begins or is over. */
+  private setUpdate(update: P.MacUpdate | null, build: string) {
+    const host = this.state.mac?.host ?? "";
+    let switching = this.state.switching?.host === host ? this.state.switching : null;
+    let notice = this.state.notice;
+    if (update?.stage === "switching" && switching?.version !== update.version) {
+      switching = { host, version: update.version, from: build, since: Date.now() };
+    } else if (switching && update?.stage !== "switching") {
+      // Back: on the new build, or not (it failed, or went back; the update says why).
+      if (build === switching.version) notice = `Now on Space ${build}.`;
+      switching = null;
+    }
+    if (switching !== this.state.switching) keepSwitching(switching);
+    const updateOpen = this.state.updateOpen && (update !== null || switching !== null);
+    this.set({ update, switching, notice, updateOpen });
+  }
+
+  showUpdate(open: boolean) {
+    this.set({ updateOpen: open });
+  }
+
+  /** Switch the Mac to `version`: now, or (an Agent update) once no thread is working. */
+  applyUpdate(version: string, whenIdle: boolean) {
+    this.call(P.APPLY_UPDATE, { version, whenIdle } satisfies P.ApplyUpdateParams).catch((e) => {
+      // Sent again after the switch (its answer was lost): it went through.
+      const st = this.state.status;
+      if (e instanceof RpcError && e.code === P.CANT_NOW && st.kind === "live" && st.build === version) return;
+      this.notify(e);
+    });
   }
 
   notify(e: unknown) {

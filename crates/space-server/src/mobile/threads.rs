@@ -100,6 +100,7 @@ impl Hub {
             p::CONFIGURE => ok(self.configure(args(params)?).await?),
             p::PROJECTS => ok(self.projects().await),
             p::PING => ok(()),
+            p::APPLY_UPDATE => ok(self.apply_update(args(params)?)?),
             p::UPLOAD_START => {
                 let params: p::UploadStart = args(params)?;
                 self.meta(&params.thread_id).ok_or_else(|| no_thread(&params.thread_id))?;
@@ -146,7 +147,21 @@ impl Hub {
         *conn.device.lock().unwrap() = Some(device);
         self.touch();
         self.changed();
-        ok(p::SignedIn { mac_name: mac_name(), agent: self.offer() })
+        let update = self.mac_update();
+        conn.update_shown(update.clone());
+        ok(p::SignedIn { mac_name: mac_name(), agent: self.offer(), update })
+    }
+
+    /// Switch the Mac to its new build, if it's still the one the phone showed.
+    fn apply_update(&self, params: p::ApplyUpdateParams) -> Result<(), (i64, String)> {
+        let server = self.server().ok_or_else(|| cant("Space is quitting."))?;
+        let ready = self.mac_update().is_some_and(|u| u.version == params.version && u.stage == p::UpdateStage::Ready);
+        if !ready {
+            return Err(cant(format!("Space {} isn't ready to switch to any more.", params.version)));
+        }
+        tracing::info!("a phone asked to switch to Space {}", params.version);
+        server.apply_update(crate::Apply { when_idle: params.when_idle, from_phone: true });
+        Ok(())
     }
 
     fn offer(&self) -> p::AgentOffer {

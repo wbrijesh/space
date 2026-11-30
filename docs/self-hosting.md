@@ -36,7 +36,16 @@ and verified on 2026-11-28.
   | **Agent** | An agent, the keeper, the server↔agent protocol | "…Agents restart, so 2 working threads would stop." · Restart now · Restart when idle | Stops: now, or once no thread is working |
 
   An update is never applied by itself. × hides the notice until the update changes (a newer
-  build, a failure). The menu bar item offers the same choices.
+  build, a failure). The menu bar item offers the same choices, and so does a phone.
+- **From a phone.** The phone app shows the new build in a line at the top; tapping it opens a
+  sheet saying what switching costs, with the notice's choices (Restart when idle first when
+  threads are working). While the Mac switches, the line says so instead of "Can't reach", and
+  the app says "Now on Space …" when it's back.
+  - Away from the Mac, a new server that runs but that no phone can reach would strand you. So a
+    Server or Agent switch a phone asked for is written down (`builds/phone-check.json`), and the
+    new server goes back to the build before unless a phone signs in within 5 minutes. The build
+    gone back from is offered again, with why (`builds/went-back.json`).
+  - The phone names the build it showed, so a request sent again after the switch does nothing.
 - **A broken build doesn't strand you.**
   - A commit that doesn't build is never offered.
   - A new window that doesn't come up within 25 s brings back the one before, and the notice
@@ -210,6 +219,10 @@ be lost.
 | Tests | `crates/space-core/tests/keeper.rs` (takeover, handover), `crates/space-client/tests/remote.rs` (a turn outliving its app), `plugins/session-store/tests/store.rs` (saving, opening mid-turn) |
 
 ## Not done yet
+
+- **Checking a new window with the lid closed:** an App update a phone asks for relaunches the
+  window as from the notice; whether it comes up on a Mac with its lid closed (no display) is
+  untried. If it doesn't, the window before comes back after 25 s.
 
 - **Notifications while no app is open:** the server isn't an app bundle, so it can't post
   notifications; they're posted by the app.

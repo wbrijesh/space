@@ -54,6 +54,11 @@ pub const UPLOAD_FINISH: &str = "uploadFinish";
 /// thumbnail of a picture, or the whole of it).
 pub const FETCH: &str = "fetch";
 
+/// [`ApplyUpdateParams`] → `null`: switch the Mac to its new build ([`MacUpdate`]), as its
+/// update notice does. Refused ([`codes::CANT_NOW`]) unless that build is the one ready, so one
+/// sent again after the switch does nothing.
+pub const APPLY_UPDATE: &str = "applyUpdate";
+
 /// The most a chunk carries, before base64 (a message stays well under the 1 MB a connection
 /// takes).
 pub const CHUNK: u32 = 512 * 1024;
@@ -64,6 +69,9 @@ pub const CHUNK: u32 = 512 * 1024;
 pub const THREADS_CHANGED: &str = "threadsChanged";
 /// [`ThreadChanged`]: an open thread's view changed.
 pub const THREAD_CHANGED: &str = "threadChanged";
+/// [`UpdateChanged`]: the Mac's new build changed (found, ready, switching, failed, gone), or
+/// how many threads are working (what an Agent update would stop).
+pub const UPDATE_CHANGED: &str = "updateChanged";
 
 // ----- errors ------------------------------------------------------------------------------------
 
@@ -121,6 +129,71 @@ pub struct SignedIn {
     pub mac_name: String,
     /// What the agent offers, for the model and effort pickers.
     pub agent: AgentOffer,
+    /// The Mac's new build, if there is one ([`UPDATE_CHANGED`] follows it).
+    pub update: Option<MacUpdate>,
+}
+
+// ----- updates -----------------------------------------------------------------------------------
+
+/// A new build of Space on the Mac, as its update notice shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MacUpdate {
+    /// Its version ("e4f5a6b", or "0.1.9").
+    pub version: String,
+    pub stage: UpdateStage,
+    /// What switching to it costs (once ready).
+    pub kind: Option<UpdateKind>,
+    /// It waits for every thread to finish before restarting (Restart when idle).
+    pub waiting_for_idle: bool,
+    /// Threads working now: what an Agent update would stop.
+    pub working: u32,
+    /// Why it isn't ready (didn't build, or was switched to and went back).
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum UpdateStage {
+    /// Being built or downloaded.
+    Getting,
+    Ready,
+    /// The Mac is switching to it now: the connection drops, and comes back on the new build.
+    Switching,
+    Failed,
+}
+
+/// What switching costs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum UpdateKind {
+    /// Only the Mac's window relaunches. Nothing stops; phones stay connected.
+    App,
+    /// The server restarts. Nothing stops; phones reconnect.
+    Server,
+    /// Agents restart, so working threads stop (or it waits until none is working).
+    Agent,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ApplyUpdateParams {
+    /// [`MacUpdate::version`]: the build the phone showed.
+    pub version: String,
+    /// An Agent update: once no thread is working, instead of now. While it waits, `false`
+    /// restarts at once.
+    pub when_idle: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UpdateChanged {
+    pub update: Option<MacUpdate>,
 }
 
 /// The models and efforts the agent offers ([`ConfigureParams`] picks from them).

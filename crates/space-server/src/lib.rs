@@ -51,8 +51,8 @@ pub struct Server {
     update: Mutex<Option<remote::Update>>,
     /// Messages waiting for each session's turn to end.
     queues: Mutex<HashMap<String, Vec<Queued>>>,
-    /// What `server.apply_update` does (`true`: when idle).
-    on_apply: OnceLock<Box<dyn Fn(bool) + Send + Sync>>,
+    /// What `server.apply_update` (and a phone's `applyUpdate`) does.
+    on_apply: OnceLock<Box<dyn Fn(Apply) + Send + Sync>>,
     /// Space on your phone (a server that keeps a Space folder).
     pub(crate) mobile: OnceLock<Arc<mobile::Hub>>,
     /// One agent start at a time (an app's and a phone's at once would make two).
@@ -116,6 +116,15 @@ pub struct SavedSession {
     pub mode: String,
     #[serde(default)]
     pub queued: Vec<Queued>,
+}
+
+/// Switching to the new build, as asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Apply {
+    /// An Agent update: once no thread is working (while waiting, `false` restarts at once).
+    pub when_idle: bool,
+    /// A phone asked: the new server has to be reachable from a phone again, or Space goes back.
+    pub from_phone: bool,
 }
 
 /// How a server is set up.
@@ -380,11 +389,26 @@ impl Server {
         for conn in self.conns() {
             self.push_state(&conn);
         }
+        if let Some(hub) = self.mobile.get() {
+            hub.update_changed();
+        }
+    }
+
+    /// The new build, as the apps are shown it.
+    pub fn update(&self) -> Option<remote::Update> {
+        self.update.lock().unwrap().clone()
     }
 
     /// What `server.apply_update` does.
-    pub fn on_apply(&self, apply: impl Fn(bool) + Send + Sync + 'static) {
+    pub fn on_apply(&self, apply: impl Fn(Apply) + Send + Sync + 'static) {
         let _ = self.on_apply.set(Box::new(apply));
+    }
+
+    /// Switch to the new build (an app's update notice, or a phone).
+    pub fn apply_update(&self, apply: Apply) {
+        if let Some(f) = self.on_apply.get() {
+            f(apply);
+        }
     }
 
     /// How many apps are connected.
@@ -889,9 +913,7 @@ impl Server {
             }
             "server.apply_update" => {
                 let (when_idle,): (bool,) = args(params)?;
-                if let Some(apply) = self.on_apply.get() {
-                    apply(when_idle);
-                }
+                self.apply_update(Apply { when_idle, from_phone: false });
                 ok(())
             }
             "server.quit" => {

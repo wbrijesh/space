@@ -1,6 +1,6 @@
 // Generated from crates/space-mobile by `just mobile-protocol`. Do not edit: change the Rust types.
 
-export const MOBILE_PROTOCOL = 2;
+export const MOBILE_PROTOCOL = 3;
 export const HELLO = "hello";
 export const PAIR = "pair";
 export const SIGN_IN = "signIn";
@@ -20,11 +20,13 @@ export const UPLOAD_START = "uploadStart";
 export const UPLOAD_CHUNK = "uploadChunk";
 export const UPLOAD_FINISH = "uploadFinish";
 export const FETCH = "fetch";
+export const APPLY_UPDATE = "applyUpdate";
 export const CHUNK = 524288;
 export const NOT_ACCEPTED = -32016;
 export const LONG_PASTE = 4096;
 export const THREADS_CHANGED = "threadsChanged";
 export const THREAD_CHANGED = "threadChanged";
+export const UPDATE_CHANGED = "updateChanged";
 export const NOT_SIGNED_IN = -32010;
 export const BAD_CODE = -32011;
 export const UNKNOWN_DEVICE = -32012;
@@ -82,7 +84,11 @@ export type SignedIn = { macName: string,
 /**
  * What the agent offers, for the model and effort pickers.
  */
-agent: AgentOffer, };
+agent: AgentOffer, 
+/**
+ * The Mac's new build, if there is one ([`UPDATE_CHANGED`] follows it).
+ */
+update: MacUpdate | null, };
 
 /**
  * The models and efforts the agent offers ([`ConfigureParams`] picks from them).
@@ -99,6 +105,53 @@ export type Choice = { id: string,
  * As the Mac shows it ("Opus 5.5", "Medium").
  */
 label: string, };
+
+/**
+ * A new build of Space on the Mac, as its update notice shows it.
+ */
+
+export type MacUpdate = { 
+/**
+ * Its version ("e4f5a6b", or "0.1.9").
+ */
+version: string, stage: UpdateStage, 
+/**
+ * What switching to it costs (once ready).
+ */
+kind: UpdateKind | null, 
+/**
+ * It waits for every thread to finish before restarting (Restart when idle).
+ */
+waitingForIdle: boolean, 
+/**
+ * Threads working now: what an Agent update would stop.
+ */
+working: number, 
+/**
+ * Why it isn't ready (didn't build, or was switched to and went back).
+ */
+error: string | null, };
+
+export type UpdateStage = "getting" | "ready" | "switching" | "failed";
+
+/**
+ * What switching costs.
+ */
+
+export type UpdateKind = "app" | "server" | "agent";
+
+export type ApplyUpdateParams = { 
+/**
+ * [`MacUpdate::version`]: the build the phone showed.
+ */
+version: string, 
+/**
+ * An Agent update: once no thread is working, instead of now. While it waits, `false`
+ * restarts at once.
+ */
+whenIdle: boolean, };
+
+export type UpdateChanged = { update: MacUpdate | null, };
 
 export type ThreadsParams = { 
 /**

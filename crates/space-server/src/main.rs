@@ -13,7 +13,7 @@ use space_server::keeper_host::{self, Paths};
 use space_server::menubar::{Action, Menu};
 use space_core::remote::{UpdateKind, UpdateStage};
 use space_server::updates::Updater;
-use space_server::{Options, Server};
+use space_server::{Apply, Options, Server};
 use tokio::sync::mpsc;
 
 fn main() -> Result<()> {
@@ -82,11 +82,12 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
     let updater = Updater::new(server.clone(), keeper.clone(), space_dir.clone(), server_args);
     {
         let updater = updater.clone();
-        server.on_apply(move |when_idle| {
-            tokio::spawn(updater.clone().apply(when_idle));
+        server.on_apply(move |apply| {
+            tokio::spawn(updater.clone().apply(apply));
         });
     }
     tokio::spawn(updater.clone().watch());
+    tokio::spawn(updater.clone().check_phone_returns());
     // Stay Awake, as it was left.
     let mut awake = space_server::awake::Awake::default();
     awake.set(server.stay_awake());
@@ -100,10 +101,10 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
                     Action::OpenSpace => open_app(&space_dir),
                     Action::QuitServer => server.quit().await,
                     Action::UpdateWhenIdle => {
-                        tokio::spawn(updater.clone().apply(true));
+                        tokio::spawn(updater.clone().apply(Apply { when_idle: true, from_phone: false }));
                     }
                     Action::UpdateNow => {
-                        tokio::spawn(updater.clone().apply(false));
+                        tokio::spawn(updater.clone().apply(Apply { when_idle: false, from_phone: false }));
                     }
                     Action::StayAwake(on) => {
                         awake.set(on);

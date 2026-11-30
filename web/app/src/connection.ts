@@ -17,7 +17,8 @@ import * as P from "./generated";
 
 export type Status =
   | { kind: "connecting" }
-  | { kind: "live"; macName: string; agent: P.AgentOffer; build: string; updateReady: boolean }
+  /** `update`: the Mac's new build as signing in found it (the store follows it from there). */
+  | { kind: "live"; macName: string; agent: P.AgentOffer; build: string; update: P.MacUpdate | null }
   /** It can't be reached; trying again at `retryAt` (ms). */
   | { kind: "down"; since: number; retryAt: number }
   /** The Mac speaks another protocol than this build (and the loader has no build for it). */
@@ -212,7 +213,7 @@ export class Connection {
         if (gen !== this.generation) return;
         this.stage = "live";
         this.attempts = 0;
-        this.setStatus({ kind: "live", macName: signed.macName, agent: signed.agent, build: w.build, updateReady: w.updateReady });
+        this.setStatus({ kind: "live", macName: signed.macName, agent: signed.agent, build: w.build, update: signed.update });
         // What waited, and what was sent on the last socket without an answer.
         for (const id of [...this.pending.keys()].sort((a, b) => a - b)) this.send(id);
       },

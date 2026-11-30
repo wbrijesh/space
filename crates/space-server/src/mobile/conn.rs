@@ -49,6 +49,9 @@ pub struct Conn {
     /// Threads being opened: their events start at the host's marker.
     opening: Mutex<HashSet<String>>,
     list_dirty: AtomicBool,
+    /// The new build may have changed; and what the phone has of it (`None`: not signed in yet).
+    update_dirty: AtomicBool,
+    shown_update: Mutex<Option<Option<protocol::MacUpdate>>>,
     wake: Notify,
     closed: AtomicBool,
     close: Notify,
@@ -125,6 +128,16 @@ impl Conn {
         self.wake.notify_one();
     }
 
+    pub fn update_changed(&self) {
+        self.update_dirty.store(true, Ordering::SeqCst);
+        self.wake.notify_one();
+    }
+
+    /// Signed in with `update` shown: changes to it follow.
+    pub(super) fn update_shown(&self, update: Option<protocol::MacUpdate>) {
+        *self.shown_update.lock().unwrap() = Some(update);
+    }
+
     pub fn touch_thread(&self, thread: &str) {
         if let Some(open) = self.threads.lock().unwrap().get_mut(thread) {
             open.dirty = true;
@@ -185,6 +198,15 @@ impl Conn {
             && let Some(offset) = *self.offset.lock().unwrap()
         {
             self.notify(protocol::THREADS_CHANGED, hub.thread_list(offset * 60));
+        }
+        if self.update_dirty.swap(false, Ordering::SeqCst) {
+            let update = hub.mac_update();
+            let mut shown = self.shown_update.lock().unwrap();
+            if shown.as_ref().is_some_and(|s| s != &update) {
+                *shown = Some(update.clone());
+                drop(shown);
+                self.notify(protocol::UPDATE_CHANGED, protocol::UpdateChanged { update });
+            }
         }
         let dirty: Vec<(String, SessionState, Option<ThreadView>)> = {
             let mut threads = self.threads.lock().unwrap();
@@ -252,6 +274,8 @@ pub async fn serve(hub: Arc<Hub>, stream: TcpStream) {
         threads: Mutex::new(HashMap::new()),
         opening: Mutex::new(HashSet::new()),
         list_dirty: AtomicBool::new(false),
+        update_dirty: AtomicBool::new(false),
+        shown_update: Mutex::new(None),
         wake: Notify::new(),
         closed: AtomicBool::new(false),
         close: Notify::new(),
