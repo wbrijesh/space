@@ -12,6 +12,7 @@ import { type Outgoing, store, useStore } from "../store";
 import { type Draft, DraftStrip } from "./Attachments";
 import { Blocks, PlanCard } from "./Blocks";
 import { Icon, Spinner } from "./icons";
+import { ScrollArea } from "./ScrollArea";
 import { Sheet } from "./Sheet";
 
 const draftKey = (id: string) => `space.draft.${id}`;
@@ -55,7 +56,7 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
       </header>
 
-      <div ref={scroller} onScroll={onScroll} className="scroll min-h-0 flex-1">
+      <ScrollArea ref={scroller} onScroll={onScroll} className="min-h-0 flex-1">
         <div className="mx-auto max-w-3xl px-4 pb-6 pt-4">
           {!view && !s.openError && (
             <div className="flex justify-center py-16 text-ink-3">
@@ -76,7 +77,7 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
           )}
           {head?.problem && <div className="mt-3 rounded-xl border border-bad/40 bg-bad/10 px-3.5 py-3 text-[14px]">{head.problem}</div>}
         </div>
-      </div>
+      </ScrollArea>
 
       {head && <Composer id={id} head={head} />}
       {menu && head && <ThreadMenu head={head} onClose={() => setMenu(false)} onDone={onBack} />}

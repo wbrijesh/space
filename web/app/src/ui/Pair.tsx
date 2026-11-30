@@ -8,6 +8,7 @@ import { Connection } from "../connection";
 import * as P from "../generated";
 import { cleanHost, parsePairingLink, pendingPairing, saveMac, setPendingPairing, socketUrl } from "../macs";
 import { Icon, SpaceMark, Spinner } from "./icons";
+import { ScrollArea } from "./ScrollArea";
 
 /** How long pairing keeps trying to reach the Mac. */
 const PAIR_PATIENCE = 25_000;
@@ -29,7 +30,7 @@ function deviceName(): string {
 
 export function AddToHomeScreen() {
   return (
-    <div className="scroll flex flex-1 flex-col items-center px-8 pb-10 pt-[calc(env(safe-area-inset-top)+4rem)] text-center">
+    <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col items-center px-8 pb-10 pt-[calc(env(safe-area-inset-top)+4rem)] text-center">
       <SpaceMark size={64} />
       <h1 className="mt-6 text-[24px] font-semibold">Space on your iPhone</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-ink-2">Add it to your Home Screen, then open it from there to pair it with your computer.</p>
@@ -50,7 +51,7 @@ export function AddToHomeScreen() {
         </li>
       </ol>
       <p className="mt-10 max-w-sm text-[13px] leading-relaxed text-ink-3">Your phone reaches your computer over Tailscale: have the Tailscale app on, signed in to the same tailnet.</p>
-    </div>
+    </ScrollArea>
   );
 }
 
@@ -118,7 +119,7 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
   }, []);
 
   return (
-    <div className="scroll flex flex-1 flex-col px-6 pb-10 pt-[calc(env(safe-area-inset-top)+3rem)]">
+    <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col px-6 pb-10 pt-[calc(env(safe-area-inset-top)+3rem)]">
       <div className="flex items-center gap-3">
         {onCancel && (
           <button className="-ml-2 flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 active:bg-surface" onClick={onCancel} aria-label="Back">
@@ -188,7 +189,7 @@ export function Pair({ onPaired, onCancel, message }: { onPaired: () => void; on
         </button>
       </form>
       {error && <div className="mt-4 text-[14px] leading-relaxed text-bad">{error}</div>}
-    </div>
+    </ScrollArea>
   );
 }
 

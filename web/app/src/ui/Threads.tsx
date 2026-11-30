@@ -7,6 +7,7 @@ import type * as P from "../generated";
 import { macs } from "../macs";
 import { store, useStore } from "../store";
 import { Icon, Spinner } from "./icons";
+import { ScrollArea } from "./ScrollArea";
 import { Sheet } from "./Sheet";
 
 export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPair: () => void }) {
@@ -33,7 +34,7 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
           </button>
         </div>
       </header>
-      <div className="scroll min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
+      <ScrollArea className="min-h-0 flex-1" contentClassName="pb-[env(safe-area-inset-bottom)]" onRefresh={() => store.pull()}>
         {!s.list && (
           <div className="flex justify-center py-16 text-ink-3">
             <Spinner size={20} />
@@ -56,7 +57,7 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
             )}
           </div>
         )}
-      </div>
+      </ScrollArea>
       {newOpen && (
         <NewThread
           onClose={() => setNewOpen(false)}
@@ -100,7 +101,7 @@ function NewThread({ onClose, onMade }: { onClose: () => void; onMade: (id: stri
         </div>
       )}
       {error && <div className="px-4 py-3 text-[14px] text-bad">{error}</div>}
-      <div className="max-h-[60vh] overflow-y-auto">
+      <ScrollArea className="max-h-[60vh]">
         {projects?.map((p) => (
           <button
             key={p.path}
@@ -117,7 +118,7 @@ function NewThread({ onClose, onMade }: { onClose: () => void; onMade: (id: stri
             </div>
           </button>
         ))}
-      </div>
+      </ScrollArea>
     </Sheet>
   );
 }

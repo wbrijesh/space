@@ -26,8 +26,10 @@
   --font-mono: ui-monospace, Menlo, SFMono-Regular, monospace;
 }
 
+/* The page itself never scrolls: only ScrollAreas do (see ui/ScrollArea.tsx). */
 html, body, #root { margin: 0; height: 100%; background: var(--color-bg); color: var(--color-ink); }
-body { font-family: var(--font-sans); font-size: 15px; -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+html, body { overflow: hidden; overscroll-behavior: none; }
+body { font-family: var(--font-sans); font-size: 15px; -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 ::selection { background: #2f7cf655; }
 
@@ -39,11 +41,18 @@ body { font-family: var(--font-sans); font-size: 15px; -webkit-font-smoothing: a
 /* Above the home indicator: it needs about 20 pt of the inset's 34, not all of it. */
 .safe-bottom-tight { padding-bottom: max(8px, calc(env(safe-area-inset-bottom) - 14px)); }
 html.keyboard .safe-bottom, html.keyboard .safe-bottom-tight { padding-bottom: 8px; }
-.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+/* Always a pixel taller than the area, so iOS always has something of ours to scroll. */
+.scroll-area { position: relative; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.scroll-area > .scroll-content { min-height: calc(100% + 1px); }
+
+/* Pull to refresh's spinner, in the room the pulled list leaves (moved by ScrollArea). */
+.pull { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center;
+  justify-content: center; pointer-events: none; opacity: 0; --p: 0; color: var(--color-ink-3); }
+.pull[data-armed="true"], .pull[data-spinning="true"] { color: var(--color-ink-2); }
 
 @keyframes spin { to { transform: rotate(360deg); } }
-.spinner { animation: spin 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
+.spinner, .pull[data-spinning="true"] svg { animation: spin 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .spinner, .pull[data-spinning="true"] svg { animation-duration: 4s; } }
 
 /* Replies: Markdown as the Mac lays it out. */
 .md { font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }

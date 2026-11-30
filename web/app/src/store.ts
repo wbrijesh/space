@@ -127,13 +127,25 @@ class Store {
     return this.conn.call<T>(method, params);
   }
 
+  /** The list pulled down: make sure the Mac still answers (at once, if it was down), then read
+   * the list again. Done once the list is current; what went wrong shows as the status does. */
+  async pull() {
+    if (!this.conn) return;
+    await this.conn.wake();
+    await this.readList();
+  }
+
   /** Read the list and the open thread again (after connecting). */
   private refresh() {
-    this.call<P.ThreadList>(P.THREADS, { utcOffsetMinutes: offset() } satisfies P.ThreadsParams).then(
+    void this.readList();
+    if (this.state.openId) void this.readThread(this.state.openId);
+  }
+
+  private readList(): Promise<void> {
+    return this.call<P.ThreadList>(P.THREADS, { utcOffsetMinutes: offset() } satisfies P.ThreadsParams).then(
       (list) => this.set({ list }),
       (e) => this.notify(e),
     );
-    if (this.state.openId) void this.readThread(this.state.openId);
   }
 
   private note(method: string, params: unknown) {

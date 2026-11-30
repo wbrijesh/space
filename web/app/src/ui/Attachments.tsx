@@ -8,6 +8,7 @@ import { objectUrl, sizeLabel } from "../attachments";
 import type * as P from "../generated";
 import { store, useStore } from "../store";
 import { Icon, Spinner } from "./icons";
+import { ScrollArea } from "./ScrollArea";
 
 /** Something in the composer, uploading or ready to go. */
 export interface Draft {
@@ -179,7 +180,7 @@ function Viewer({ threadId, attachment: a, onClose }: { threadId: string; attach
           </a>
         )}
       </div>
-      <div className="scroll min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1" contentClassName="h-full">
         {error && <div className="p-6 text-center text-[14px] text-bad">{error}</div>}
         {!url && !text && !error && (
           <div className="flex h-full items-center justify-center text-ink-3">
@@ -195,7 +196,7 @@ function Viewer({ threadId, attachment: a, onClose }: { threadId: string; attach
           </div>
         )}
         {text !== null && <pre className="whitespace-pre-wrap break-words p-4 font-mono text-[12.5px] leading-relaxed text-ink-2">{text}</pre>}
-      </div>
+      </ScrollArea>
     </div>
   );
 }

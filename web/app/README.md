@@ -18,6 +18,17 @@ code the app uses. Everything goes in chunks, with a ring on each while it uploa
 waits until all of them are up. In a thread, pictures show as thumbnails (fetched once, kept on
 the phone), pastes as their first lines and files by name; a tap fetches the whole.
 
+## Scrolling
+
+On an iPhone, a swipe that nothing in the app can take goes to the page under it, and the whole
+app moves (a Home Screen app has no pull to refresh of its own either). So the page never
+scrolls (`html, body` are locked, and `ui/viewport.ts` puts it back if iOS moves it), and
+everything that scrolls up and down is a `ScrollArea` (`src/ui/ScrollArea.tsx`), whose content
+is always a pixel taller than it, so there's always something of ours to scroll.
+`src/ui/scroll.test.ts` fails on a scroller made another way. The thread list's `ScrollArea`
+takes `onRefresh`: pulled down, it checks the Mac still answers (reconnecting at once if not)
+and reads the list again.
+
 ## One build per protocol
 
 Phones keep the app and Macs stay on old builds for a while, so the site keeps a build for every
