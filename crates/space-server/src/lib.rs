@@ -71,6 +71,9 @@ pub struct SavedConfig {
     /// Stay Awake is on (the menu bar item's switch).
     #[serde(default, alias = "keep_awake")]
     pub stay_awake: bool,
+    /// Even With Lid Closed is on (it applies while Stay Awake is).
+    #[serde(default)]
+    pub lid_closed: bool,
 }
 
 struct Entry {
@@ -204,6 +207,15 @@ impl Server {
 
     pub fn set_stay_awake(&self, on: bool) {
         self.save_config(|c| c.stay_awake = on);
+    }
+
+    /// Even With Lid Closed, as last set (it applies while Stay Awake is on).
+    pub fn lid_closed(&self) -> bool {
+        self.config.lock().unwrap().lid_closed
+    }
+
+    pub fn set_lid_closed(&self, on: bool) {
+        self.save_config(|c| c.lid_closed = on);
     }
 
     fn save_config(&self, change: impl FnOnce(&mut SavedConfig)) {

@@ -4,11 +4,13 @@
 //! what it's doing and has Open Space and Quit Server….
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
 use space_core::{DiscoveryOptions, Host, HostOptions};
+use space_server::awake;
 use space_server::keeper_host::{self, Paths};
 use space_server::menubar::{Action, Menu};
 use space_core::remote::{UpdateKind, UpdateStage};
@@ -67,13 +69,23 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
     options.keeper = Some(keeper.clone());
     let (host, events) = Host::new(tokio::runtime::Handle::current(), options);
     let quit_keeper = keeper.clone();
+    // Space turned lid-closed sleep off: Quit Server (from the menu or an app) turns it back on.
+    let lid_applied = Arc::new(AtomicBool::new(false));
+    let lid_on_quit = lid_applied.clone();
     let server = Server::start(
         host,
         events,
         Options {
             sessions_file: Some(paths.sessions.clone()),
             config_file: Some(paths.config.clone()),
-            on_quit: Some(Box::new(move || quit_keeper.quit())),
+            on_quit: Some(Box::new(move || {
+                if lid_on_quit.swap(false, Ordering::SeqCst)
+                    && let Err(e) = awake::set_lid_closed(false)
+                {
+                    tracing::warn!("letting the lid sleep the computer again: {e}");
+                }
+                quit_keeper.quit()
+            })),
             pid: std::process::id(),
         },
     );
@@ -89,9 +101,33 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
     tokio::spawn(updater.clone().watch());
     tokio::spawn(updater.clone().check_phone_returns());
     // Stay Awake, as it was left.
-    let mut awake = space_server::awake::Awake::default();
-    awake.set(server.stay_awake());
+    let mut stay = awake::Awake::default();
+    stay.set(server.stay_awake());
     menu.lock().unwrap().stay_awake = server.stay_awake();
+    // Even With Lid Closed, as it was left (the sudoers rule makes this silent).
+    let lid = |on: bool, lid_applied: &AtomicBool| -> bool {
+        match awake::set_lid_closed(on) {
+            Ok(()) => {
+                lid_applied.store(on, Ordering::SeqCst);
+                on
+            }
+            Err(e) => {
+                tracing::warn!("switching lid-closed sleep: {e}");
+                lid_applied.load(Ordering::SeqCst)
+            }
+        }
+    };
+    if server.stay_awake() && server.lid_closed() {
+        let on = tokio::task::spawn_blocking({
+            let lid_applied = lid_applied.clone();
+            move || lid(true, &lid_applied)
+        })
+        .await
+        .unwrap_or(false);
+        menu.lock().unwrap().lid_closed = on;
+    } else {
+        menu.lock().unwrap().lid_closed = server.lid_closed();
+    }
     tokio::spawn(keep_menu_current(server.clone(), menu.clone()));
     {
         let server = server.clone();
@@ -107,9 +143,47 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
                         tokio::spawn(updater.clone().apply(Apply { when_idle: false, from_phone: false }));
                     }
                     Action::StayAwake(on) => {
-                        awake.set(on);
+                        stay.set(on);
                         server.set_stay_awake(on);
-                        menu.lock().unwrap().stay_awake = awake.is_on();
+                        menu.lock().unwrap().stay_awake = stay.is_on();
+                        // Even With Lid Closed goes with it (and is kept for next time).
+                        if server.lid_closed() {
+                            let lid_applied = lid_applied.clone();
+                            tokio::task::spawn_blocking(move || lid(on, &lid_applied)).await.ok();
+                        }
+                    }
+                    Action::LidClosed(on) => {
+                        let applied = lid_applied.clone();
+                        let done = tokio::task::spawn_blocking(move || {
+                            let lid_applied = applied;
+                            if on {
+                                match awake::enable_lid_closed() {
+                                    Ok(()) => {
+                                        lid_applied.store(true, Ordering::SeqCst);
+                                        Ok(())
+                                    }
+                                    Err(e) => Err(e),
+                                }
+                            } else if lid(false, &lid_applied) {
+                                Err(Some("couldn't switch it back".to_string()))
+                            } else {
+                                Ok(())
+                            }
+                        })
+                        .await
+                        .unwrap_or(Err(None));
+                        match done {
+                            Ok(()) => {
+                                server.set_lid_closed(on);
+                                menu.lock().unwrap().lid_closed = on;
+                            }
+                            Err(why) => {
+                                if let Some(why) = why {
+                                    tracing::warn!("Even With Lid Closed: {why}");
+                                }
+                                menu.lock().unwrap().lid_closed = lid_applied.load(Ordering::SeqCst);
+                            }
+                        }
                     }
                 }
             }

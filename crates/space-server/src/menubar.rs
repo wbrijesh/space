@@ -1,14 +1,15 @@
-//! The server's menu bar item: what the server is doing, Stay Awake (a switch), Open Space,
-//! Quit Server…. It runs on the
+//! The server's menu bar item: what the server is doing, Stay Awake (a switch, with Even With Lid
+//! Closed under it while it's on), Open Space, Quit Server…. It runs on the
 //! process's main thread (AppKit's), redrawn each second from a [`Menu`] the server keeps current;
 //! choices go back to the server as [`Action`]s.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{AllocAnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use objc2::DefinedClass;
 use objc2_app_kit::{
@@ -29,6 +30,8 @@ pub struct Menu {
     pub stops: Option<String>,
     /// Stay Awake is on.
     pub stay_awake: bool,
+    /// Even With Lid Closed is on (shown while Stay Awake is).
+    pub lid_closed: bool,
 }
 
 /// A choice in the menu.
@@ -42,6 +45,8 @@ pub enum Action {
     QuitServer,
     /// Stay Awake turned on (`true`) or off.
     StayAwake(bool),
+    /// Even With Lid Closed turned on (`true`: the first time, macOS asks for a password) or off.
+    LidClosed(bool),
 }
 
 /// The app icon's S alone, black on transparent (from `scripts/make_app_icon.py`), drawn as a
@@ -50,6 +55,14 @@ const ICON: &[u8] = include_bytes!("../resources/MenuBarIcon.png");
 
 static ACTIONS: OnceLock<mpsc::UnboundedSender<Action>> = OnceLock::new();
 static MODEL: OnceLock<Arc<Mutex<Menu>>> = OnceLock::new();
+/// A switch was flipped: fill the menu again from the model once it's closed, even if the model
+/// didn't change (a cancelled password leaves Even With Lid Closed off, as it was).
+static STALE: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// Even With Lid Closed's item: shown and hidden at once as Stay Awake flips, with the menu open.
+    static LID_ITEM: RefCell<Option<Retained<NSMenuItem>>> = const { RefCell::new(None) };
+}
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -139,7 +152,7 @@ pub fn run(model: Arc<Mutex<Menu>>, actions: mpsc::UnboundedSender<Action>) -> !
         move || {
             let now = model.lock().unwrap().clone();
             let mut last = shown.lock().unwrap();
-            if last.as_ref() == Some(&now) {
+            if last.as_ref() == Some(&now) && !STALE.swap(false, Ordering::SeqCst) {
                 return;
             }
             fill(&menu, &target, &now, mtm);
@@ -172,52 +185,105 @@ fn fill(menu: &NSMenu, target: &Target, model: &Menu, mtm: MainThreadMarker) {
             Action::UpdateNow => sel!(updateNow:),
             Action::OpenSpace => sel!(openSpace:),
             Action::QuitServer => sel!(quitServer:),
-            Action::StayAwake(_) => continue,
+            Action::StayAwake(_) | Action::LidClosed(_) => continue,
         };
         add(title, Some(selector));
     }
     menu.addItem(&NSMenuItem::separatorItem(mtm));
-    menu.addItem(&switch_item("Stay Awake", model.stay_awake, mtm));
+    menu.addItem(&switch_item(Which::StayAwake, model.stay_awake, mtm));
+    let lid = switch_item(Which::LidClosed, model.lid_closed, mtm);
+    lid.setHidden(!model.stay_awake);
+    menu.addItem(&lid);
+    LID_ITEM.with(|i| *i.borrow_mut() = Some(lid));
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     add("Open Space", Some(sel!(openSpace:)));
     add("Quit Server…", Some(sel!(quitServer:)));
 }
 
-// ----- the switch ------------------------------------------------------------------------------
+// ----- the switches -----------------------------------------------------------------------------
+
+/// Which switch an item is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Which {
+    StayAwake,
+    LidClosed,
+}
+
+impl Which {
+    fn title(self) -> &'static str {
+        match self {
+            Which::StayAwake => "Stay Awake",
+            Which::LidClosed => "Even With Lid Closed",
+        }
+    }
+
+    fn tooltip(self) -> &'static str {
+        match self {
+            Which::StayAwake => {
+                "This computer doesn't sleep on its own while this is on, so agents keep working and your phone can reach it. The display may still sleep; closing a laptop's lid still sleeps it unless Even With Lid Closed is on."
+            }
+            Which::LidClosed => {
+                "Closing the lid doesn't sleep this computer either. The first time, macOS asks for your password so Space can switch this setting. A closed laptop in a bag gets hot: keep it where air reaches it."
+            }
+        }
+    }
+
+    fn action(self, on: bool) -> Action {
+        match self {
+            Which::StayAwake => Action::StayAwake(on),
+            Which::LidClosed => Action::LidClosed(on),
+        }
+    }
+}
+
+pub struct SwitchState {
+    on: Cell<bool>,
+    which: Which,
+}
 
 define_class!(
-    /// A switch drawn here, blue when on: AppKit's draws gray in a menu (the app is never the
-    /// active one), and it has no colour of its own to set. A click flips it and leaves the menu
-    /// open; Stay Awake is the only one, so it sends [`Action::StayAwake`].
+    /// A switch drawn here, as macOS's own (and Tailscale's) look in a menu: a blue track when on
+    /// and a wide, capsule knob. AppKit's draws gray in a menu (the app is never the active one),
+    /// and it has no colour of its own to set. A click flips it and leaves the menu open.
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[ivars = Cell<bool>]
+    #[ivars = SwitchState]
     #[name = "SpaceServerSwitch"]
     struct Switch;
 
     impl Switch {
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
-            let on = self.ivars().get();
+            let on = self.ivars().on.get();
             let b = self.bounds();
-            let track = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(b, b.size.height / 2.0, b.size.height / 2.0);
-            let fill = if on { NSColor::systemBlueColor() } else { NSColor::colorWithWhite_alpha(0.5, 0.35) };
+            let r = b.size.height / 2.0;
+            let track = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(b, r, r);
+            let fill = if on { NSColor::systemBlueColor() } else { NSColor::colorWithWhite_alpha(0.5, 0.3) };
             fill.setFill();
             track.fill();
             let inset = 2.0;
-            let d = b.size.height - inset * 2.0;
-            let x = if on { b.size.width - inset - d } else { inset };
-            let knob = NSBezierPath::bezierPathWithOvalInRect(NSRect::new(NSPoint::new(x, inset), NSSize::new(d, d)));
-            NSColor::whiteColor().setFill();
+            let (h, w) = (b.size.height - inset * 2.0, KNOB_WIDTH);
+            let x = if on { b.size.width - inset - w } else { inset };
+            let knob = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(NSRect::new(NSPoint::new(x, inset), NSSize::new(w, h)), h / 2.0, h / 2.0);
+            NSColor::colorWithWhite_alpha(1.0, if on { 0.92 } else { 1.0 }).setFill();
             knob.fill();
         }
 
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, _event: &AnyObject) {
-            let on = !self.ivars().get();
-            self.ivars().set(on);
+            let state = self.ivars();
+            let on = !state.on.get();
+            state.on.set(on);
             self.setNeedsDisplay(true);
-            send(Action::StayAwake(on));
+            if state.which == Which::StayAwake {
+                LID_ITEM.with(|i| {
+                    if let Some(item) = &*i.borrow() {
+                        item.setHidden(!on);
+                    }
+                });
+            }
+            STALE.store(true, Ordering::SeqCst);
+            send(state.which.action(on));
         }
 
         #[unsafe(method(mouseDown:))]
@@ -230,33 +296,34 @@ define_class!(
     }
 );
 
+/// The switch's size, and its knob's width (a capsule, as macOS 26 draws it).
+const SWITCH: NSSize = NSSize::new(44.0, 22.0);
+const KNOB_WIDTH: f64 = 26.0;
+
 impl Switch {
-    fn new(frame: NSRect, on: bool, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Cell::new(on));
+    fn new(frame: NSRect, on: bool, which: Which, mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(SwitchState { on: Cell::new(on), which });
         unsafe { msg_send![super(this), initWithFrame: frame] }
     }
 }
 
 /// A menu item that's a label and a switch, as Tailscale's item has.
-fn switch_item(title: &str, on: bool, mtm: MainThreadMarker) -> Retained<NSMenuItem> {
+fn switch_item(which: Which, on: bool, mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     // Menu items' text starts 14 pt in; the switch ends as far from the right.
-    const WIDTH: f64 = 240.0;
-    const HEIGHT: f64 = 30.0;
+    const WIDTH: f64 = 260.0;
+    const HEIGHT: f64 = 32.0;
     const INSET: f64 = 14.0;
-    const SWITCH: NSSize = NSSize::new(32.0, 18.0);
     let view = NSView::initWithFrame(NSView::alloc(mtm), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, HEIGHT)));
-    let label = NSTextField::labelWithString(&NSString::from_str(title), mtm);
+    let label = NSTextField::labelWithString(&NSString::from_str(which.title()), mtm);
     label.setFont(Some(&NSFont::menuFontOfSize(0.0)));
     label.sizeToFit();
     let size = label.frame().size;
     label.setFrameOrigin(NSPoint::new(INSET, ((HEIGHT - size.height) / 2.0).round()));
     view.addSubview(&label);
     let origin = NSPoint::new(WIDTH - INSET - SWITCH.width, ((HEIGHT - SWITCH.height) / 2.0).round());
-    view.addSubview(&Switch::new(NSRect::new(origin, SWITCH), on, mtm));
-    let item = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &NSString::from_str(title), None, &NSString::from_str("")) };
+    view.addSubview(&Switch::new(NSRect::new(origin, SWITCH), on, which, mtm));
+    let item = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &NSString::from_str(which.title()), None, &NSString::from_str("")) };
     item.setView(Some(&view));
-    item.setToolTip(Some(&NSString::from_str(
-        "This computer doesn't sleep on its own while this is on, so agents keep working and your phone can reach it. The display may still sleep, and closing a laptop's lid still sleeps it.",
-    )));
+    item.setToolTip(Some(&NSString::from_str(which.tooltip())));
     item
 }

@@ -17,9 +17,20 @@ and verified on 2026-11-28.
    Up 3 h 12 min · 2 threads working · 3 terminals
    Space e4f5a6b is ready · Restart (nothing stops)
    ──────────────────────────
+   Stay Awake                ●━
+   Even With Lid Closed      ━○
+   ──────────────────────────
    Open Space
    Quit Server…
   ```
+  - **Stay Awake** keeps the computer from sleeping on its own (a power assertion, as
+    `caffeinate -i`), so agents keep working and a phone can reach it.
+  - **Even With Lid Closed**, shown while Stay Awake is on, keeps it awake with the lid closed
+    too: `pmset -a disablesleep 1`, which needs root. The first time, macOS asks for your
+    password to add one rule to `/etc/sudoers.d/space-lid-closed` (checked by `visudo` first)
+    that lets you run exactly `pmset -a disablesleep 0` and `1`; after that it switches without
+    asking. It goes off with Stay Awake and with Quit Server, and comes back as it was left when
+    the server starts. Delete that file to take the permission back.
   - While a build is being made it says "Building Space e4f5a6b…"; if one fails, why, with
     where its log is.
   - **Quit Server…** stops everything: agents, terminals and the app. It asks first when
