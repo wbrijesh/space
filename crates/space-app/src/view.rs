@@ -450,14 +450,14 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
         return sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot);
     }
     let shortcuts = app.row_shortcuts();
-    // Pinned threads first, under "Pinned", then the rest under date headers by when each was
-    // made (`listed_threads`); a new thread isn't listed until its first message is sent (the
-    // new-thread button shows it's the current one). Headers are drawn in a row's own element,
-    // so the list keeps one element per row (⌘ numbers find rows by position).
+    // Pinned threads first, under "Pinned", then the rest under date headers by when you last
+    // sent a message in each (`listed_threads`); a new thread isn't listed until its first
+    // message is sent (the new-thread button shows it's the current one). Headers are drawn in a
+    // row's own element, so the list keeps one element per row (⌘ numbers find rows by position).
     let listed: Vec<&Thread> = app.listed_threads().into_iter().filter_map(|key| app.thread(key)).collect();
     let pinned = listed.iter().take_while(|t| t.pinned_ms.is_some()).count();
-    let created: Vec<u64> = listed.iter().map(|t| t.created_ms).collect();
-    let headers = format::open_list_headers(pinned, &created, crate::app::now_ms(), format::local_offset_secs());
+    let used: Vec<u64> = listed.iter().map(|t| t.last_used_ms()).collect();
+    let headers = format::open_list_headers(pinned, &used, crate::app::now_ms(), format::local_offset_secs());
     let rows: Vec<AnyElement> = listed
         .iter()
         .enumerate()

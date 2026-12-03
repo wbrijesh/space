@@ -634,9 +634,15 @@ pub struct ThreadMeta {
     /// The agent's session to load to continue the conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
-    /// Unix milliseconds.
+    /// When its first message was sent (Unix milliseconds): the thread's start, which orders it in
+    /// the sidebar.
     pub created_ms: u64,
     pub updated_ms: u64,
+    /// When you last sent a message in it (Unix milliseconds; side chats' don't count): the
+    /// sidebar's date section. `None` in threads saved before Space kept it (read from their
+    /// messages once).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sent_ms: Option<u64>,
     /// `title` was generated (`session-title`), not taken from the first message.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub titled: bool,

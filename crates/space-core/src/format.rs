@@ -330,12 +330,39 @@ pub fn date_headers<T>(items: impl IntoIterator<Item = T>, at: impl Fn(&T) -> u6
     items
 }
 
-/// The headers over the sidebar's open threads, one per row (pinned rows first, then the rest
-/// newest made first): "Pinned" over the first pinned one, then the date sections of the rest by
-/// when each was made ([`date_headers`]).
-pub fn open_list_headers(pinned: usize, created_ms: &[u64], now_ms: u64, offset_secs: i32) -> Vec<Option<String>> {
-    let pinned = pinned.min(created_ms.len());
-    let dates = date_headers(&created_ms[pinned..], |t| **t, now_ms, offset_secs);
+/// The first local day of `at_ms`'s [`date_section`]: sections sort by it, the newest first.
+pub fn date_section_start(at_ms: u64, now_ms: u64, offset_secs: i32) -> i64 {
+    use chrono::{DateTime, Datelike as _, NaiveDate};
+    let (day, today) = (local_day(at_ms, offset_secs), local_day(now_ms, offset_secs));
+    match today - day {
+        ..=0 => today,
+        1 => today - 1,
+        2..=7 => today - 7,
+        8..=30 => today - 30,
+        _ => {
+            let date = |d: i64| DateTime::from_timestamp(d * 86_400, 0).map(|t| t.date_naive());
+            let (Some(date), Some(now)) = (date(day), date(today)) else { return day };
+            let start = if date.year() == now.year() { date.with_day(1) } else { NaiveDate::from_ymd_opt(date.year(), 1, 1) };
+            start.map_or(day, |s| s.signed_duration_since(NaiveDate::default()).num_days())
+        }
+    }
+}
+
+/// Where an open thread goes in the sidebar (sort ascending): pinned ones first, then the rest by
+/// the date section of the last message you sent in it, so a thread you write in today is under
+/// Today; within a section (and among the pinned), the thread whose first message went last comes
+/// first. Sending never moves a thread within its section, so ⌘-numbers stay put.
+pub fn open_order(pinned: bool, started_ms: u64, last_sent_ms: u64, now_ms: u64, offset_secs: i32) -> (bool, std::cmp::Reverse<i64>, std::cmp::Reverse<u64>) {
+    let section = if pinned { 0 } else { date_section_start(last_sent_ms, now_ms, offset_secs) };
+    (!pinned, std::cmp::Reverse(section), std::cmp::Reverse(started_ms))
+}
+
+/// The headers over the sidebar's open threads, one per row, in [`open_order`]: "Pinned" over
+/// the first pinned one, then the date sections of the rest by when you last sent a message in
+/// each ([`date_headers`]).
+pub fn open_list_headers(pinned: usize, last_sent_ms: &[u64], now_ms: u64, offset_secs: i32) -> Vec<Option<String>> {
+    let pinned = pinned.min(last_sent_ms.len());
+    let dates = date_headers(&last_sent_ms[pinned..], |t| **t, now_ms, offset_secs);
     (0..pinned).map(|ix| (ix == 0).then(|| "Pinned".to_string())).chain(dates.into_iter().map(|(_, h)| h)).collect()
 }
 
@@ -409,6 +436,51 @@ mod tests {
         assert_eq!(chars_label(123_456), "123k chars");
         assert_eq!(chars_label(1_250_000), "1.2M chars");
         assert_eq!(chars_label(1), "1 char");
+    }
+
+    #[test]
+    fn section_starts_follow_the_sections() {
+        // 2026-11-10 12:00 UTC: each section starts no later than the one before it, and times in
+        // one section share a start.
+        let now = 1_794_312_000_000;
+        let day = 86_400_000;
+        let ago = [0, 1, 2, 7, 8, 30, 31, 40, 41, 313, 314, 800];
+        let starts: Vec<i64> = ago.iter().map(|d| date_section_start(now - d * day, now, 0)).collect();
+        assert!(starts.windows(2).all(|w| w[0] >= w[1]), "{starts:?}");
+        for (a, b) in ago.iter().zip(&ago[1..]) {
+            let (sa, sb) = (date_section(now - a * day, now, 0), date_section(now - b * day, now, 0));
+            assert_eq!(sa == sb, date_section_start(now - a * day, now, 0) == date_section_start(now - b * day, now, 0), "{a} and {b} days ago");
+        }
+    }
+
+    #[test]
+    fn open_threads_group_by_last_sent_and_order_by_first() {
+        // 2026-11-10 12:00 UTC.
+        let now = 1_794_312_000_000;
+        let (hour, day) = (3_600_000, 86_400_000);
+        // (name, pinned, first message, last message)
+        let threads = [
+            ("old, used today", false, now - 20 * day, now - hour),
+            ("started this morning", false, now - 3 * hour, now - 3 * hour),
+            ("started an hour ago", false, now - hour, now - hour),
+            ("used yesterday", false, now - 3 * day, now - day),
+            ("pinned, old", true, now - 40 * day, now - 40 * day),
+            ("pinned, new", true, now - day, now - day),
+            ("untouched for weeks", false, now - 12 * day, now - 12 * day),
+        ];
+        let mut order = threads.to_vec();
+        order.sort_by_key(|(_, pinned, first, last)| open_order(*pinned, *first, *last, now, 0));
+        let names: Vec<_> = order.iter().map(|t| t.0).collect();
+        assert_eq!(
+            names,
+            ["pinned, new", "pinned, old", "started an hour ago", "started this morning", "old, used today", "used yesterday", "untouched for weeks"]
+        );
+        let last: Vec<u64> = order.iter().map(|t| t.3).collect();
+        let headers = open_list_headers(2, &last, now, 0);
+        assert_eq!(
+            headers,
+            [Some("Pinned".into()), None, Some("Today".into()), None, None, Some("Yesterday".into()), Some("Previous 30 Days".into())]
+        );
     }
 
     #[test]

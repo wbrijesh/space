@@ -128,5 +128,12 @@ fn apply_summary(thread: &mut crate::threads::Thread, meta: &ThreadMeta) {
     }
     thread.renamed = meta.renamed;
     thread.pinned_ms = meta.pinned_ms;
+    // A message sent on the phone: the thread is in use (and, if it was its first, starts then).
+    if let Some(sent) = meta.last_sent_ms.filter(|s| *s > thread.last_sent_ms) {
+        if thread.last_sent_ms == 0 || thread.unloaded {
+            thread.created_ms = meta.created_ms;
+        }
+        thread.last_sent_ms = sent;
+    }
     thread.meta = Some(meta.clone());
 }

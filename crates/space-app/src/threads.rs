@@ -24,7 +24,11 @@ pub struct Thread {
     pub key: u64,
     /// Stable id: the saved thread's folder name.
     pub id: String,
+    /// When its first message was sent: the thread's start, which orders it in the sidebar.
+    /// Until then, when it was made (it isn't listed while nothing's been sent).
     pub created_ms: u64,
+    /// When you last sent a message in it: the sidebar's date section. 0 until one is sent.
+    pub last_sent_ms: u64,
     /// The summary last saved (or read from disk); `None` until the thread is first saved.
     pub meta: Option<ThreadMeta>,
     /// A save was asked for while the thread was loading.
@@ -153,6 +157,7 @@ impl Thread {
             key,
             id: crate::persist::new_thread_id(),
             created_ms: crate::app::now_ms(),
+            last_sent_ms: 0,
             meta: None,
             save_again: false,
             adopted: None,
@@ -209,6 +214,18 @@ impl Thread {
         self.state.items.is_empty() && self.queued.is_none() && self.meta.is_none()
     }
 
+    /// When it started, for the sidebar: its first message's time, or now while that's on its way
+    /// (waiting for the agent to start).
+    pub fn started_ms(&self) -> u64 {
+        if self.last_sent_ms == 0 { crate::app::now_ms() } else { self.created_ms }
+    }
+
+    /// When you last used it (sent a message in it), for the sidebar's date sections; now while
+    /// its first message is on its way.
+    pub fn last_used_ms(&self) -> u64 {
+        if self.last_sent_ms == 0 { crate::app::now_ms() } else { self.last_sent_ms }
+    }
+
     /// Something is in its composer (its text as last left; the shown thread's is the input's).
     pub fn has_draft(&self) -> bool {
         !self.draft.trim().is_empty() || !self.attachments.is_empty() || !self.images.is_empty() || !self.pastes.is_empty() || self.quote.is_some()
@@ -235,6 +252,14 @@ impl Thread {
     }
 
     pub(crate) fn apply(&mut self, event: &SessionEvent) {
+        // A thread starts with its first message, and is in use when you send one (here or on
+        // the phone; read again as a saved thread opens).
+        if let SessionEvent::UserMessage { at_ms: Some(at), .. } = event {
+            if !self.state.items.iter().any(|i| matches!(i, TranscriptItem::User { .. })) {
+                self.created_ms = *at;
+            }
+            self.last_sent_ms = self.last_sent_ms.max(*at);
+        }
         self.state.apply(event);
         let now = Instant::now();
         let last = self.state.items.len().checked_sub(1);
@@ -806,5 +831,23 @@ mod tests {
         assert_eq!(thread.title(), "please fix the login page");
         thread.name = Some("Fix login redirect".into());
         assert_eq!(thread.title(), "Fix login redirect");
+    }
+
+    #[test]
+    fn a_thread_starts_with_its_first_message_and_is_used_when_you_send() {
+        let sent = |at: u64| SessionEvent::UserMessage { text: "hi".into(), quote: None, attachments: vec![], images: vec![], texts: vec![], at_ms: Some(at), id: None, steered: false };
+        // Made long before anything was sent in it: that time doesn't count.
+        let mut thread = Thread::new(1, PathBuf::from("/nonexistent"));
+        thread.apply(&sent(1_000));
+        assert_eq!((thread.created_ms, thread.last_sent_ms), (1_000, 1_000));
+        thread.apply(&SessionEvent::AgentText { text: "hello".into() });
+        thread.apply(&sent(5_000));
+        assert_eq!((thread.created_ms, thread.last_sent_ms), (1_000, 5_000));
+        // A saved thread read again: its first message is its start, whatever the summary said.
+        let mut saved = Thread::new(2, PathBuf::from("/nonexistent"));
+        (saved.created_ms, saved.last_sent_ms) = (500, 6_000);
+        saved.apply(&sent(1_000));
+        saved.apply(&sent(5_000));
+        assert_eq!((saved.created_ms, saved.last_sent_ms), (1_000, 6_000));
     }
 }

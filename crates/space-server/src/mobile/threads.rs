@@ -206,10 +206,12 @@ impl Hub {
             }
         };
         let (mut done, mut open): (Vec<_>, Vec<_>) = metas.into_iter().partition(|m| m.done_ms.is_some());
-        open.sort_by_key(|m| (m.pinned_ms.is_none(), std::cmp::Reverse(m.created_ms)));
+        // As the Mac's sidebar: by when you last sent a message in each, then when each started.
+        let used = |m: &ThreadMeta| m.last_sent_ms.unwrap_or(m.created_ms);
+        open.sort_by_key(|m| format::open_order(m.pinned_ms.is_some(), m.created_ms, used(m), now, offset_secs));
         let pinned = open.iter().take_while(|m| m.pinned_ms.is_some()).count();
-        let created: Vec<u64> = open.iter().map(|m| m.created_ms).collect();
-        let headers = format::open_list_headers(pinned, &created, now, offset_secs);
+        let used: Vec<u64> = open.iter().map(used).collect();
+        let headers = format::open_list_headers(pinned, &used, now, offset_secs);
         done.sort_by_key(|m| std::cmp::Reverse(m.done_ms));
         let done_headers = format::date_headers(&done, |m| m.done_ms.unwrap_or(now), now, offset_secs);
         p::ThreadList {
@@ -371,15 +373,17 @@ impl Hub {
                 }
             }
         };
-        if meta.session_id.as_deref() != Some(session.id()) || first {
-            meta.session_id = Some(session.id().to_string());
-            meta.updated_ms = now_ms();
-            if first {
-                meta.title = format::truncate_chars(&format::one_line(&first_line(&text, &kept)), 120);
-            }
-            // Saved before the message goes, so its events are kept from the first one.
-            self.save_meta(meta.clone(), true);
+        // In use from now (and, if this is its first message, started now): saved before the
+        // message goes, so its events are kept from the first one, and the Mac's sidebar follows.
+        let now = now_ms();
+        meta.session_id = Some(session.id().to_string());
+        meta.updated_ms = now;
+        meta.last_sent_ms = Some(now);
+        if first {
+            meta.created_ms = now;
+            meta.title = format::truncate_chars(&format::one_line(&first_line(&text, &kept)), 120);
         }
+        self.save_meta(meta.clone(), true);
         if first {
             self.name_thread(&id, session.id(), &first_line(&text, &kept));
         }

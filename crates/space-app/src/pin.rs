@@ -1,8 +1,10 @@
-//! Pinned threads and the sidebar's order: pinned threads at the top, then the rest, each
-//! newest created first (writing in a thread doesn't move it, so ⌘-numbers stay put), the rest
-//! under date headers by when each was made. Done threads are listed apart, under Done, by when
-//! they were marked done, under the same headers. Pinning is saved with
-//! the thread (`ThreadMeta::pinned_ms`) and kept while it's done.
+//! Pinned threads and the sidebar's order: pinned threads at the top, then the rest under date
+//! headers by when you last sent a message in each (writing in a thread from last month moves it
+//! under Today). Within a section, and among the pinned, the thread whose first message went last
+//! comes first; sending never moves a thread within its section, so ⌘-numbers stay put
+//! ([`space_ui::format::open_order`]). Done threads are listed apart, under Done, by when they
+//! were marked done, under the same headers. Pinning is saved with the thread
+//! (`ThreadMeta::pinned_ms`) and kept while it's done.
 
 use gpui::*;
 use space_core::protocol::service::ThreadMeta;
@@ -23,12 +25,13 @@ fn done_collapse_after() -> std::time::Duration {
 }
 
 impl SpaceApp {
-    /// The listed threads in sidebar order: pinned first, then the rest, each newest created
-    /// first. A new thread with nothing sent isn't listed (it isn't saved, so it can't be pinned
-    /// either), nor a done thread opened to read (it stays under Done).
+    /// The listed threads in sidebar order ([`space_ui::format::open_order`]). A new thread with
+    /// nothing sent isn't listed (it isn't saved, so it can't be pinned either), nor a done thread
+    /// opened to read (it stays under Done).
     pub(crate) fn listed_threads(&self) -> Vec<u64> {
         let mut listed: Vec<_> = self.threads.iter().filter(|t| !t.is_empty() && t.done_ms.is_none()).collect();
-        listed.sort_by_key(|t| (t.pinned_ms.is_none(), std::cmp::Reverse(t.created_ms)));
+        let (now, offset) = (now_ms(), space_ui::format::local_offset_secs());
+        listed.sort_by_key(|t| space_ui::format::open_order(t.pinned_ms.is_some(), t.started_ms(), t.last_used_ms(), now, offset));
         listed.into_iter().map(|t| t.key).collect()
     }
 

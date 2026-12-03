@@ -52,6 +52,7 @@ impl SpaceApp {
             session_id: session_id.or_else(|| thread.resume.clone()),
             created_ms: thread.created_ms,
             updated_ms: now_ms(),
+            last_sent_ms: (thread.last_sent_ms > 0).then_some(thread.last_sent_ms),
             titled: thread.name.is_some(),
             renamed: thread.renamed,
             // A done thread opened to read stays done whatever saves it.
@@ -149,6 +150,7 @@ impl SpaceApp {
                     this.threads.insert(ix, thread);
                 }
                 this.adopt_live_sessions(cx);
+                this.read_sent_times(cx);
                 this.show_again(window, cx);
                 cx.notify();
             });
@@ -208,6 +210,52 @@ impl SpaceApp {
             }
             self.ensure_loaded(key, cx);
         }
+    }
+
+    /// Threads saved before Space kept when you last sent a message in them (`lastSentMs`), and
+    /// whose start was when they were made rather than when their first message went: both read
+    /// once from their messages and saved, so the sidebar groups and orders them by use. One at
+    /// a time, in the background.
+    fn read_sent_times(&mut self, cx: &mut Context<Self>) {
+        let unsure = |m: &ThreadMeta| m.last_sent_ms.is_none() && m.side_of.is_none();
+        let ids: Vec<String> = (self.threads.iter().filter_map(|t| t.meta.as_ref()))
+            .chain(&self.done_threads)
+            .filter(|m| unsure(m))
+            .map(|m| m.id.clone())
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let host = self.host.clone();
+        cx.spawn(async move |this, cx| {
+            for id in ids {
+                let Ok((_, events, _)) = host.load_thread(&id).await else { continue };
+                let Some((first, last)) = sent_times(&events) else { continue };
+                if this.update(cx, |this, cx| this.sent_times_read(&id, first, last, cx)).is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// [`Self::read_sent_times`] read a thread's: kept and saved, unless it's been opened (its
+    /// messages set them as they were read) or saved with them meanwhile.
+    fn sent_times_read(&mut self, id: &str, first: u64, last: u64, cx: &mut Context<Self>) {
+        let meta = if let Some(thread) = self.threads.iter_mut().find(|t| t.id == id) {
+            if !thread.unloaded || thread.loading {
+                return;
+            }
+            (thread.created_ms, thread.last_sent_ms) = (first, last);
+            thread.meta.as_mut()
+        } else {
+            self.done_threads.iter_mut().find(|m| m.id == id)
+        };
+        let Some(meta) = meta.filter(|m| m.last_sent_ms.is_none()) else { return };
+        (meta.created_ms, meta.last_sent_ms) = (first, Some(last));
+        let meta = meta.clone();
+        self.host.save_thread_meta(meta);
+        cx.notify();
     }
 
     /// Read a saved thread's events (when it's opened). A turn that was cut short ends as
@@ -489,6 +537,7 @@ impl SpaceApp {
         let mut thread = Thread::new(key, PathBuf::from(&meta.project));
         thread.id.clone_from(&meta.id);
         thread.created_ms = meta.created_ms;
+        thread.last_sent_ms = meta.last_sent_ms.unwrap_or(meta.created_ms);
         thread.mode.clone_from(&meta.mode);
         thread.resume = meta.session_id.clone();
         thread.name = (meta.titled || meta.renamed).then(|| meta.title.clone());
@@ -546,9 +595,35 @@ impl SpaceApp {
     }
 }
 
+/// When a thread's first and last messages of yours were sent, from its saved events; `None`
+/// without a dated one (saved before messages kept their time).
+fn sent_times(events: &[SessionEvent]) -> Option<(u64, u64)> {
+    let mut times = events.iter().filter_map(|e| match e {
+        SessionEvent::UserMessage { at_ms, .. } => *at_ms,
+        _ => None,
+    });
+    let first = times.next()?;
+    Some((first, times.fold(first, u64::max)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sent_times_come_from_your_messages() {
+        let sent = |at: Option<u64>| SessionEvent::UserMessage { text: "hi".into(), quote: None, attachments: vec![], images: vec![], texts: vec![], at_ms: at, id: None, steered: false };
+        let reply = SessionEvent::AgentText { text: "ok".into() };
+        assert_eq!(sent_times(&[sent(Some(10)), reply.clone(), sent(Some(30)), sent(None)]), Some((10, 30)));
+        assert_eq!(sent_times(&[sent(None), reply]), None);
+        assert_eq!(sent_times(&[]), None);
+        // Saved before Space kept it: absent, and not written back as absent.
+        let old = serde_json::from_value::<ThreadMeta>(serde_json::json!({"id": "a", "title": "t", "project": "/p", "createdMs": 1, "updatedMs": 2})).unwrap();
+        assert_eq!(old.last_sent_ms, None);
+        assert!(serde_json::to_value(&old).unwrap().get("lastSentMs").is_none());
+        let used = ThreadMeta { last_sent_ms: Some(7), ..old };
+        assert_eq!(serde_json::to_value(&used).unwrap()["lastSentMs"], 7);
+    }
 
     #[test]
     fn threads_closed_before_done_existed_read_as_done() {
