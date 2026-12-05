@@ -55,6 +55,9 @@ pub struct Thread {
     /// sidebar. Worked out when the thread is made (each launch, for saved ones).
     pub project: PathBuf,
     pub branch: Option<String>,
+    /// Something it ran may have switched the branch (a tool call finished, the turn ended): the
+    /// app reads it again, off the main thread (`SpaceApp::reread_branch`).
+    pub branch_stale: bool,
     pub session: Option<Session>,
     pub state: SessionState,
     /// `session/new` is in flight.
@@ -155,7 +158,16 @@ impl Outgoing {
 pub type Queued = Outgoing;
 
 impl Thread {
+    /// A thread in `cwd`, looking its project and branch up on disk (tests; the app makes
+    /// threads with `SpaceApp::make_thread`, from its caches).
+    #[cfg(test)]
     pub(crate) fn new(key: u64, cwd: PathBuf) -> Self {
+        let (project, branch) = (format::project_of(&cwd), format::git_branch(&cwd));
+        Self::with_folder(key, cwd, project, branch)
+    }
+
+    /// A thread in `cwd`, whose project and branch are already known.
+    pub(crate) fn with_folder(key: u64, cwd: PathBuf, project: PathBuf, branch: Option<String>) -> Self {
         Self {
             key,
             id: crate::persist::new_thread_id(),
@@ -171,8 +183,9 @@ impl Thread {
             pinned_ms: None,
             done_ms: None,
             resume: None,
-            branch: format::git_branch(&cwd),
-            project: format::project_of(&cwd),
+            branch,
+            project,
+            branch_stale: false,
             cwd,
             session: None,
             state: SessionState::default(),
@@ -279,7 +292,7 @@ impl Thread {
             SessionEvent::ToolCall(c) => tool_done(Some(c.status)),
             _ => false,
         } {
-            self.branch = format::git_branch(&self.cwd);
+            self.branch_stale = true;
         }
     }
 }
@@ -305,6 +318,10 @@ impl SpaceApp {
         let selected = self.selected == Some(key) && !self.show_settings;
         let Some(thread) = self.thread_mut(key) else { return };
         thread.apply(event);
+        if std::mem::take(&mut thread.branch_stale) {
+            let cwd = thread.cwd.clone();
+            self.reread_branch(cwd, cx);
+        }
         if selected && matches!(event, SessionEvent::TurnEnded { .. }) && !self.transcript_scroll.is_following() {
             let thread = self.thread_mut(key).expect("thread exists");
             // Scrolled up while it ran: its last section stays open, so nothing moves under you.
@@ -357,10 +374,40 @@ impl SpaceApp {
         self.save_thread(key, cx);
     }
 
+    /// A thread in `cwd`, its project and branch from the caches (looked up on disk only for a
+    /// folder never seen; saved threads' folders are looked up off the main thread at launch).
+    pub(crate) fn make_thread(&self, key: u64, cwd: PathBuf) -> Thread {
+        let project = self.project_of(&cwd);
+        let branch = self.branch_cache.borrow_mut().entry(cwd.clone()).or_insert_with(|| format::git_branch(&cwd)).clone();
+        Thread::with_folder(key, cwd, project, branch)
+    }
+
+    /// Read `cwd`'s branch again in the background (something run there may have switched it);
+    /// every thread there shows it, under the composer.
+    pub(crate) fn reread_branch(&mut self, cwd: PathBuf, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let dir = cwd.clone();
+            let branch = cx.background_spawn(async move { format::git_branch(&dir) }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.branch_cache.borrow_mut().insert(cwd.clone(), branch.clone());
+                let mut changed = false;
+                for t in this.threads.iter_mut().filter(|t| t.cwd == cwd && t.branch != branch) {
+                    t.branch = branch.clone();
+                    changed = true;
+                }
+                if changed {
+                    this.regions().composer_changed(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn add_thread(&mut self, cwd: PathBuf) -> u64 {
         let key = self.next_key;
         self.next_key += 1;
-        self.threads.push(Thread::new(key, cwd));
+        let thread = self.make_thread(key, cwd);
+        self.threads.push(thread);
         key
     }
 

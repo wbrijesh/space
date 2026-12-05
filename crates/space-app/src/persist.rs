@@ -130,7 +130,20 @@ impl SpaceApp {
                     return;
                 }
             };
+            // Each folder's project and branch, looked up on disk off the main thread, once per
+            // folder (docs/performance.md, Main thread): the threads are then made from them.
+            let dirs: std::collections::HashSet<PathBuf> = saved.iter().map(|m| PathBuf::from(&m.project)).collect();
+            let folders = cx
+                .background_executor()
+                .spawn(async move {
+                    dirs.into_iter().map(|d| (space_ui::format::project_of(&d), space_core::format::git_branch(&d), d)).collect::<Vec<_>>()
+                })
+                .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                for (project, branch, dir) in folders {
+                    this.project_cache.borrow_mut().insert(dir.clone(), project);
+                    this.branch_cache.borrow_mut().insert(dir, branch);
+                }
                 // Drafts of threads that are gone go too.
                 this.drafts.keep_only(&saved.iter().map(|m| m.id.as_str()).collect());
                 if std::mem::take(&mut this.last_folder) {
@@ -558,7 +571,7 @@ impl SpaceApp {
     pub(crate) fn saved_thread(&mut self, meta: ThreadMeta) -> Thread {
         let key = self.next_key;
         self.next_key += 1;
-        let mut thread = Thread::new(key, PathBuf::from(&meta.project));
+        let mut thread = self.make_thread(key, PathBuf::from(&meta.project));
         thread.id.clone_from(&meta.id);
         thread.created_ms = meta.created_ms;
         thread.last_sent_ms = meta.last_sent_ms.unwrap_or(meta.created_ms);

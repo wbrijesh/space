@@ -122,17 +122,20 @@ impl SpaceApp {
     }
 
     /// Space ▸ Install Command Line Tool…: `space` in `~/.local/bin`, following Space's updates.
+    /// The installer runs off the main thread (it may ask the login shell for its PATH).
     pub(crate) fn install_cli(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let cli = space_core::process::target_dir().join("space-cli");
-        let out = std::process::Command::new(&cli).arg("--install").output();
-        let (level, title, detail) = match out {
-            Ok(out) if out.status.success() => (PromptLevel::Info, "`space` is installed", String::from_utf8_lossy(&out.stdout).trim().to_string()),
-            Ok(out) => (PromptLevel::Warning, "Couldn't install `space`", String::from_utf8_lossy(&out.stderr).trim().to_string()),
-            Err(e) => (PromptLevel::Warning, "Couldn't install `space`", format!("{}: {e}", cli.display())),
-        };
-        let answer = window.prompt(level, title, Some(&detail), &["OK"], cx);
-        cx.spawn(async move |_, _| {
-            let _ = answer.await;
+        cx.spawn_in(window, async move |_, cx| {
+            let ran = cli.clone();
+            let out = cx.background_executor().spawn(async move { std::process::Command::new(&ran).arg("--install").output() }).await;
+            let (level, title, detail) = match out {
+                Ok(out) if out.status.success() => (PromptLevel::Info, "`space` is installed", String::from_utf8_lossy(&out.stdout).trim().to_string()),
+                Ok(out) => (PromptLevel::Warning, "Couldn't install `space`", String::from_utf8_lossy(&out.stderr).trim().to_string()),
+                Err(e) => (PromptLevel::Warning, "Couldn't install `space`", format!("{}: {e}", cli.display())),
+            };
+            if let Ok(answer) = cx.update(|window, cx| window.prompt(level, title, Some(&detail), &["OK"], cx)) {
+                let _ = answer.await;
+            }
         })
         .detach();
     }

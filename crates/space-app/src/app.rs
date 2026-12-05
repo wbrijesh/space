@@ -542,6 +542,8 @@ pub struct SpaceApp {
     pub(crate) marks: crate::select::Marks,
     /// Each folder's project, as worked out this launch ([`SpaceApp::project_of`]).
     pub(crate) project_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, PathBuf>>,
+    /// Each folder's git branch, as last read (`make_thread`, `reread_branch`).
+    pub(crate) branch_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, Option<String>>>,
     /// The composer says sending reopens the thread (a done thread is open to read).
     pub(crate) composer_reopens: bool,
     pub(crate) settings: SettingsStore,
@@ -902,6 +904,7 @@ impl SpaceApp {
             done_view: false,
             marks: Default::default(),
             project_cache: Default::default(),
+            branch_cache: Default::default(),
             composer_reopens: false,
             sidebar_list: ListState::new(0, ListAlignment::Top, px(400.)),
             sidebar_ids: Default::default(),
@@ -1319,7 +1322,7 @@ impl SpaceApp {
         if let Some(old) = thread.session.take() {
             self.session_threads.remove(old.id());
         }
-        let fresh = Thread::new(key, dir);
+        let fresh = self.make_thread(key, dir);
         let thread = self.thread_mut(key).expect("thread exists");
         let draft = std::mem::take(&mut thread.draft);
         let (attachments, images, pastes, quote) = (std::mem::take(&mut thread.attachments), std::mem::take(&mut thread.images), std::mem::take(&mut thread.pastes), thread.quote.take());

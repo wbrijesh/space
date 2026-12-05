@@ -313,7 +313,7 @@ impl SpaceApp {
         let Some(key) = self.selected else { return };
         let Some((id, draft)) = self.drafts.take_new() else { return };
         let dir = draft.new_in.clone().filter(|d| d.is_dir()).unwrap_or_else(|| self.project_dir.clone());
-        let mut thread = Thread::new(key, dir);
+        let mut thread = self.make_thread(key, dir);
         thread.id = id;
         restore(&mut thread, draft, &mut self.next_image_id);
         let text = thread.draft.clone();

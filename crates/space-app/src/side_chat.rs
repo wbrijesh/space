@@ -128,7 +128,8 @@ impl SpaceApp {
                 let cwd = self.threads.iter().find(|t| t.key == main)?.cwd.clone();
                 let key = self.next_key;
                 self.next_key += 1;
-                let key = self.add_side_chat(main, Thread::new(key, cwd), window, cx);
+                let thread = self.make_thread(key, cwd);
+                let key = self.add_side_chat(main, thread, window, cx);
                 // Its session starts now, so the first answer doesn't wait for it.
                 self.start_side_session(key, cx);
                 key
