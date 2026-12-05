@@ -112,7 +112,8 @@ pub(crate) enum NoticeAction {
 
 /// A thread just marked done, which ⌘Z (or the notice's Undo) reopens.
 pub(crate) struct DoneUndo {
-    pub(crate) id: String,
+    /// The threads marked done together (one, or a selection's).
+    pub(crate) ids: Vec<String>,
     /// The thread shown after it went: ⌘Z reopens it only while that one is still shown.
     pub(crate) after: Option<u64>,
 }
@@ -569,14 +570,17 @@ impl SpaceApp {
         if self.rewind.notice.as_ref().is_some_and(|n| n.kind == NoticeKind::Done) {
             self.rewind.notice = None;
         }
-        self.reopen_thread(&done.id, window, cx);
+        for id in &done.ids {
+            self.reopen_thread(id, window, cx);
+        }
     }
 
-    /// The notice for a thread just marked done (`stopped`: what of it was stopped), with Undo.
-    pub(crate) fn done_notice(&mut self, id: String, title: String, stopped: Option<&str>, cx: &mut Context<Self>) {
+    /// The notice for threads just marked done (`title`: the thread's, or "3 threads";
+    /// `stopped`: what of them was stopped), with one Undo for all.
+    pub(crate) fn done_notice(&mut self, ids: Vec<String>, title: String, stopped: Option<&str>, cx: &mut Context<Self>) {
         let after = self.selected;
         self.show_notice(after.unwrap_or(0), NoticeKind::Done, format!("Done: {title}"), stopped.map(Into::into), Vec::new(), cx);
-        self.rewind.done = Some(DoneUndo { id, after });
+        self.rewind.done = Some(DoneUndo { ids, after });
     }
 
     /// You sent another message: the thread's rewinds can't be undone any more, nor the thread

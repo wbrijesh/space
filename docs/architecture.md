@@ -246,7 +246,11 @@ short ends as cancelled, so no card waits). Writing in it loads its session agai
 that fails, it goes on in a new session (a divider says so). Marking a thread done (⇧⌘W, or
 the row's archive button) stops its turn and terminals at once and saves it with `doneMs` (read from
 the older `closedMs` too); the notice offers Undo (⌘Z) while the thread shown after it is. The thread
-shown after it is the row below it in the sidebar, else the one above (`next_after`), as Mail does. It's listed
+shown after it is the row below it in the sidebar, else the one above (`next_after`), as Mail does.
+Several threads can be selected (`select.rs`: ⌘-click, ⇧-click for a range in the order shown, Esc
+clears; kept by thread id, the thread shown unchanged): a selected row's menu and ⇧⌘W, ⇧⌘P and ⌘⌫
+then act on all of them and say how many, with one notice and one Undo for Mark as Done
+(`DoneUndo` holds their ids) and one confirmation for Delete. It's listed
 in the Done view (⇧⌘D, the title bar's Done button or View ▸ Done Threads: it takes the sidebar's place
 over the inbox as search does, and Esc, the button or ⇧⌘D goes back; whether it's shown is in
 `drafts.json`), grouped by project as the inbox is, the last done first in each (a pin, `pinnedMs`, stays through marking done and

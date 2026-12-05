@@ -83,6 +83,8 @@ pub struct ThreadRow {
     pinned: bool,
     /// A search result's: the line it matched in, dim under the title.
     snippet: Option<SharedString>,
+    /// How many threads its menu acts on (several selected): its items say so.
+    count: usize,
     on_click: Option<ClickHandler>,
     on_done: Option<ClickHandler>,
     /// A done thread's: reopen it (the restore button on hover).
@@ -108,6 +110,7 @@ impl ThreadRow {
             terminal: false,
             pinned: false,
             snippet: None,
+            count: 1,
             on_click: None,
             on_done: None,
             on_reopen: None,
@@ -160,6 +163,12 @@ impl ThreadRow {
     /// A second line, dim: the line a search result matched in.
     pub fn snippet(mut self, snippet: Option<impl Into<SharedString>>) -> Self {
         self.snippet = snippet.map(Into::into);
+        self
+    }
+
+    /// Its menu acts on `count` threads (a selection's): "Mark 3 Threads as Done", no Rename.
+    pub fn count(mut self, count: usize) -> Self {
+        self.count = count.max(1);
         self
     }
 
@@ -301,7 +310,7 @@ impl RenderOnce for ThreadRow {
             .children(done)
             .children(self.shortcut.map(|(n, matches)| shortcut_badge(n, matches)))
             .when_some(self.on_click, |d, f| d.on_click(move |e, w, cx| f(e, w, cx)));
-        let items = if self.done { done_menu(self.on_reopen, self.on_delete) } else { row_menu(self.on_pin, self.on_rename, self.on_done) };
+        let items = if self.done { done_menu(self.on_reopen, self.on_delete, self.count) } else { row_menu(self.on_pin, self.on_rename, self.on_done, self.count) };
         if items.is_empty() {
             return row.into_any_element();
         }
@@ -497,35 +506,43 @@ pub fn done_header(count: usize) -> Div {
 }
 
 /// A row's right-click menu: Pin (or Unpin) Thread, Rename Thread… and Mark as Done, with the
-/// shortcuts of their actions.
-fn row_menu(on_pin: Option<(bool, bool, ClickHandler)>, on_rename: Option<ClickHandler>, on_done: Option<ClickHandler>) -> Vec<ContextItem> {
+/// shortcuts of their actions; for `count` threads (several selected), "Pin 3 Threads" and so on,
+/// without Rename.
+fn row_menu(on_pin: Option<(bool, bool, ClickHandler)>, on_rename: Option<ClickHandler>, on_done: Option<ClickHandler>, count: usize) -> Vec<ContextItem> {
     let pick = |f: ClickHandler| move |w: &mut Window, cx: &mut App| f(&ClickEvent::default(), w, cx);
+    let many = count > 1;
     let mut items = Vec::new();
     if let Some((pinned, enabled, f)) = on_pin {
-        let label = if pinned { "Unpin Thread" } else { "Pin Thread" };
+        let verb = if pinned { "Unpin" } else { "Pin" };
+        let label = if many { format!("{verb} {count} Threads") } else { format!("{verb} Thread") };
         items.push(ContextItem::new(label, pick(f)).shortcut(&TogglePinThread).disabled(!enabled));
     }
-    if let Some(f) = on_rename {
+    if let Some(f) = on_rename.filter(|_| !many) {
         items.push(ContextItem::new("Rename Thread…", pick(f)).shortcut(&RenameThread));
     }
     if let Some(f) = on_done {
-        items.push(ContextItem::new("Mark as Done", pick(f)).shortcut(&MarkDone));
+        let label = if many { format!("Mark {count} Threads as Done") } else { "Mark as Done".to_string() };
+        items.push(ContextItem::new(label, pick(f)).shortcut(&MarkDone));
     }
     items
 }
 
-/// A done row's right-click menu: Reopen Thread, then, apart and in red, Delete Thread….
-fn done_menu(on_reopen: Option<ClickHandler>, on_delete: Option<ClickHandler>) -> Vec<ContextItem> {
+/// A done row's right-click menu: Reopen Thread, then, apart and in red, Delete Thread…; for
+/// `count` threads, "Reopen 3 Threads" and "Delete 3 Threads…".
+fn done_menu(on_reopen: Option<ClickHandler>, on_delete: Option<ClickHandler>, count: usize) -> Vec<ContextItem> {
     let pick = |f: ClickHandler| move |w: &mut Window, cx: &mut App| f(&ClickEvent::default(), w, cx);
+    let many = count > 1;
     let mut items = Vec::new();
     if let Some(f) = on_reopen {
-        items.push(ContextItem::new("Reopen Thread", pick(f)).shortcut(&MarkDone));
+        let label = if many { format!("Reopen {count} Threads") } else { "Reopen Thread".to_string() };
+        items.push(ContextItem::new(label, pick(f)).shortcut(&MarkDone));
     }
     if let Some(f) = on_delete {
         if !items.is_empty() {
             items.push(ContextItem::separator());
         }
-        items.push(ContextItem::new("Delete Thread…", pick(f)).shortcut(&DeleteThread).danger());
+        let label = if many { format!("Delete {count} Threads…") } else { "Delete Thread…".to_string() };
+        items.push(ContextItem::new(label, pick(f)).shortcut(&DeleteThread).danger());
     }
     items
 }
@@ -629,7 +646,20 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                         .flex_col()
                         .gap_1()
                         .child(ThreadRow::new("menu-row", "Fix the failing smoke test in space-core").force_hover(true))
-                        .child(div().pl_8().child(super::menu::context_menu_preview(&row_menu(Some((false, true, noop.clone())), Some(noop.clone()), Some(noop)), Some(1), window, cx)))
+                        .child(div().pl_8().child(super::menu::context_menu_preview(&row_menu(Some((false, true, noop.clone())), Some(noop.clone()), Some(noop), 1), Some(1), window, cx)))
+                        .into_any_element()
+                })
+                .width(size::SIDEBAR_W - px(20.)),
+                Example::new("three selected, right-click menu", |window, cx| {
+                    let noop: ClickHandler = std::rc::Rc::new(|_, _, _| {});
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .child(ThreadRow::new("many-1", "Fix the failing smoke test in space-core").selected(true))
+                        .child(ThreadRow::new("many-2", "Bump the gpui-kit version").selected(true))
+                        .child(ThreadRow::new("many-3", "Explain how plugin discovery works").selected(true))
+                        .child(div().pl_8().child(super::menu::context_menu_preview(&row_menu(Some((false, true, noop.clone())), Some(noop.clone()), Some(noop), 3), Some(1), window, cx)))
                         .into_any_element()
                 })
                 .width(size::SIDEBAR_W - px(20.)),
@@ -640,7 +670,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                         .flex_col()
                         .gap_1()
                         .child(ThreadRow::new("done-menu-row", "Terminal plugin with alacritty").done(true).force_hover(true).on_reopen(|_, _, _| {}))
-                        .child(div().pl_8().child(super::menu::context_menu_preview(&done_menu(Some(noop.clone()), Some(noop)), Some(2), window, cx)))
+                        .child(div().pl_8().child(super::menu::context_menu_preview(&done_menu(Some(noop.clone()), Some(noop), 1), Some(2), window, cx)))
                         .into_any_element()
                 })
                 .width(size::SIDEBAR_W - px(20.)),

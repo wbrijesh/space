@@ -31,6 +31,7 @@
 //! find                print find's state (query, matches, current) and the transcript's scroll
 //! rename some name    rename the selected thread as the Rename sheet would (then print its title)
 //! title               print the selected thread's title
+//! pick cmd Some title  click the shown row titled so, with ⌘ (`cmd`), ⇧ (`shift`) or nothing (`plain`) held
 //! search              print thread search: shown, the query, busy, the result rows (headers and threads), the cursor;
 //!                     and the sidebar's rows (`#` a project header, `^` under Pinned), and which view it shows
 //! transcript          print the selected thread's transcript, one line per item
@@ -447,7 +448,25 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                             });
                             eprintln!("script: search {search:?} results={:?}", rows(app.search_rows()));
                             eprintln!("script: sidebar {:?} done={:?}", rows(inbox.collect()), rows(app.done_rows()));
+                            let marks: Vec<String> = app.marks.ids.iter().map(|id| {
+                                app.threads.iter().find(|t| t.id == *id).map(|t| t.title()).or_else(|| app.done_threads.iter().find(|m| m.id == *id).map(|m| m.title.clone())).unwrap_or_else(|| id.clone())
+                            }).collect();
+                            eprintln!("script: marks {marks:?}");
                             eprintln!("script: view {}", if app.showing_done() { "done" } else if app.searching() { "search" } else if app.show_settings { "settings" } else { "inbox" });
+                        }
+                    });
+                }
+                "pick" => {
+                    // pick cmd|shift|plain Title words: a click on the shown row so titled, with
+                    // those keys held (handed to the row's click handler: hidden windows lay
+                    // nothing out to hit).
+                    let held = args.first().copied().unwrap_or("plain");
+                    let title = args.get(1..).map(|a| a.join(" ")).unwrap_or_default();
+                    let modifiers = Modifiers { platform: held == "cmd", shift: held == "shift", ..Default::default() };
+                    let _ = window.update(cx, |root, window, cx| {
+                        let app = root.downcast::<gpui::base::Root>().ok().and_then(|r| r.read(cx).view().clone().downcast::<crate::app::SpaceApp>().ok());
+                        if let Some(app) = app {
+                            app.update(cx, |app, cx| app.script_pick(&title, modifiers, window, cx));
                         }
                     });
                 }

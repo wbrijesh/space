@@ -503,6 +503,8 @@ pub struct SpaceApp {
     pub(crate) done_threads: Vec<space_core::protocol::service::ThreadMeta>,
     /// The sidebar shows the Done view (only done threads) instead of the inbox.
     pub(crate) done_view: bool,
+    /// Rows selected beside the thread shown (⌘-click, ⇧-click).
+    pub(crate) marks: crate::select::Marks,
     /// Each folder's project, as worked out this launch ([`SpaceApp::project_of`]).
     pub(crate) project_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, PathBuf>>,
     /// The composer says sending reopens the thread (a done thread is open to read).
@@ -824,6 +826,7 @@ impl SpaceApp {
             update_closed: None,
             done_threads: Vec::new(),
             done_view: false,
+            marks: Default::default(),
             project_cache: Default::default(),
             composer_reopens: false,
             sidebar_scroll: ScrollHandle::new(),
@@ -1060,6 +1063,7 @@ impl SpaceApp {
     }
 
     pub(crate) fn select_thread(&mut self, key: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_marks(cx);
         self.select_inner(key, true, window, cx);
     }
 

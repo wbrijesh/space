@@ -59,6 +59,7 @@ impl SpaceApp {
             self.search = Some(Search { open: false, input, hits: Vec::new(), searched: None, busy: false, generation: 0, cursor: None, _sub: sub });
         }
         self.done_view = false;
+        self.clear_marks(cx);
         let Some(search) = self.search.as_mut() else { return };
         search.open = true;
         if let Some(q) = query {
@@ -74,6 +75,7 @@ impl SpaceApp {
 
     /// Back to the threads (the query is kept for next time); the composer gets the focus.
     pub(crate) fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_marks(cx);
         let Some(search) = self.search.as_mut().filter(|s| s.open) else { return };
         search.open = false;
         self.focus_composer(window, cx);

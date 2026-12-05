@@ -343,7 +343,7 @@ impl SpaceApp {
             (false, true) => Some("Its terminals were closed."),
             (false, false) => None,
         };
-        self.done_notice(id, title, stopped, cx);
+        self.done_notice(vec![id], title, stopped, cx);
     }
 
     /// ⇧⌘W: mark the selected thread done, or reopen the done thread open to read.
@@ -514,7 +514,10 @@ impl SpaceApp {
         let Some(ix) = self.done_threads.iter().position(|m| m.id == id) else { return };
         self.done_threads.remove(ix);
         // Marked done just now: nothing is left to undo.
-        if self.rewind.done.as_ref().is_some_and(|d| d.id == id) {
+        if let Some(done) = self.rewind.done.as_mut() {
+            done.ids.retain(|d| d != id);
+        }
+        if self.rewind.done.as_ref().is_some_and(|d| d.ids.is_empty()) {
             self.rewind.done = None;
             self.rewind.notice = self.rewind.notice.take().filter(|n| n.kind != crate::rewind::NoticeKind::Done);
         }

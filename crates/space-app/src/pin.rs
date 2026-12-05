@@ -128,6 +128,7 @@ impl SpaceApp {
             search.open = false;
         }
         self.done_view = true;
+        self.clear_marks(cx);
         self.sidebar_scroll.scroll_to_item(0);
         cx.notify();
     }
@@ -135,6 +136,7 @@ impl SpaceApp {
     /// Back to the inbox.
     pub(crate) fn close_done_view(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.done_view) {
+            self.clear_marks(cx);
             self.sidebar_scroll.scroll_to_item(0);
             cx.notify();
         }

@@ -175,10 +175,22 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         .on_action(cx.listener(|this, _: &NewThread, window, cx| this.new_thread(None, window, cx)))
         .on_action(cx.listener(|this, _: &InstallCli, window, cx| this.install_cli(window, cx)))
         .on_action(cx.listener(|this, _: &CloseThread, window, cx| this.close_current_thread(window, cx)))
-        .on_action(cx.listener(|this, _: &MarkDone, window, cx| this.mark_current_done(window, cx)))
-        .on_action(cx.listener(|this, _: &DeleteThread, window, cx| this.delete_current_done(window, cx)))
+        .on_action(cx.listener(|this, _: &MarkDone, window, cx| {
+            if !this.marks_done_or_reopen(window, cx) {
+                this.mark_current_done(window, cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &DeleteThread, window, cx| {
+            if !this.marks_delete(window, cx) {
+                this.delete_current_done(window, cx);
+            }
+        }))
         .on_action(cx.listener(|this, _: &RenameThread, window, cx| this.rename_current_thread(window, cx)))
-        .on_action(cx.listener(|this, _: &TogglePinThread, _, cx| this.toggle_pin_current(cx)))
+        .on_action(cx.listener(|this, _: &TogglePinThread, _, cx| {
+            if !this.marks_pin(cx) {
+                this.toggle_pin_current(cx);
+            }
+        }))
         .on_action(cx.listener(|this, _: &space_ui::actions::OpenInLastApp, _, cx| this.open_thread_folder(None, cx)))
         .on_action(cx.listener(|this, _: &NextThread, window, cx| this.step_thread(1, window, cx)))
         .on_action(cx.listener(|this, _: &PreviousThread, window, cx| this.step_thread(-1, window, cx)))
@@ -258,7 +270,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
             .size_0()
         })
         // Esc in the composer leaves rewind mode, closes the `/` menu, stops the agent while
-        // it works, leaves the Done view, and twice in a moment with nothing in it picks a message to go back to
+        // it works, clears a selection of threads, leaves the Done view, and twice in a moment with nothing in it picks a message to go back to
         // (open panels and menus close first). In a message being edited, it leaves it as it was.
         .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
             if e.keystroke.key != "escape" || e.keystroke.modifiers.modified() || this.usage_open.is_some() {
@@ -279,6 +291,9 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
                 cx.stop_propagation();
             } else if this.current().is_some_and(|t| t.state.running) {
                 this.cancel(cx);
+                cx.stop_propagation();
+            } else if !this.marks.ids.is_empty() {
+                this.clear_marks(cx);
                 cx.stop_propagation();
             } else if this.showing_done() {
                 this.close_done_view(cx);
@@ -515,19 +530,26 @@ fn sidebar(app: &SpaceApp, window: &Window, cx: &mut Context<SpaceApp>) -> AnyEl
             SidebarRow::Thread { key, pinned, in_pinned } => {
                 let (key, t) = (*key, app.thread(*key)?);
                 let selected = app.selected == Some(key) && !app.show_settings;
+                let marked = app.marked(&t.id);
                 // Two rows can show one thread (a pinned one), so each has its own id.
                 let id = SharedString::from(format!("thread-{key}{}", if *in_pinned { "-pinned" } else { "" }));
+                let tid = t.id.clone();
                 Some(
                     ThreadRow::new(id, t.title())
-                        .selected(selected)
+                        .selected(selected || marked)
                         .indicator(indicator_of(t))
                         .terminal(!selected && app.terminals.active(key))
                         .pinned(*pinned && !*in_pinned)
                         .shortcut(shortcut)
-                        .on_click(cx.listener(move |this, _, w, cx| this.select_thread(key, w, cx)))
-                        .on_pin(t.pinned_ms.is_some(), !t.is_empty(), cx.listener(move |this, _, _, cx| this.toggle_pin(key, cx)))
+                        .count(app.menu_count(&t.id, false))
+                        .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
+                            if !this.click_row(&tid, e, cx) {
+                                this.select_thread(key, w, cx);
+                            }
+                        }))
+                        .on_pin(app.menu_pinned(key), !t.is_empty(), cx.listener(move |this, _, _, cx| this.row_pin(key, cx)))
                         .on_rename(cx.listener(move |this, _, w, cx| this.rename_thread(key, w, cx)))
-                        .on_done(cx.listener(move |this, _, w, cx| this.mark_done(key, w, cx)))
+                        .on_done(cx.listener(move |this, _, w, cx| this.row_done(key, w, cx)))
                         .into_any_element(),
                 )
             }
@@ -570,11 +592,16 @@ fn done_sidebar(app: &SpaceApp, foot: Div, cx: &mut Context<SpaceApp>) -> AnyEle
                 Some(
                     ThreadRow::new(SharedString::from(format!("done-{id}")), meta.title.clone())
                         .done(true)
-                        .selected(reading.as_deref() == Some(id.as_str()))
+                        .selected(reading.as_deref() == Some(id.as_str()) || app.marked(&id))
                         .shortcut(shortcut)
-                        .on_click(cx.listener(move |this, _, w, cx| this.view_done_thread(&open, w, cx)))
-                        .on_reopen(cx.listener(move |this, _, w, cx| this.reopen_thread(&reopen, w, cx)))
-                        .on_delete(cx.listener(move |this, _, w, cx| this.delete_done(delete.clone(), w, cx)))
+                        .count(app.menu_count(&id, true))
+                        .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
+                            if !this.click_row(&open, e, cx) {
+                                this.view_done_thread(&open, w, cx);
+                            }
+                        }))
+                        .on_reopen(cx.listener(move |this, _, w, cx| this.row_reopen(&reopen, w, cx)))
+                        .on_delete(cx.listener(move |this, _, w, cx| this.row_delete(delete.clone(), w, cx)))
                         .into_any_element(),
                 )
             }
@@ -613,14 +640,28 @@ fn search_sidebar(app: &SpaceApp, foot: Div, window: &Window, cx: &mut Context<S
             space_core::sidebar::Row::Thread { key: id, .. } => {
                 let (title, done, snippet) = app.search_result(id).unwrap_or_default();
                 let open = id.clone();
-                ThreadRow::new(SharedString::from(format!("search-{id}")), title)
+                let row = ThreadRow::new(SharedString::from(format!("search-{id}")), title)
                     .done(done)
                     .snippet(snippet)
-                    .selected(shown.as_deref() == Some(id.as_str()))
+                    .selected(shown.as_deref() == Some(id.as_str()) || app.marked(id))
                     .force_hover(search.cursor.as_deref() == Some(id.as_str()) && shown.as_deref() != Some(id.as_str()))
                     .shortcut(shortcut)
-                    .on_click(cx.listener(move |this, _, w, cx| this.open_search_result(&open, w, cx)))
-                    .into_any_element()
+                    .count(app.menu_count(id, done))
+                    .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
+                        if !this.click_row(&open, e, cx) {
+                            this.open_search_result(&open, w, cx);
+                        }
+                    }));
+                // Mark as Done, or Reopen, as fits the result.
+                let inbox_key = app.threads.iter().find(|t| t.id == *id && t.done_ms.is_none()).map(|t| t.key);
+                match inbox_key {
+                    Some(key) => row.on_done(cx.listener(move |this, _, w, cx| this.row_done(key, w, cx))),
+                    None => {
+                        let reopen = id.clone();
+                        row.on_reopen(cx.listener(move |this, _, w, cx| this.row_reopen(&reopen, w, cx)))
+                    }
+                }
+                .into_any_element()
             }
         })
         .collect();
