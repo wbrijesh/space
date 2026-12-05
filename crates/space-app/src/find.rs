@@ -34,6 +34,9 @@ pub(crate) struct Replies {
     synced: HashMap<usize, (usize, usize)>,
     /// The ones with find highlights.
     marked: HashSet<usize>,
+    /// Each state's parse or fade notifies the transcript region, which is cached
+    /// (`regions`).
+    observed: HashMap<usize, Subscription>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,6 +151,7 @@ impl SpaceApp {
                 Some(state) => state.update(cx, |s, cx| s.set_text(text, cx)),
                 None => {
                     let state = cx.new(|cx| TextViewState::markdown(text, cx));
+                    replies.observed.insert(ix, cx.observe(&state, |this, _, cx| this.regions().transcript_changed(cx)));
                     replies.states.insert(ix, state);
                 }
             }
@@ -156,6 +160,7 @@ impl SpaceApp {
         replies.states.retain(|ix, _| matches!(items.get(*ix), Some(TranscriptItem::Agent(_))));
         replies.synced.retain(|ix, _| replies.states.contains_key(ix));
         replies.marked.retain(|ix| replies.states.contains_key(ix));
+        replies.observed.retain(|ix, _| replies.states.contains_key(ix));
         self.replies = replies;
     }
 

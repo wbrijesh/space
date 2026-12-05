@@ -23,3 +23,9 @@ per iteration before → after, and the frame's draw p99 on the machine it was r
 | 2026-12-05 | 7381e4b | switch_thread | 2.1 G → 2.1 G (+0.0%) | 142.21 ms |
 | 2026-12-05 | 7381e4b | scroll | 194.7 M → 194.7 M (-0.0%) | 21.23 ms |
 | 2026-12-05 | 7381e4b | sidebar_2000 | 381.9 M → 382.0 M (+0.0%) | 21.81 ms |
+| 2026-12-05 | c862488 | spinner | 193.7 K → 233.6 K (+20.6%) | 0.41 ms · accepted: spinner: its fixture now shows a running command (it showed a reply revealing); with the split the sidebar's stepped dots re-render the sidebar, which is next. sidebar_2000: the regions observing the app add a render on a full refresh; the sidebar's list is next |
+| 2026-12-05 | c862488 | stream_long | 389.7 M → 15.7 M (-96.0%) | 2.98 ms |
+| 2026-12-05 | c862488 | type_in_composer | 195.4 M → 14.9 M (-92.4%) | 0.50 ms |
+| 2026-12-05 | c862488 | switch_thread | 2.1 G → 452.7 M (-78.1%) | 15.46 ms |
+| 2026-12-05 | c862488 | scroll | 194.7 M → 11.5 M (-94.1%) | 0.68 ms |
+| 2026-12-05 | c862488 | sidebar_2000 | 382.0 M → 393.9 M (+3.1%) | 24.53 ms · accepted: spinner: its fixture now shows a running command (it showed a reply revealing); with the split the sidebar's stepped dots re-render the sidebar, which is next. sidebar_2000: the regions observing the app add a render on a full refresh; the sidebar's list is next |

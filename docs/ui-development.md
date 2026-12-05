@@ -193,8 +193,8 @@ What cost time to learn here:
   projection made from a stale registration stays stale until something else redraws.
 
 Other dev variables: `SPACE_CLOCK` (above), `SPACE_GALLERY_PAGE` / `SPACE_GALLERY_ONLY` (above),
-`SPACE_PERF=1` (how often the transcript is rebuilt), `SPACE_AGENT_IDLE_SECS` (put the agent to sleep
-sooner).
+`SPACE_AGENT_IDLE_SECS` (put the agent to sleep sooner). How often and how fast things render is
+measured by `just perf` (docs/performance.md).
 
 ## Inspired by
 

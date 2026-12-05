@@ -67,6 +67,7 @@ mod open_in;
 mod pane;
 mod pin;
 mod quote;
+mod regions;
 mod rename;
 mod threads;
 mod update;

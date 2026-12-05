@@ -18,6 +18,7 @@ use space_core::session::{ToolCallInfo, ToolStatus};
 use space_core::{DiscoveryOptions, HostOptions, SessionEvent};
 
 pub use crate::app::SpaceApp;
+use crate::regions::Kind;
 use crate::app::Options;
 
 /// Every benchmark window is this size, so frames are comparable.
@@ -31,7 +32,8 @@ pub struct Fixture {
     pub projects: usize,
     /// Transcript items in the selected thread (user messages, replies, thoughts, tool calls).
     pub items: usize,
-    /// The selected thread is working (a turn running: spinner, streaming).
+    /// The selected thread is working: a turn running, a command in it running (its spinner);
+    /// streamed text starts a reply after it.
     pub running: bool,
 }
 
@@ -124,8 +126,21 @@ pub fn open(cx: &mut BenchAppContext, fixture: &Fixture) -> BenchSpace {
                     if fixture.running {
                         apply(app, selected, &SessionEvent::UserMessage { text: "Keep going.".into(), quote: None, attachments: Vec::new(), images: Vec::new(), texts: Vec::new(), at_ms: None, id: None, steered: false });
                         apply(app, selected, &SessionEvent::TurnStarted);
-                        apply(app, selected, &SessionEvent::AgentText { text: "Working on it".into() });
+                        // Working, nothing streaming yet: a command running (its spinner).
+                        apply(app, selected, &SessionEvent::ToolCall(ToolCallInfo {
+                            id: "running".into(),
+                            title: "bash: cargo test".into(),
+                            kind: "execute".into(),
+                            status: ToolStatus::InProgress,
+                            output: String::new(),
+                            locations: Vec::new(),
+                            blocked: None,
+                            held: None,
+                            subagent: false,
+                        }));
                     }
+                    // The selected thread's session, so events reach it as the host's do.
+                    app.session_threads.insert(BENCH_SESSION.into(), selected);
                     app.select_thread(selected, window, cx);
                     cx.notify();
                     (selected, other)
@@ -147,11 +162,14 @@ fn apply(app: &mut SpaceApp, key: u64, event: &SessionEvent) {
     }
 }
 
-/// One iteration: the agent streams a word into the selected thread's reply.
+/// The selected thread's session id in a fixture.
+const BENCH_SESSION: &str = "bench-session";
+
+/// One iteration: the agent streams a word into the selected thread's reply, through the event
+/// pump's own path (`SpaceApp::host_events`).
 pub fn step_stream_word(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {
-    let Some(key) = app.selected else { return };
-    apply(app, key, &SessionEvent::AgentText { text: " and then".into() });
-    cx.notify();
+    let event = space_core::HostEvent::Session { session_id: BENCH_SESSION.into(), event: SessionEvent::AgentText { text: " and then".into() } };
+    app.host_events(vec![event], cx);
 }
 
 /// One iteration: nothing changes; the frames that run anyway (animation) are measured.
@@ -276,4 +294,43 @@ impl Lcg {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         self.0 >> 33
     }
+}
+
+// ----- how often each part of the window renders (dev builds) ---------------------------------
+
+thread_local! {
+    static RENDERS: std::cell::Cell<Renders> = const { std::cell::Cell::new(Renders { root: 0, sidebar: 0, transcript: 0, composer: 0 }) };
+}
+
+/// How many times the app's root and each region rendered since [`reset_renders`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Renders {
+    pub root: usize,
+    pub sidebar: usize,
+    pub transcript: usize,
+    pub composer: usize,
+}
+
+pub fn renders() -> Renders {
+    RENDERS.with(|r| r.get())
+}
+
+pub fn reset_renders() {
+    RENDERS.with(|r| r.set(Renders::default()));
+}
+
+pub(crate) fn count_root_render() {
+    RENDERS.with(|r| r.set(Renders { root: r.get().root + 1, ..r.get() }));
+}
+
+pub(crate) fn count_render(kind: Kind) {
+    RENDERS.with(|r| {
+        let mut n = r.get();
+        match kind {
+            Kind::Sidebar => n.sidebar += 1,
+            Kind::Transcript => n.transcript += 1,
+            Kind::Composer => n.composer += 1,
+        }
+        r.set(n);
+    });
 }

@@ -371,7 +371,7 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                         let app = root.downcast::<gpui::base::Root>().ok().and_then(|r| r.read(cx).view().clone().downcast::<crate::app::SpaceApp>().ok());
                         if let Some(app) = app {
                             let app = app.read(cx);
-                            let scroll = app.transcript_scroll.scroll_handle();
+                            let (offset, max) = app.transcript_scroll.offsets();
                             let (open, query, current, matches) = match &app.find {
                                 Some(f) => (f.open, f.input.read(cx).value().to_string(), f.current, f.matches.iter().map(|m| (m.ix, m.range.clone())).collect::<Vec<_>>()),
                                 None => (false, String::new(), None, Vec::new()),
@@ -379,8 +379,8 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                             let expanded = app.current().map(|t| t.expanded.iter().copied().collect::<Vec<_>>()).unwrap_or_default();
                             eprintln!(
                                 "script: find open={open} query={query:?} current={current:?} matches={matches:?} expanded={expanded:?} scroll={:.0} max={:.0} following={}",
-                                -f32::from(scroll.offset().y),
-                                f32::from(scroll.max_offset().y),
+                                f32::from(offset),
+                                f32::from(max),
                                 app.transcript_scroll.is_following(),
                             );
                         }

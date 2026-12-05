@@ -52,5 +52,6 @@ fn sidebar_2000(cx: &mut BenchAppContext) {
     cx.bench_renderer(space.space.clone(), bench::step_refresh);
 }
 
+
 gpui::bench_group!(benches, spinner, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000);
 gpui::bench_main!(benches);

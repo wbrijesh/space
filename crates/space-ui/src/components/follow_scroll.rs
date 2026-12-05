@@ -451,7 +451,11 @@ impl RenderOnce for FollowScrollArea {
         let opacity = if button { state.pop(window, cx) } else { 0. };
         let button = (opacity > 0.).then(|| {
             let clickable = !state.is_following() && !state.is_gliding();
-            scroll_button(state.clone(), opacity, clickable, force_hover)
+            let to_bottom = state.clone();
+            scroll_button(opacity, clickable, force_hover, move |window| {
+                to_bottom.glide_to_bottom();
+                window.refresh();
+            })
         });
         div()
             .flex_1()
@@ -468,7 +472,7 @@ impl RenderOnce for FollowScrollArea {
 /// The round button, centered over the area just above its bottom edge. Its row has no
 /// hitbox, so the wheel still scrolls the content around it; the mouse-down stops at the
 /// button, so the composer keeps its focus.
-fn scroll_button(state: FollowScroll, opacity: f32, clickable: bool, force_hover: bool) -> Div {
+fn scroll_button(opacity: f32, clickable: bool, force_hover: bool, on_click: impl Fn(&mut Window) + 'static) -> Div {
     let scale = motion::POP_SCALE + (1. - motion::POP_SCALE) * opacity;
     let diameter = size::ROUND_BUTTON * scale;
     let circle = div()
@@ -491,10 +495,7 @@ fn scroll_button(state: FollowScroll, opacity: f32, clickable: bool, force_hover
                 .hover(|s| s.text_color(color::text()))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .tip_action("Scroll to bottom", &ScrollToBottom)
-                .on_click(move |_, window, _| {
-                    state.glide_to_bottom();
-                    window.refresh();
-                })
+                .on_click(move |_, window, _| on_click(window))
         });
     div()
         .absolute()
@@ -506,6 +507,203 @@ fn scroll_button(state: FollowScroll, opacity: f32, clickable: bool, force_hover
         .items_center()
         .justify_center()
         .child(circle)
+}
+
+// ----- a long list that follows its bottom ---------------------------------------------------
+
+/// Follow-the-bottom for a long list (the transcript): GPUI's `ListState` in tail mode, so only
+/// the items on screen are laid out (docs/performance.md, Lists), with [`FollowScroll`]'s API.
+/// Following holds while the view is at the bottom; scrolling up stops it, scrolling back down
+/// resumes it. Cheap to clone (shared); keep one per list.
+#[derive(Clone)]
+pub struct FollowList(Rc<RefCell<ListInner>>);
+
+struct ListInner {
+    state: ListState,
+    pop: Pop,
+    /// Hold the view this far above the bottom once it's laid out ([`FollowList::scroll_up_from_bottom`]).
+    hold_up: Option<Pixels>,
+    /// A place to bring into view on the next frame ([`FollowList::reveal`]).
+    reveal: Option<Bounds<Pixels>>,
+}
+
+impl Default for FollowList {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FollowList {
+    /// Following, at the bottom, with no items. Items lay out up to `OVERDRAW` beyond the
+    /// view, so a fast scroll doesn't show them arriving.
+    pub fn new() -> Self {
+        const OVERDRAW: Pixels = px(1200.);
+        let state = ListState::new(0, ListAlignment::Top, OVERDRAW);
+        state.set_follow_mode(FollowMode::Tail);
+        Self(Rc::new(RefCell::new(ListInner { state, pop: Pop::settled(false), hold_up: None, reveal: None })))
+    }
+
+    /// The list's state, for `list()`, and for splicing and remeasuring items.
+    pub fn state(&self) -> ListState {
+        self.0.borrow().state.clone()
+    }
+
+    /// Following the bottom.
+    pub fn is_following(&self) -> bool {
+        self.0.borrow().state.is_following_tail()
+    }
+
+    /// Show the bottom on the next frame and follow it (thread opened, message sent).
+    pub fn jump_to_bottom(&self) {
+        let mut inner = self.0.borrow_mut();
+        inner.hold_up = None;
+        inner.state.set_follow_mode(FollowMode::Tail);
+        inner.state.scroll_to_end();
+    }
+
+    /// Go to the bottom and follow it (⌘↓, the button).
+    pub fn glide_to_bottom(&self) {
+        self.jump_to_bottom();
+    }
+
+    /// An item is about to open or close: keep the view where it is instead of pinning to the
+    /// bottom, so the item stays under the pointer.
+    pub fn hold(&self) {
+        let inner = self.0.borrow();
+        if inner.state.is_following_tail() {
+            inner.state.pause_following_tail();
+        }
+    }
+
+    /// Bring `target` (window coordinates, as last painted) into view if it isn't: centred, and
+    /// no longer following. Leaves the view alone when it's already clear of the edges (and of
+    /// the bottom fade). Applied on the next frame (it's called while the list paints).
+    pub fn reveal(&self, target: Bounds<Pixels>) {
+        self.0.borrow_mut().reveal = Some(target);
+    }
+
+    /// A reveal asked for while the list painted: scroll to it now, before the list lays out.
+    fn apply_reveal(&self) {
+        let Some(target) = self.0.borrow_mut().reveal.take() else { return };
+        let state = self.state();
+        let view = state.viewport_bounds();
+        if view.size.height <= px(0.) {
+            return;
+        }
+        let margin = px(24.);
+        if target.top() >= view.top() + margin && target.bottom() <= view.bottom() - size::SCROLL_FADE_H {
+            return;
+        }
+        state.scroll_by(target.center().y - view.center().y);
+    }
+
+    /// Scroll item `ix` to the top of the view and stop following (it may not be laid out
+    /// yet, so a place in it can't be revealed until it's painted).
+    pub fn reveal_item(&self, ix: usize) {
+        self.0.borrow().state.scroll_to(ListOffset { item_ix: ix, offset_in_item: px(0.) });
+    }
+
+    /// Stop following and hold the view `distance` above the bottom, as if the user had
+    /// scrolled there; applied once the list is laid out.
+    pub fn scroll_up_from_bottom(&self, distance: Pixels) {
+        let mut inner = self.0.borrow_mut();
+        inner.hold_up = Some(distance);
+        inner.state.scroll_to_end();
+    }
+
+    /// How far it's scrolled from the top, and how far it can be (for scripts).
+    pub fn offsets(&self) -> (Pixels, Pixels) {
+        let state = self.state();
+        (-state.scroll_px_offset_for_scrollbar().y, state.max_offset_for_scrollbar().y)
+    }
+
+    /// A held distance waiting for the list's first layout: apply it now if it's laid out.
+    fn apply_hold(&self) {
+        let mut inner = self.0.borrow_mut();
+        if let Some(distance) = inner.hold_up
+            && inner.state.is_scrolled_to_end() == Some(true)
+        {
+            inner.hold_up = None;
+            inner.state.scroll_by(-distance);
+        }
+    }
+
+    /// Advance the button's fade toward the current state; returns its opacity.
+    fn pop(&self, window: &mut Window, cx: &App) -> f32 {
+        let clock = AnimationClock::global(cx);
+        let (now, pinned) = (clock.now(), clock.pinned());
+        let mut inner = self.0.borrow_mut();
+        let visible = !inner.state.is_following_tail() || inner.hold_up.is_some();
+        if inner.pop.visible != visible {
+            let from = inner.pop.at(now, pinned).0;
+            inner.pop = Pop { visible, from, since: Some(now) };
+        }
+        if cx.reduce_motion() {
+            inner.pop = Pop::settled(visible);
+        }
+        let (opacity, moving) = inner.pop.at(now, pinned);
+        if moving && clock.is_running() {
+            window.request_animation_frame();
+        } else if !moving && pinned.is_none() {
+            inner.pop.since = None;
+        }
+        opacity
+    }
+}
+
+/// Builds a list's item `ix` when it's on screen.
+type RenderItem = Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement>;
+
+/// A [`FollowList`] drawn: the items `render_item` makes for the indices on screen, with
+/// [`FollowScrollArea`]'s fade and scroll-to-bottom button. Fills its parent.
+#[derive(IntoElement)]
+pub struct FollowListArea {
+    state: FollowList,
+    render_item: RenderItem,
+    fade: Option<Hsla>,
+    button: bool,
+}
+
+impl FollowListArea {
+    pub fn new(state: &FollowList, render_item: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static) -> Self {
+        Self { state: state.clone(), render_item: Box::new(render_item), fade: None, button: false }
+    }
+
+    /// Fade the items into the chat's background over the bottom edge ([`scroll_fade`]).
+    pub fn fade(mut self, on: bool) -> Self {
+        self.fade = on.then(color::bg);
+        self
+    }
+
+    /// Show the scroll-to-bottom button while not following.
+    pub fn button(mut self, on: bool) -> Self {
+        self.button = on;
+        self
+    }
+}
+
+impl RenderOnce for FollowListArea {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { state, render_item, fade, button } = self;
+        state.apply_hold();
+        state.apply_reveal();
+        let opacity = if button { state.pop(window, cx) } else { 0. };
+        let button = (opacity > 0.).then(|| {
+            let to_bottom = state.clone();
+            scroll_button(opacity, !state.is_following(), false, move |window| {
+                to_bottom.glide_to_bottom();
+                window.refresh();
+            })
+        });
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .child(list(state.state(), render_item).flex_1().min_h_0())
+            .when_some(fade, |d, bg| d.child(scroll_fade(bg)))
+            .children(button)
+    }
 }
 
 /// Fade over the bottom edge of a scroll area so content dims into the background (`bg`) before

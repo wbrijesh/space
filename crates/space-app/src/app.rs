@@ -35,7 +35,7 @@ pub use space_ui::actions::{
 };
 use space_ui::assets::SpaceAssets;
 use space_ui::components::composer;
-use space_ui::components::follow_scroll::FollowScroll;
+use space_ui::components::follow_scroll::FollowList;
 use space_ui::format;
 
 #[cfg(feature = "dev")]
@@ -414,12 +414,19 @@ pub(crate) fn open_main_window(
     clicks: futures::channel::mpsc::UnboundedReceiver<u64>,
     cx: &mut App,
 ) -> (AnyWindowHandle, Entity<SpaceApp>) {
-    gpui::open_window(window_options, cx, |window, cx| cx.new(|cx| SpaceApp::new(host, events, options, clicks, window, cx)))
-        .expect("failed to open window")
+    gpui::open_window(window_options, cx, |window, cx| {
+        let space = cx.new(|cx| SpaceApp::new(host, events, options, clicks, window, cx));
+        space.update(cx, |app, cx| app.regions = Some(crate::regions::Regions::new(cx)));
+        space
+    })
+    .expect("failed to open window")
 }
 
 pub struct SpaceApp {
     pub(crate) host: Host,
+    /// The sidebar, transcript and composer as views of their own (`regions`); made right after
+    /// the app, before its first frame.
+    pub(crate) regions: Option<crate::regions::Regions>,
     /// Opened without a folder: start in the last used one once the saved threads are listed.
     pub(crate) last_folder: bool,
     /// The window it's in, for work that arrives without one (a shell that exits).
@@ -439,7 +446,12 @@ pub struct SpaceApp {
     pub(crate) input: Entity<TextareaState>,
     pub(crate) focus: FocusHandle,
     /// The selected thread's transcript; every thread opens at the bottom.
-    pub(crate) transcript_scroll: FollowScroll,
+    pub(crate) transcript_scroll: FollowList,
+    /// The shown thread's streaming reply (its index, how much is shown), for its blocks.
+    pub(crate) transcript_streaming: Option<(usize, usize)>,
+    /// The transcript list's blocks as last given to it (their kind and first item), and whose
+    /// thread: what changed is spliced, not the whole list re-measured.
+    pub(crate) transcript_list_ids: std::cell::RefCell<ListIds>,
     pub(crate) sidebar_open: bool,
     /// The window's width when last resized: only narrowing closes panels (`fit`).
     pub(crate) window_width: f32,
@@ -582,6 +594,26 @@ pub struct SpaceApp {
 }
 
 impl SpaceApp {
+    /// Give the transcript's list its blocks: a new thread's resets it; otherwise only the blocks
+    /// from the first that changed are replaced (a streamed turn grows in place).
+    pub(crate) fn sync_transcript_list(&self, key: u64, blocks: &[space_ui::components::transcript::Block]) {
+        let ids: Vec<_> = blocks.iter().map(|b| (b.kind, b.items.start)).collect();
+        let mut seen = self.transcript_list_ids.borrow_mut();
+        let list = self.transcript_scroll.state();
+        if seen.0 != Some(key) {
+            list.reset(ids.len());
+        } else if seen.1 != ids {
+            let common = seen.1.iter().zip(&ids).take_while(|(a, b)| a == b).count();
+            list.splice(common..seen.1.len(), ids.len() - common);
+        }
+        *seen = (Some(key), ids);
+    }
+
+    /// The window's regions (`regions`).
+    pub(crate) fn regions(&self) -> &crate::regions::Regions {
+        self.regions.as_ref().expect("the regions are made with the app")
+    }
+
     fn new(
         host: Host,
         mut events: EventReceiver,
@@ -631,10 +663,11 @@ impl SpaceApp {
                     if !this.input.read(cx).value().trim().is_empty() {
                         this.wake_agent(cx);
                     }
-                    cx.notify();
+                    // What's typed shows in the composer alone.
+                    this.regions().composer_changed(cx);
                 }
                 // Send button state and the card's focus border follow the input.
-                InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                InputEvent::Focus | InputEvent::Blur => this.regions().composer_changed(cx),
                 _ => {}
             }
         });
@@ -648,6 +681,23 @@ impl SpaceApp {
                     window.activate_window();
                     if this.thread(key).is_some() {
                         this.select_thread(key, window, cx);
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
+        // The transcript's "2 minutes ago" labels: once a minute, the transcript alone (it's cached,
+        // so nothing else would draw it again).
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(60)).await;
+                let alive = this.update(cx, |this, cx| {
+                    if let Some(regions) = &this.regions {
+                        regions.transcript_changed(cx);
                     }
                 });
                 if alive.is_err() {
@@ -756,22 +806,7 @@ impl SpaceApp {
                 while let Ok(e) = events.try_recv() {
                     batch.push(e);
                 }
-                let alive = this.update(cx, |this, cx| {
-                    let mut app_changed = false;
-                    for e in batch {
-                        match e {
-                            // Output of a terminal on screen redraws just that terminal.
-                            HostEvent::TerminalOutput { terminal_id } => app_changed |= this.terminal_output(&terminal_id, cx),
-                            e => {
-                                this.on_host_event(e, cx);
-                                app_changed = true;
-                            }
-                        }
-                    }
-                    if app_changed {
-                        cx.notify();
-                    }
-                });
+                let alive = this.update(cx, |this, cx| this.host_events(batch, cx));
                 if alive.is_err() {
                     break;
                 }
@@ -795,6 +830,7 @@ impl SpaceApp {
             agent_id: agent_plugin.map(|p| p.id().to_string()),
             notify: options.notify,
             host,
+            regions: None,
             project_dir: options.project_dir.clone(),
             last_folder: options.last_folder,
             agent: None,
@@ -833,7 +869,9 @@ impl SpaceApp {
             copied: None,
             stream_reveal: Default::default(),
             usage_open: None,
-            transcript_scroll: FollowScroll::new(),
+            transcript_scroll: FollowList::new(),
+            transcript_streaming: None,
+            transcript_list_ids: Default::default(),
             sidebar_open: true,
             window_width: f32::from(window.viewport_size().width),
             auto_closed: Vec::new(),
@@ -975,6 +1013,46 @@ impl SpaceApp {
     }
 
     // ----- host events ------------------------------------------------------------------
+
+    /// A batch of the host's events, applied in order, then one notification for what they
+    /// changed: only the transcript for the shown thread's streamed content (a reply, a
+    /// thought, a tool call), nothing for another thread's, only the terminal for output on
+    /// screen, and the whole app for anything else (docs/performance.md, Views and notify).
+    pub(crate) fn host_events(&mut self, batch: Vec<HostEvent>, cx: &mut Context<Self>) {
+        let mut scope = Scope::Nothing;
+        for e in batch {
+            match e {
+                // Output of a terminal on screen redraws just that terminal.
+                HostEvent::TerminalOutput { terminal_id } => {
+                    if self.terminal_output(&terminal_id, cx) {
+                        scope = Scope::All;
+                    }
+                }
+                e => {
+                    scope = scope.max(self.event_scope(&e));
+                    self.on_host_event(e, cx);
+                }
+            }
+        }
+        match scope {
+            Scope::Nothing => {}
+            Scope::Transcript => self.regions().transcript_changed(cx),
+            Scope::All => cx.notify(),
+        }
+    }
+
+    /// What `event` changes on screen, before it's applied.
+    fn event_scope(&self, event: &HostEvent) -> Scope {
+        let HostEvent::Session { session_id, event } = event else { return Scope::All };
+        let content = matches!(event, SessionEvent::AgentText { .. } | SessionEvent::AgentThought { .. } | SessionEvent::ToolCall(_) | SessionEvent::ToolCallUpdate(_));
+        // A side chat's (it isn't among the threads) or a session not known yet: everything.
+        let Some(&key) = self.session_threads.get(session_id).filter(|k| self.threads.iter().any(|t| t.key == **k)) else { return Scope::All };
+        match (content, self.selected == Some(key) && !self.show_settings) {
+            (true, true) => Scope::Transcript,
+            (true, false) => Scope::Nothing,
+            (false, _) => Scope::All,
+        }
+    }
 
     fn on_host_event(&mut self, event: HostEvent, cx: &mut Context<Self>) {
         match event {
@@ -1624,3 +1702,14 @@ mod tests {
     }
 }
 
+/// What a batch of host events changed on screen, least to most (`SpaceApp::host_events`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Scope {
+    Nothing,
+    Transcript,
+    All,
+}
+
+/// The transcript list's blocks as last given to it: whose thread, and each block's kind and
+/// first item (`SpaceApp::sync_transcript_list`).
+pub(crate) type ListIds = (Option<u64>, Vec<(space_ui::components::transcript::BlockKind, usize)>);

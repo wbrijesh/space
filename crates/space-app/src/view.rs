@@ -18,7 +18,7 @@ use space_ui::components::composer::{
 use space_ui::components::settings::{
     Catalog, FieldControl, FieldView, ModelChoice, PluginApproval, PluginRow, SettingsHandlers, SettingsPage, TextField,
 };
-use space_ui::components::follow_scroll::FollowScrollArea;
+use space_ui::components::follow_scroll::FollowListArea;
 use space_ui::components::right_pane::PaneView;
 use space_ui::components::images::{Pic, ViewerHandlers, viewer};
 use space_ui::components::message_actions::ActionHandlers;
@@ -33,7 +33,7 @@ use space_ui::components::title_bar::{TitleBar, TitleBarNav};
 use gpui::component::Icon;
 use gpui::assets::IconName as Lucide;
 use space_ui::components::find::find_bar;
-use space_ui::components::transcript::{FindMarks, RewindMarks, TranscriptView, UserExtras, transcript_items};
+use space_ui::components::transcript::{FindMarks, RewindMarks, TranscriptView, UserExtras, transcript_block, transcript_blocks};
 use space_ui::format::{self, Preview};
 use space_ui::theme::{color, size, text};
 use space_ui::ClickHandler;
@@ -60,6 +60,8 @@ fn handler(cx: &mut Context<SpaceApp>, f: impl Fn(&mut SpaceApp, &mut Window, &m
 }
 
 pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>) -> impl IntoElement {
+    #[cfg(feature = "dev")]
+    crate::bench::count_root_render();
     // A stopped turn's queued messages go back into the composer; so does a message rewound to.
     app.restore_stopped_queue(window, cx);
     app.apply_composer_changes(window, cx);
@@ -125,8 +127,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     let content = if app.show_settings {
         panel().flex_1().min_w_0().flex().flex_col().child(settings(app, window, cx)).into_any_element()
     } else {
-        let streaming = app.prepare_transcript(window, cx);
-        let body = body(app, streaming, window, cx);
+        let body = body(app);
         // A sidebar or pane opened by hand that leaves the chat too narrow: say so over it.
         let body = if app.chat_too_narrow(window) {
             div().relative().flex_1().min_h_0().flex().flex_col().child(body).child(app.too_narrow_overlay(cx)).into_any_element()
@@ -144,7 +145,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     // is what widens, with the gap after it, so the moving edge keeps its rounded corners and
     // hairline (as the right pane's does), and hidden, neither takes any room.
     let sidebar_slot = (shown > 0.).then(|| {
-        let view = div().absolute().top_0().left_0().h_full().w(size::SIDEBAR_W - px(2.)).child(sidebar(app, window, cx));
+        let view = div().absolute().top_0().left_0().h_full().w(size::SIDEBAR_W - px(2.)).child(crate::regions::cached(&app.regions().sidebar));
         div().flex_none().h_full().w((size::SIDEBAR_W + size::PANEL_GAP) * shown).pr(size::PANEL_GAP).child(side_panel().relative().size_full().child(view))
     });
     let inset = size::PANEL_INSET;
@@ -818,9 +819,29 @@ fn terminal_content(app: &mut SpaceApp, key: u64, id: &str, window: &mut Window,
     }
 }
 
-fn body(app: &SpaceApp, streaming: Option<(usize, usize)>, window: &mut Window, cx: &mut Context<SpaceApp>) -> AnyElement {
-    let Some(thread) = app.current() else {
+/// The main column: the transcript region (cached) over the composer region, or the trajectory
+/// alone (it takes the whole height; no composer).
+fn body(app: &SpaceApp) -> AnyElement {
+    if app.current().is_none() {
         return div().flex_1().into_any_element();
+    }
+    let transcript = div().relative().flex_1().min_h_0().child(crate::regions::cached(&app.regions().transcript));
+    if app.trajectory_shown() && app.trajectories.state.is_some() {
+        return div().flex_1().min_h_0().flex().flex_col().child(transcript).into_any_element();
+    }
+    div().flex_1().min_h_0().flex().flex_col().child(transcript).child(app.regions().composer.clone()).into_any_element()
+}
+
+/// The sidebar region (`regions`).
+pub(crate) fn sidebar_region(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>) -> AnyElement {
+    sidebar(app, window, cx)
+}
+
+/// The composer region (`regions`): the notices and the composer, at the foot of the column.
+pub(crate) fn composer_region(app: &mut SpaceApp, _window: &mut Window, cx: &mut Context<SpaceApp>) -> AnyElement {
+    let app = &*app;
+    let Some(thread) = app.current() else {
+        return div().into_any_element();
     };
     let notices: Vec<AnyElement> = [agent_problem(app, thread, cx), mode_confirmation(app, thread, cx), app.banner.clone().map(|b| {
         banner(b, cx.listener(|this, _, _, cx| {
@@ -845,19 +866,22 @@ fn body(app: &SpaceApp, streaming: Option<(usize, usize)>, window: &mut Window, 
         .pb_2()
         .child(column().gap_2().children(notices).child(composer));
 
+    bottom.into_any_element()
+}
+
+/// The transcript region (`regions`): the transcript with its find bar, the heading of a new
+/// thread, or the trajectory.
+pub(crate) fn transcript_region(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>) -> AnyElement {
+    let streaming = app.prepare_transcript(window, cx);
+    app.transcript_streaming = streaming;
+    let app = &*app;
+    let Some(thread) = app.current() else {
+        return div().into_any_element();
+    };
     // A new thread: the line in the middle of the room above the composer, which is already
     // where it stays once the conversation starts.
     if thread.is_empty() {
-        let _ = window;
-        return div()
-            .id("empty-thread")
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .child(div().flex_1().min_h_0().flex().items_center().justify_center().px_6().child(empty_heading()))
-            .child(bottom)
-            .into_any_element();
+        return div().id("empty-thread").size_full().flex().items_center().justify_center().px_6().child(empty_heading()).into_any_element();
     }
 
     if app.trajectory_shown()
@@ -866,8 +890,7 @@ fn body(app: &SpaceApp, streaming: Option<(usize, usize)>, window: &mut Window, 
         // No composer here: the ledger gets the whole height. Esc goes back to the chat.
         return div()
             .track_focus(&app.trajectories.focus)
-            .flex_1()
-            .min_h_0()
+            .size_full()
             .flex()
             .flex_col()
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
@@ -880,11 +903,81 @@ fn body(app: &SpaceApp, streaming: Option<(usize, usize)>, window: &mut Window, 
             .into_any_element();
     }
 
-    #[cfg(feature = "dev")]
-    let built = std::time::Instant::now();
+    let view = transcript_view(app, thread, streaming, cx);
+    let blocks = transcript_blocks(&view);
+    drop(view);
+    app.sync_transcript_list(thread.key, &blocks);
+    // A find match in a block off screen: scroll to the block, so it's laid out and the match
+    // can be revealed exactly once painted.
+    if let Some(f) = app.find.as_ref().filter(|f| f.open && f.reveal.get())
+        && let Some(m) = f.current_match()
+        && let Some(k) = blocks.iter().position(|b| b.items.contains(&m.ix))
+    {
+        // On screen only if the list says so both ways (a block never laid out knows neither).
+        let list = app.transcript_scroll.state();
+        let shown = list.item_is_above_viewport(k) == Some(false) && list.item_is_below_viewport(k) == Some(false);
+        if !shown {
+            app.transcript_scroll.reveal_item(k);
+        }
+    }
+    // Only the blocks on screen are built (docs/performance.md, Lists).
+    let blocks = Rc::new(blocks);
+    let this = cx.entity().downgrade();
+    let transcript = FollowListArea::new(&app.transcript_scroll, move |k, window, cx| {
+        this.update(cx, |app, cx| transcript_block_element(app, &blocks, k, window, cx)).unwrap_or_else(|_| div().into_any_element())
+    })
+    .fade(true)
+    .button(true);
+
+    // The find bar floats at the top right of the transcript.
+    let find_bar = app.find.as_ref().filter(|f| f.open).map(|f| {
+        let on_step: space_ui::components::find::StepHandler = {
+            let this = cx.entity().downgrade();
+            Rc::new(move |forward, w, cx| {
+                let _ = this.update(cx, |this, cx| this.find_step(forward, w, cx));
+            })
+        };
+        let on_close: space_ui::components::find::CloseHandler = {
+            let this = cx.entity().downgrade();
+            Rc::new(move |w, cx| {
+                let _ = this.update(cx, |this, cx| this.close_find(true, w, cx));
+            })
+        };
+        div().absolute().top_2().right_4().child(find_bar(&f.input, f.count(cx), on_step, on_close))
+    });
+    // Where a selection must end to be quoted.
+    let area = app.transcript_area.clone();
+    let measure = canvas(move |bounds, _, _| area.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full();
+    let transcript = div().relative().flex_1().min_h_0().flex().flex_col().child(measure).child(transcript).children(find_bar);
+
+    transcript.size_full().into_any_element()
+}
+
+/// Block `k` of the shown thread's transcript, centred in the column (the first with room above
+/// it, the last with room for the bottom fade), for the transcript's list.
+fn transcript_block_element(app: &mut SpaceApp, blocks: &[space_ui::components::transcript::Block], k: usize, window: &mut Window, cx: &mut Context<SpaceApp>) -> AnyElement {
+    let app = &*app;
+    let (Some(thread), Some(block)) = (app.current(), blocks.get(k)) else {
+        return div().into_any_element();
+    };
+    let view = transcript_view(app, thread, app.transcript_streaming, cx);
+    let el = transcript_block(&view, block, window, cx);
+    let column = div()
+        .w_full()
+        .max_w(size::CONTENT_MAX_W)
+        .flex()
+        .flex_col()
+        .when(k == 0, |d| d.pt_6())
+        .when(k + 1 == blocks.len(), |d| d.pb(size::SCROLL_FADE_H))
+        .child(el);
+    div().w_full().flex().justify_center().px_6().child(column).into_any_element()
+}
+
+/// What the transcript of `thread` shows, and what its controls do.
+fn transcript_view<'a>(app: &'a SpaceApp, thread: &'a Thread, streaming: Option<(usize, usize)>, cx: &mut Context<SpaceApp>) -> TranscriptView<'a> {
     let this = cx.entity().downgrade();
     let (this2, this3, this4) = (this.clone(), this.clone(), this.clone());
-    let items = transcript_items(TranscriptView {
+    TranscriptView {
         state: &thread.state,
         key: thread.key,
         expanded: &thread.expanded,
@@ -972,95 +1065,6 @@ fn body(app: &SpaceApp, streaming: Option<(usize, usize)>, window: &mut Window, 
             editing: app.rewind.editor.as_ref().filter(|ed| ed.key == thread.key).and_then(|ed| Some((thread.state.message_index(&ed.message_id)?, &ed.input))),
             picked: app.picked(thread),
         },
-    }, window, cx);
-    #[cfg(feature = "dev")]
-    perf::frame(built.elapsed());
-
-    let content =
-        div().w_full().flex().justify_center().px_6().child(column().pt_6().pb(size::SCROLL_FADE_H).children(items));
-    let transcript = FollowScrollArea::new("transcript", &app.transcript_scroll, content)
-        .fade(true)
-        .button(true)
-        .on_follow_change(|following, _, _| {
-            #[cfg(feature = "dev")]
-            if crate::devscript::active() {
-                eprintln!("script: transcript following={following}");
-            }
-            let _ = following;
-        });
-
-    // The find bar floats at the top right of the transcript.
-    let find_bar = app.find.as_ref().filter(|f| f.open).map(|f| {
-        let on_step: space_ui::components::find::StepHandler = {
-            let this = cx.entity().downgrade();
-            Rc::new(move |forward, w, cx| {
-                let _ = this.update(cx, |this, cx| this.find_step(forward, w, cx));
-            })
-        };
-        let on_close: space_ui::components::find::CloseHandler = {
-            let this = cx.entity().downgrade();
-            Rc::new(move |w, cx| {
-                let _ = this.update(cx, |this, cx| this.close_find(true, w, cx));
-            })
-        };
-        div().absolute().top_2().right_4().child(find_bar(&f.input, f.count(cx), on_step, on_close))
-    });
-    // Where a selection must end to be quoted.
-    let area = app.transcript_area.clone();
-    let measure = canvas(move |bounds, _, _| area.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full();
-    let transcript = div().relative().flex_1().min_h_0().flex().flex_col().child(measure).child(transcript).children(find_bar);
-
-    div().flex_1().min_h_0().flex().flex_col().child(transcript).child(bottom).into_any_element()
-}
-
-/// Dev: `SPACE_PERF=1` prints, every 2 s, how often the transcript was built (frame interval)
-/// and how long building its elements took.
-#[cfg(feature = "dev")]
-mod perf {
-    use std::cell::RefCell;
-    use std::time::{Duration, Instant};
-
-    #[derive(Default)]
-    struct Stats {
-        last: Option<Instant>,
-        since: Option<Instant>,
-        frames: u32,
-        max_gap: Duration,
-        build: Duration,
-        max_build: Duration,
-    }
-
-    thread_local!(static STATS: RefCell<Stats> = RefCell::default());
-
-    pub fn frame(build: Duration) {
-        if std::env::var_os("SPACE_PERF").is_none() {
-            return;
-        }
-        STATS.with(|s| {
-            let mut s = s.borrow_mut();
-            let now = Instant::now();
-            if let Some(last) = s.last {
-                s.max_gap = s.max_gap.max(now - last);
-            }
-            s.last = Some(now);
-            let since = *s.since.get_or_insert(now);
-            s.frames += 1;
-            s.build += build;
-            s.max_build = s.max_build.max(build);
-            if now - since >= Duration::from_secs(2) {
-                let n = s.frames.max(1);
-                eprintln!(
-                    "perf: {} frames in {:.1}s (avg {:.1} ms apart, max {:.1} ms); transcript build avg {:.2} ms, max {:.2} ms",
-                    s.frames,
-                    (now - since).as_secs_f64(),
-                    (now - since).as_secs_f64() * 1000. / n as f64,
-                    s.max_gap.as_secs_f64() * 1000.,
-                    s.build.as_secs_f64() * 1000. / n as f64,
-                    s.max_build.as_secs_f64() * 1000.,
-                );
-                *s = Stats { last: Some(now), ..Default::default() };
-            }
-        });
     }
 }
 

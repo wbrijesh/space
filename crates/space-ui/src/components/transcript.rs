@@ -70,7 +70,7 @@ pub type UserFold = (usize, bool, ToggleHandler);
 
 /// What a user message carries besides its text: files, pictures and pasted texts, and what a
 /// click on a picture or a pasted text opens.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct UserExtras<'a> {
     pub attachments: &'a [PathBuf],
     pub pics: Vec<Pic>,
@@ -968,7 +968,73 @@ pub struct RewindMarks<'a> {
 /// message of yours, and each agent turn (from after your message to its end), is one hover
 /// area with its row of actions under it. Each run of work between two pieces of text is one
 /// section, open or folded (see [`super::turns`]).
+///
+/// Every element is laid out; a long transcript should go in a `list()` instead, one
+/// [`transcript_block`] per [`Block`] of [`transcript_blocks`], so only the shown ones are.
 pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
+    walk(&view, 0, Entry::default(), None, Some((window, cx))).into_iter().filter_map(|(_, el)| el).collect()
+}
+
+/// What one element of the transcript is: a message of yours, an agent turn (with its row of
+/// actions), the message waiting for the agent and its "Starting agent…" row, or the working
+/// row at the end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockKind {
+    User,
+    Turn,
+    Queued,
+    Starting,
+    Working,
+}
+
+/// One element of the transcript, without building it: its kind, the items it's laid out from
+/// (and from where its spacing follows), so a list can build only those on screen
+/// ([`transcript_block`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    pub kind: BlockKind,
+    /// The items it's laid out from (empty for the trailing rows).
+    pub items: Range<usize>,
+    /// What the layout knew when it got to `items.start` (spacing after what came before).
+    entry: Entry,
+    /// Which of the elements laid out from `items.start` it is (the queued message's row
+    /// follows the message from the same place).
+    nth: usize,
+}
+
+/// The layout's state between elements: what came before (for spacing) and when the turn
+/// started (for how long it took).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Entry {
+    prev: Option<Prev>,
+    after_row: bool,
+    turn_started: Option<u64>,
+}
+
+/// The element before, for spacing: an item, or a section's row (spaced like a thought).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Prev {
+    Item(usize),
+    Section,
+}
+
+/// The transcript's elements as [`Block`]s, in order, building none of them.
+pub fn transcript_blocks(view: &TranscriptView<'_>) -> Vec<Block> {
+    walk(view, 0, Entry::default(), None, None).into_iter().map(|(b, _)| b).collect()
+}
+
+/// The element of `block` (one of [`transcript_blocks`] for the same view).
+pub fn transcript_block(view: &TranscriptView<'_>, block: &Block, window: &mut Window, cx: &mut App) -> AnyElement {
+    walk(view, block.items.start, block.entry, Some(block.nth + 1), Some((window, cx)))
+        .into_iter()
+        .nth(block.nth)
+        .and_then(|(_, el)| el)
+        .unwrap_or_else(|| div().into_any_element())
+}
+
+/// Lay out the transcript from item `start` (the layout's state there being `entry`): its
+/// blocks, and with `build` their elements. Stops after `limit` blocks.
+fn walk(view: &TranscriptView<'_>, start: usize, entry: Entry, limit: Option<usize>, mut build: Option<(&mut Window, &mut App)>) -> Vec<(Block, Option<AnyElement>)> {
     let TranscriptView {
         state,
         key,
@@ -992,6 +1058,7 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
         on_continue,
         rewind,
     } = view;
+    let (key, now_ms, streaming) = (*key, *now_ms, *streaming);
     // What comes after the message being edited or picked: dimmed (it's what would go).
     let dim_after = rewind.editing.map(|(ix, _)| ix).or(rewind.picked);
     let dimmed = |ix: usize| dim_after.is_some_and(|at| ix > at);
@@ -1007,8 +1074,6 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
     let section_body = |children: Vec<AnyElement>| div().ml(px(14.)).pl_3().border_l_1().border_color(color::border()).flex().flex_col().children(children).into_any_element();
     // Stands for a section's row when spacing what follows it (spaced like a thought row).
     let summary_marker = TranscriptItem::Thought(String::new());
-    // When the turn being laid out started (its message's time), for how long it took.
-    let mut turn_started: Option<u64> = None;
     // One-line rows, spaced tightly among themselves: tool calls, thoughts, and a permission
     // once answered (its card shrinks to a line like a tool row's).
     let compact = |i: &TranscriptItem| {
@@ -1017,8 +1082,8 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
     let row = |id: String, group: &SharedString, copy: Option<&str>, at_ms: Option<u64>, took_ms: Option<u64>, usage: Option<&TurnUsage>, end: bool, rewind_ix: Option<usize>| {
         message_actions(
             MessageActions {
-                copied: copied == Some(id.as_str()),
-                usage_open: usage_open == Some(id.as_str()),
+                copied: *copied == Some(id.as_str()),
+                usage_open: *usage_open == Some(id.as_str()),
                 id: id.into(),
                 group: group.clone(),
                 copy_text: copy.map(str::trim).filter(|t| !t.is_empty()).map(|t| SharedString::from(t.to_string())),
@@ -1030,28 +1095,64 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
                 shown: rewind_ix.is_some_and(|ix| rewind.picked == Some(ix)),
                 rewind: rewind_ix.filter(|ix| rewind.can.contains(ix)),
             },
-            &actions,
+            actions,
         )
     };
-    let mut out = Vec::new();
-    // The agent turn being laid out: its elements and its last reply's text.
-    let mut turn: Vec<AnyElement> = Vec::new();
-    let mut reply: Option<&str> = None;
-    let mut prev: Option<&TranscriptItem> = None;
-    // The previous element ends with a row of actions (its height already spaces them).
-    let mut after_row = false;
+    let prev_item = |p: Option<Prev>| -> Option<&TranscriptItem> {
+        match p? {
+            Prev::Item(ix) => items.get(ix),
+            Prev::Section => Some(&summary_marker),
+        }
+    };
     let gap_before = |prev: Option<&TranscriptItem>, after_row: bool, item: &TranscriptItem| match prev {
         None => px(0.),
         _ if after_row => px(6.),
         Some(p) if compact(p) && compact(item) => GAP_TIGHT,
         _ => GAP,
     };
-    for (ix, item) in items.iter().enumerate() {
+
+    let mut out: Vec<(Block, Option<AnyElement>)> = Vec::new();
+    // The agent turn being laid out: its elements (while building), whether it has any, and its
+    // last reply's text.
+    let mut turn: Vec<AnyElement> = Vec::new();
+    let mut turn_any = false;
+    let mut reply: Option<&str> = None;
+    let mut prev = entry.prev;
+    let mut after_row = entry.after_row;
+    let mut turn_started = entry.turn_started;
+    // Where the next block starts, and the layout's state there.
+    let mut block_start = start;
+    let mut block_entry = entry;
+    let mut nth = 0;
+    let done = |out: &Vec<(Block, Option<AnyElement>)>| limit.is_some_and(|n| out.len() >= n);
+    macro_rules! emit {
+        ($kind:expr, $end:expr, $el:expr) => {{
+            let el = if build.is_some() { Some($el) } else { None };
+            out.push((Block { kind: $kind, items: block_start..$end, entry: block_entry, nth }, el));
+            if done(&out) {
+                return out;
+            }
+        }};
+    }
+    macro_rules! next_block_at {
+        ($at:expr) => {{
+            if $at == block_start {
+                nth += 1;
+            } else {
+                block_start = $at;
+                block_entry = Entry { prev, after_row, turn_started };
+                nth = 0;
+            }
+        }};
+    }
+
+    for ix in start..items.len() {
+        let item = &items[ix];
         // Past the section being laid out: its open items go under its row.
         if let Some((s, open)) = section
             && ix >= s.end
         {
-            if open {
+            if open && build.is_some() {
                 turn.push(section_body(std::mem::take(&mut section_items)));
             }
             section = None;
@@ -1063,66 +1164,80 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
         // A section of one row has no header: the row stands in its place.
         if let Some(s) = sections.get(&ix).copied().filter(|s| s.single(items).is_none()) {
             let open = s.open(section_overrides);
-            let el = section_row(s, items, open, window, cx, on_toggle_section.clone());
-            turn.push(div().mt(gap_before(prev, after_row, &summary_marker)).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
+            if let Some((window, cx)) = build.as_mut() {
+                let el = section_row(s, items, open, window, cx, on_toggle_section.clone());
+                turn.push(div().mt(gap_before(prev_item(prev), after_row, &summary_marker)).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
+            }
+            turn_any = true;
             section = Some((s, open));
-            (prev, after_row) = (Some(&summary_marker), false);
+            (prev, after_row) = (Some(Prev::Section), false);
         }
         let in_section = section.map(|(_, open)| open);
         if in_section == Some(false) {
             continue;
         }
-        let gap = gap_before(prev, after_row, item);
+        let gap = gap_before(prev_item(prev), after_row, item);
         let last = ix + 1 == items.len();
-        let el = match item {
+        match item {
             TranscriptItem::User { text, quote, attachments, images, texts, at_ms, .. } => {
                 // An unfinished turn before it (no end): as it is, without a row.
-                if !turn.is_empty() {
-                    out.push(div().flex().flex_col().children(std::mem::take(&mut turn)).into_any_element());
+                if turn_any {
+                    emit!(BlockKind::Turn, ix, div().flex().flex_col().children(std::mem::take(&mut turn)).into_any_element());
+                    turn_any = false;
+                    next_block_at!(ix);
                 }
-                let group = SharedString::from(format!("user-{key}-{ix}"));
-                let fold = is_long_message(text, window).then(|| (ix, expanded.contains(&ix), on_toggle.clone()));
-                let marks = find.as_ref().and_then(|f| {
-                    let ranges = f.user.get(&ix)?.clone();
-                    let current = f.current.as_ref().filter(|(at, _)| *at == ix).map(|(_, r)| r.clone());
-                    let reveal = current.is_some().then(|| on_reveal.clone()).flatten().map(|h| (f.reveal.clone(), h));
-                    Some(BubbleMarks { ranges, current, reveal })
+                let el = build.as_mut().map(|(window, _)| {
+                    let group = SharedString::from(format!("user-{key}-{ix}"));
+                    let fold = is_long_message(text, window).then(|| (ix, expanded.contains(&ix), on_toggle.clone()));
+                    let marks = find.as_ref().and_then(|f| {
+                        let ranges = f.user.get(&ix)?.clone();
+                        let current = f.current.as_ref().filter(|(at, _)| *at == ix).map(|(_, r)| r.clone());
+                        let reveal = current.is_some().then(|| on_reveal.clone()).flatten().map(|h| (f.reveal.clone(), h));
+                        Some(BubbleMarks { ranges, current, reveal })
+                    });
+                    let extras = UserExtras {
+                        attachments,
+                        pics: images.iter().map(Pic::file).collect(),
+                        on_open: on_open_image.clone(),
+                        texts,
+                        on_open_text: on_open_text.clone(),
+                        quote: quote.as_deref(),
+                        picked: rewind.picked == Some(ix),
+                        ..Default::default()
+                    };
+                    let el = match rewind.editing.filter(|(at, _)| *at == ix) {
+                        Some((_, input)) => div().mt(gap).child(editing_message(format!("pics-{key}-{ix}"), input, extras)),
+                        None => {
+                            let message = user_message(format!("pics-{key}-{ix}"), text, extras, fold, marks);
+                            div()
+                                .group(group.clone())
+                                .mt(gap)
+                                .child(message)
+                                .child(row(format!("user-{key}-{ix}"), &group, Some(text), *at_ms, None, None, true, Some(ix)))
+                        }
+                    };
+                    el.when(dimmed(ix), |d| d.opacity(DIM)).into_any_element()
                 });
-                let extras = UserExtras {
-                    attachments,
-                    pics: images.iter().map(Pic::file).collect(),
-                    on_open: on_open_image.clone(),
-                    texts,
-                    on_open_text: on_open_text.clone(),
-                    quote: quote.as_deref(),
-                    picked: rewind.picked == Some(ix),
-                    ..Default::default()
-                };
-                let el = match rewind.editing.filter(|(at, _)| *at == ix) {
-                    Some((_, input)) => div().mt(gap).child(editing_message(format!("pics-{key}-{ix}"), input, extras)),
-                    None => {
-                        let message = user_message(format!("pics-{key}-{ix}"), text, extras, fold, marks);
-                        div()
-                            .group(group.clone())
-                            .mt(gap)
-                            .child(message)
-                            .child(row(format!("user-{key}-{ix}"), &group, Some(text), *at_ms, None, None, true, Some(ix)))
-                    }
-                };
-                out.push(el.when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
-                (prev, after_row, reply, turn_started) = (Some(item), true, None, *at_ms);
+                emit!(BlockKind::User, ix + 1, el.expect("built"));
+                (prev, after_row, reply, turn_started) = (Some(Prev::Item(ix)), true, None, *at_ms);
+                next_block_at!(ix + 1);
                 continue;
             }
             TranscriptItem::TurnEnd { reason, at_ms, usage } => {
                 let divider = !matches!(reason.as_str(), "end_turn" | "error");
                 if divider {
-                    turn.push(div().mt(gap).child(turn_divider(reason)).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
+                    if build.is_some() {
+                        turn.push(div().mt(gap).child(turn_divider(reason)).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element());
+                    }
+                    turn_any = true;
                 }
-                let group = SharedString::from(format!("turn-{key}-{ix}"));
                 let has_row = reply.is_some() || at_ms.is_some() || usage.is_some();
                 let took = turn_started.zip(*at_ms).map(|(s, e)| e.saturating_sub(s));
-                if !turn.is_empty() {
-                    out.push(
+                if turn_any {
+                    let group = SharedString::from(format!("turn-{key}-{ix}"));
+                    emit!(
+                        BlockKind::Turn,
+                        ix + 1,
                         div()
                             .group(group.clone())
                             .flex()
@@ -1131,55 +1246,69 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
                             .when(has_row, |d| {
                                 d.child(row(format!("turn-{key}-{ix}"), &group, reply, *at_ms, took, usage.as_ref(), false, None).when(dimmed(ix), |r| r.opacity(DIM)))
                             })
-                            .into_any_element(),
+                            .into_any_element()
                     );
+                    turn_any = false;
                 }
                 after_row = has_row || (after_row && !divider);
-                prev = Some(item);
+                prev = Some(Prev::Item(ix));
                 reply = None;
+                next_block_at!(ix + 1);
                 continue;
             }
             TranscriptItem::Agent(md) => {
                 reply = Some(md);
-                let id = SharedString::from(format!("md-{key}-{ix}"));
-                let live = streaming.is_some_and(|(at, _)| at == ix);
-                match (replies.get(&ix), streaming) {
-                    (Some(state), _) => agent_reply(state, live && !cx.reduce_motion(), on_reveal.clone()),
-                    (None, Some((at, shown))) if at == ix => agent_message_streaming(id, &md[..shown.min(md.len())], !cx.reduce_motion()),
-                    _ => agent_message(id, md),
-                }
             }
-            TranscriptItem::Thought(t) => thought_row(
-                ix,
-                t,
-                last && state.running,
-                in_section.is_none(),
-                thought_secs.get(&ix).copied(),
-                expanded.contains(&ix),
-                on_toggle.clone(),
-            ),
-            TranscriptItem::Tool(call) => tool_row(ix, call, expanded.contains(&ix), on_toggle.clone()),
-            TranscriptItem::Permission { request, resolved } => permission_card(request, resolved.as_ref(), on_answer.clone()),
-            TranscriptItem::Plan(entries) => plan_card(entries),
-            TranscriptItem::Error(msg) => error_card_with(msg, if continue_at == Some(ix) { on_continue.clone() } else { None }),
-        };
-        let el = div().mt(gap).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element();
-        if in_section == Some(true) { section_items.push(el) } else { turn.push(el) }
-        (prev, after_row) = (Some(item), false);
+            _ => {}
+        }
+        if let Some((_, cx)) = build.as_mut() {
+            let el = match item {
+                TranscriptItem::Agent(md) => {
+                    let id = SharedString::from(format!("md-{key}-{ix}"));
+                    let live = streaming.is_some_and(|(at, _)| at == ix);
+                    match (replies.get(&ix), streaming) {
+                        (Some(state), _) => agent_reply(state, live && !cx.reduce_motion(), on_reveal.clone()),
+                        (None, Some((at, shown))) if at == ix => agent_message_streaming(id, &md[..shown.min(md.len())], !cx.reduce_motion()),
+                        _ => agent_message(id, md),
+                    }
+                }
+                TranscriptItem::Thought(t) => thought_row(
+                    ix,
+                    t,
+                    last && state.running,
+                    in_section.is_none(),
+                    thought_secs.get(&ix).copied(),
+                    expanded.contains(&ix),
+                    on_toggle.clone(),
+                ),
+                TranscriptItem::Tool(call) => tool_row(ix, call, expanded.contains(&ix), on_toggle.clone()),
+                TranscriptItem::Permission { request, resolved } => permission_card(request, resolved.as_ref(), on_answer.clone()),
+                TranscriptItem::Plan(entries) => plan_card(entries),
+                TranscriptItem::Error(msg) => error_card_with(msg, if continue_at == Some(ix) { on_continue.clone() } else { None }),
+                TranscriptItem::User { .. } | TranscriptItem::TurnEnd { .. } => unreachable!("handled above"),
+            };
+            let el = div().mt(gap).child(el).when(dimmed(ix), |d| d.opacity(DIM)).into_any_element();
+            if in_section == Some(true) { section_items.push(el) } else { turn.push(el) }
+        }
+        turn_any = true;
+        (prev, after_row) = (Some(Prev::Item(ix)), false);
     }
-    if section.is_some_and(|(_, open)| open) {
-        turn.push(section_body(section_items));
+    if section.is_some_and(|(_, open)| open) && build.is_some() {
+        turn.push(section_body(std::mem::take(&mut section_items)));
     }
     // The running turn: no row until it ends.
-    if !turn.is_empty() {
-        out.push(div().flex().flex_col().children(turn).into_any_element());
+    if turn_any {
+        emit!(BlockKind::Turn, items.len(), div().flex().flex_col().children(std::mem::take(&mut turn)).into_any_element());
+        next_block_at!(items.len());
     }
     if let Some((text_, extras)) = queued {
-        out.push(div().mt(GAP).child(user_message(format!("pics-{key}-queued"), text_, extras, None, None)).into_any_element());
-        out.push(div().mt(GAP).child(working_row("Starting agent…")).into_any_element());
+        let extras = extras.clone();
+        emit!(BlockKind::Queued, items.len(), div().mt(GAP).child(user_message(format!("pics-{key}-queued"), text_, extras, None, None)).into_any_element());
+        next_block_at!(items.len());
+        emit!(BlockKind::Starting, items.len(), div().mt(GAP).child(working_row("Starting agent…")).into_any_element());
     } else if space_core::sections::shows_working_row(state, sections.values()) {
         // Spaced as a thought in its place would be.
-        let gap = match prev {
+        let gap = match prev_item(prev) {
             None => px(0.),
             _ if after_row => px(6.),
             Some(p) if compact(p) => GAP_TIGHT,
@@ -1189,7 +1318,7 @@ pub fn transcript_items(view: TranscriptView<'_>, window: &mut Window, cx: &mut 
             Some(retry) => retry_row(retry).into_any_element(),
             None => working_row("Working…").into_any_element(),
         };
-        out.push(div().mt(gap).child(row).when(dim_after.is_some(), |d| d.opacity(DIM)).into_any_element());
+        emit!(BlockKind::Working, items.len(), div().mt(gap).child(row).when(dim_after.is_some(), |d| d.opacity(DIM)).into_any_element());
     }
     out
 }
