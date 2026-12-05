@@ -26,6 +26,10 @@
 //! modifiers cmd       hold these modifiers (`cmd`, `alt`, `ctrl`, `shift`, joined by `-`; `none` lets go)
 //! type some text      type text into the focused element
 //! resize 1280 820     resize the window (logical px)
+//! renders             print how many times the root and each region rendered since the last `renders`, and reset
+//! bounds              print the window's bounds (screen px), the displays', and whether it's on screen
+//! minimize            minimize the window to the Dock
+//! hide                hide the app (as ⌘H does)
 //! size                print the window's size and scale factor
 //! context             print the focused element's key context stack
 //! composer            print the composer's text and its editor's width (one row and two rows differ)
@@ -345,6 +349,22 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                     } else if let Some(shot) = std::env::var_os("SPACE_SHOT_CMD") {
                         let _ = std::process::Command::new(shot).arg(name).status();
                     }
+                }
+                "renders" => {
+                    eprintln!("script: renders {:?}", crate::bench::renders());
+                    crate::bench::reset_renders();
+                }
+                "bounds" => {
+                    let _ = window.update(cx, |_, window, cx| {
+                        let displays: Vec<_> = cx.displays().iter().map(|d| d.bounds()).collect();
+                        eprintln!("script: bounds {:?} displays {:?}", window.bounds(), displays);
+                    });
+                }
+                "minimize" => {
+                    let _ = window.update(cx, |_, window, _| window.minimize_window());
+                }
+                "hide" => {
+                    cx.update(|cx| cx.hide());
                 }
                 "resize" => {
                     let _ = window.update(cx, |_, window, _| window.resize(size(px(num(0)), px(num(1)))));

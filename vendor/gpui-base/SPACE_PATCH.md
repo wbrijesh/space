@@ -88,6 +88,11 @@ a gesture over a file's long lines scrolls them first and only swipes at an edge
 
 To update gpui-base, copy the new version here and re-apply these changes.
 
+Caret blink, in `src/input/base/state.rs` (marked "Space patch"): when the window stops being
+active the input stops its caret's blink (hiding the caret) instead of leaving its timer running.
+Upstream's comment says it pauses then, but only the restart on activation was there; each blink
+redraws the window, twice a second for as long as the window sat in the background.
+
 ## Moving to a new gpui-base
 
 `diff -ruN <crates.io gpui-base-OLD>/src vendor/gpui-base/src` is the patch; apply it to the new

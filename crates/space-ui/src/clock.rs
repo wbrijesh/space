@@ -4,7 +4,8 @@
 //!
 //! In normal use the clock is live at 1×, and components request animation frames only
 //! while it is running. With the system's reduced-motion setting, animations render a
-//! still frame.
+//! still frame. While the window is out of sight (parked off screen by a window manager), time
+//! goes on but nothing runs, so nothing draws: motion picks up in phase when it's back.
 
 use std::time::{Duration, Instant};
 
@@ -19,11 +20,13 @@ pub struct AnimationClock {
     speed: f64,
     /// Overrides every animation's phase (0..1) while set.
     pinned: Option<f32>,
+    /// The window can't be seen (see [`Self::set_out_of_sight`]).
+    out_of_sight: bool,
 }
 
 impl Default for AnimationClock {
     fn default() -> Self {
-        Self { base: 0., origin: Some(Instant::now()), speed: 1., pinned: None }
+        Self { base: 0., origin: Some(Instant::now()), speed: 1., pinned: None, out_of_sight: false }
     }
 }
 
@@ -70,9 +73,21 @@ impl AnimationClock {
         (self.now_at(now) / cycle).rem_euclid(1.) as f32
     }
 
-    /// Time is advancing and nothing is pinned, so animations need new frames.
+    /// Time is advancing, nothing is pinned and the window can be seen, so animations need new
+    /// frames.
     pub fn is_running(&self) -> bool {
-        self.origin.is_some() && self.pinned.is_none()
+        self.origin.is_some() && self.pinned.is_none() && !self.out_of_sight
+    }
+
+    /// Whether the window is out of sight: animations draw a still frame, and what would ease in
+    /// (the stream reveal) shows at once.
+    pub fn is_out_of_sight(&self) -> bool {
+        self.out_of_sight
+    }
+
+    /// The window went out of sight (parked off screen) or came back. Time keeps going.
+    pub fn set_out_of_sight(&mut self, out_of_sight: bool) {
+        self.out_of_sight = out_of_sight;
     }
 
     pub fn is_paused(&self) -> bool {
@@ -159,7 +174,7 @@ mod tests {
     const CYCLE: Duration = Duration::from_secs(2);
 
     fn clock_at(t0: Instant) -> AnimationClock {
-        AnimationClock { base: 0., origin: Some(t0), speed: 1., pinned: None }
+        AnimationClock { base: 0., origin: Some(t0), speed: 1., pinned: None, out_of_sight: false }
     }
 
     #[test]

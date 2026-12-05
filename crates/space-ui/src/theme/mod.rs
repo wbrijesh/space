@@ -288,6 +288,9 @@ pub fn install(cx: &mut App) {
         t.input = border_strong();
         t.ring = accent();
         t.caret = text();
+        // The caret stops blinking (visible) 10 s after the last key, click or focus, as GTK's
+        // does: each blink redraws the window (docs/performance.md, Energy).
+        t.cursor_blink = gpui::component::input::CursorBlink::default().with_idle_timeout(std::time::Duration::from_secs(10));
         t.selection = selection();
         // Popup menus' hovered item (Settings' dropdowns), as in Space's own menus.
         t.accent = menu_highlight();

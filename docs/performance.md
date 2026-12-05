@@ -115,6 +115,7 @@ For every change that touches UI or the event path:
 | `just perf` | The quick set of window benchmarks (~60 s) compared with `perf/baseline.json`: per scenario the time per iteration, the frame's draw p99, foreground instructions and allocations, and the budget verdict (`perf/budgets.toml`). Fails if a scenario needs more than 2% more instructions than the baseline |
 | `just perf full` / `just perf <scenario>…` | Every scenario with more samples / just those |
 | `just gpui-outdated` | Whether a newer `gpui-pre` / `gpui-kit` is out. Space stays on the latest: each upgrade is its own commit with its `just perf` comparison |
+| `just perf-idle` | What Space costs left alone, per case (idle, a thread working, minimized, hidden, on another AeroSpace workspace): CPU-seconds per minute, wakeups per second and the kernel's energy estimate (`proc_pid_rusage`), against the energy budgets. About 3 minutes |
 | `just perf-baseline` | Records the current numbers as the baseline and adds them to `perf/history.md`; refuses a regression unless `--accept-regression "why"` |
 
 ### The benchmarks
@@ -144,6 +145,25 @@ measures the frames it asks for.
   parses land), so nothing from opening is measured.
 - **Adding a scenario:** a `step_*` function in `bench.rs`, a `#[gpui::bench]` in `space.rs`, a
   budget in `perf/budgets.toml`, then `just perf-baseline`.
+
+### Energy
+
+Space is often on screen but not in use: in another app's shadow while an agent works, or parked
+on another AeroSpace workspace. `just perf-idle` measures those cases; what keeps them cheap:
+
+- **Out of sight, nothing moves.** A window under 5% on screen (AeroSpace parks windows of hidden
+  workspaces in a screen corner, and macOS still calls them visible) pauses motion: the animation
+  clock stops running (`AnimationClock::set_out_of_sight`), animations draw a still frame, the
+  stream reveal shows its text at once. Minimized and hidden windows draw nothing (GPUI).
+- **Inactive, 10 fps.** While another app is in front, frames wait at least 100 ms
+  (`inactive_frame_interval`); input still draws at once.
+- **The caret stops.** It stops blinking when the window isn't active (hidden, as in AppKit) and
+  10 s after the last key or click (as GTK's does): each blink redraws the window.
+
+Measured (M5 Pro, `just perf-idle`): idle 0.02 CPU-s/min; a working thread, shown but inactive,
+1.6 CPU-s/min (was 4.5); parked, minimized or hidden 0.03 (parked was 2.9). Still over: a working
+thread's wakeups (about 250/s), from GPUI's display link ticking at the display's rate between
+throttled frames.
 
 ### In the app
 

@@ -53,6 +53,7 @@ impl SpaceApp {
     /// the sidebar. Wider: reopen what that closed, last closed first, while the chat keeps its
     /// minimum.
     pub(crate) fn window_resized(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        out_of_sight_check(window, cx);
         let width = f32::from(window.viewport_size().width);
         let before = std::mem::replace(&mut self.window_width, width);
         // Opened again by hand since: the user's call now.
@@ -110,5 +111,29 @@ impl SpaceApp {
         let sidebar = self.sidebar_open.then(|| crate::view::click(cx, |this, _, cx| this.toggle_sidebar(cx)));
         let pane = self.pane_beside().then(|| crate::view::click(cx, |this, w, cx| this.hide_terminal(w, cx)));
         space_ui::components::shell::too_narrow(sidebar, pane)
+    }
+}
+
+/// Under this share of its area on screen, the window counts as out of sight. AeroSpace "hides" a
+/// window on another workspace by parking it in a screen corner with a sliver showing (macOS
+/// still reports it visible, and GPUI keeps drawing it).
+const ON_SCREEN_MIN: f32 = 0.05;
+
+/// Pause motion while the window is parked off screen, resume when it's back
+/// (docs/performance.md, Energy). Called when the window moves or resizes, and once at launch.
+pub(crate) fn out_of_sight_check(window: &Window, cx: &mut App) {
+    let bounds = window.bounds();
+    let area = f32::from(bounds.size.width) * f32::from(bounds.size.height);
+    let shown: f32 = cx
+        .displays()
+        .iter()
+        .map(|d| {
+            let i = d.bounds().intersect(&bounds);
+            f32::from(i.size.width).max(0.) * f32::from(i.size.height).max(0.)
+        })
+        .sum();
+    let out = area > 0. && shown / area < ON_SCREEN_MIN;
+    if space_ui::clock::AnimationClock::global(cx).is_out_of_sight() != out {
+        space_ui::clock::AnimationClock::update(cx, |c| c.set_out_of_sight(out));
     }
 }

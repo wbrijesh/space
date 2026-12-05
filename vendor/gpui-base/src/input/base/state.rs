@@ -1007,6 +1007,9 @@ impl<M: InputModeKind> InputBaseState<M> {
             cx.observe_window_activation(window, |input, window, cx| {
                 if !window.is_window_active() {
                     input.cancel_mouse_gesture(cx);
+                    // Space patch: stop the blink (its timer redraws the window twice a second);
+                    // an inactive window's caret is hidden, as in AppKit's text fields.
+                    input.blink_cursor.update(cx, |blink_cursor, cx| blink_cursor.stop(cx));
                 }
                 if window.is_window_active() {
                     let focus_handle = input.focus_handle.clone();

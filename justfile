@@ -100,6 +100,11 @@ perf *args: build
 
 # Record the current benchmark numbers as the baseline (refuses a regression unless
 # `--accept-regression "why"`), and add them to perf/history.md
+# What Space costs left alone: CPU time, wakeups and energy per case (idle, working, minimized,
+# hidden, on another AeroSpace workspace) against the energy budgets (docs/performance.md)
+perf-idle *args: build
+    python3 scripts/perf_idle.py {{args}}
+
 perf-baseline *args: build
     @python3 scripts/perf.py --save {{args}}
 

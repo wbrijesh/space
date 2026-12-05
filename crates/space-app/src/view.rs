@@ -1134,7 +1134,7 @@ pub(crate) fn streaming_reply(app: &SpaceApp, thread: &Thread, window: &mut Wind
         }
     };
     let clock = space_ui::clock::AnimationClock::global(cx);
-    let instant = cx.reduce_motion() || clock.pinned().is_some();
+    let instant = cx.reduce_motion() || clock.pinned().is_some() || clock.is_out_of_sight();
     let (shown, more) = reveal.advance(thread.key, last?, text, clock.now(), instant);
     if more {
         #[allow(clippy::disallowed_methods, reason = "the stream reveal, in the transcript region only, while text is still to show")]
