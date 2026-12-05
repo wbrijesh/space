@@ -8,12 +8,30 @@
 //! | ⌥⌘. | step one frame (pauses) |
 //! | ⌥⌘1 / ⌥⌘2 / ⌥⌘3 | animation speed 0.1× / 0.25× / 1× |
 //! | ⌥⌘0 | unpin and resume at 1× |
+//! | ⌥⌘F | frame overlay: hidden → frame times → detailed (GPUI's profiler) |
 
 use gpui::*;
 use space_ui::actions::dev::*;
 use space_ui::clock::{AnimationClock, STEP};
 
 use crate::scenarios;
+
+actions!(space_dev, [
+    /// Cycle GPUI's frame overlay in the active window: hidden, frame times, detailed.
+    CycleFrameOverlay,
+    /// Clear the frame overlay's statistics.
+    ResetFrameStats
+]);
+
+/// `f` on the active window (or the first, when Space isn't the active app: a scripted check).
+/// Deferred: a key's action runs while its window is borrowed for the dispatch.
+fn on_active_window(cx: &mut App, f: impl FnOnce(&mut Window) + 'static) {
+    cx.defer(move |cx| {
+        if let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) {
+            let _ = w.update(cx, |_, window, _| f(window));
+        }
+    });
+}
 
 /// Relaunch the app in a scenario (Dev ▸ Scenarios).
 #[derive(Clone, PartialEq, serde::Deserialize, schemars::JsonSchema, gpui::Action)]
@@ -39,7 +57,10 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("alt-cmd-2", AnimationSpeedQuarter, None),
         KeyBinding::new("alt-cmd-3", AnimationSpeedNormal, None),
         KeyBinding::new("alt-cmd-0", UnpinAnimations, None),
+        KeyBinding::new("alt-cmd-f", CycleFrameOverlay, None),
     ]);
+    cx.on_action(|_: &CycleFrameOverlay, cx| on_active_window(cx, |w| w.cycle_debug_frame_overlay_mode()));
+    cx.on_action(|_: &ResetFrameStats, cx| on_active_window(cx, |w| w.reset_debug_frame_overlay_stats()));
     cx.on_action(|_: &OpenGallery, cx| {
         space_ui::gallery::open(cx);
     });
@@ -81,6 +102,9 @@ pub fn menu() -> Menu {
             MenuItem::action("Animation Speed 0.25×", AnimationSpeedQuarter),
             MenuItem::action("Animation Speed 1×", AnimationSpeedNormal),
             MenuItem::action("Reset Animation Clock", UnpinAnimations),
+            MenuItem::separator(),
+            MenuItem::action("Frame Overlay", CycleFrameOverlay),
+            MenuItem::action("Reset Frame Statistics", ResetFrameStats),
             MenuItem::separator(),
             MenuItem::submenu(Menu { name: "Relaunch in Scenario".into(), items: scenarios, disabled: false }),
         ],

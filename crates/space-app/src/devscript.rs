@@ -7,6 +7,7 @@
 //!
 //! ```text
 //! wait 500            sleep 500 ms
+//! block 300           hold the main thread for 300 ms (a hang, for the hang monitor)
 //! move 120 300        move the mouse to window coordinates (logical px)
 //! click 120 300 [2]   move + left mouse down + up (2: a double click, 3: a triple click)
 //! rclick 120 300      the same with the right button (context menus)
@@ -105,6 +106,8 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
             eprintln!("script: {line}");
             match cmd {
                 "wait" => cx.background_executor().timer(Duration::from_millis(num(0) as u64)).await,
+                #[allow(clippy::disallowed_methods)]
+                "block" => std::thread::sleep(Duration::from_millis(num(0) as u64)),
                 "move" | "click" | "rclick" => {
                     let position = point(px(num(0)), px(num(1)));
                     let click = cmd != "move";

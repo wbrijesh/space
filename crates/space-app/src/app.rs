@@ -267,6 +267,8 @@ pub(crate) fn init(cx: &mut App) {
 
 /// The menus, the main window (or the gallery), and quitting with the last window.
 fn launch_app(host: Host, events: EventReceiver, launch: Launch, cx: &mut App) {
+        #[cfg(feature = "dev")]
+        crate::hangs::start(cx);
         #[allow(unused_mut)]
         let mut menus = vec![
             Menu {

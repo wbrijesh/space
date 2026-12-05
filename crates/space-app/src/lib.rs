@@ -76,6 +76,8 @@ mod view;
 
 #[cfg(feature = "dev")]
 pub mod bench;
+#[cfg(feature = "dev")]
+mod hangs;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -251,6 +253,11 @@ pub fn main() -> Result<()> {
     // inside this process, which ends with it.
     // `SPACE_SERVER_DIR`: a shared server in that folder instead (to try it without touching
     // Space's own folder).
+    // The real Space logs its hangs (scenarios, galleries and test copies don't).
+    #[cfg(feature = "dev")]
+    if let Some(dir) = host_options.space_dir.clone().filter(|_| own_data && window_app && !args.gallery) {
+        hangs::log_to(dir);
+    }
     let test_server = std::env::var_os("SPACE_SERVER_DIR").filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
     let shared_dir = test_server.or_else(|| host_options.space_dir.clone().filter(|_| own_data && window_app));
     let (host, events) = match shared_dir {

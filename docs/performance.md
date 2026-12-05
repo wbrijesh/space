@@ -130,6 +130,18 @@ measures the frames it asks for.
 - **Adding a scenario:** a `step_*` function in `bench.rs`, a `#[gpui::bench]` in `space.rs`, a
   budget in `perf/budgets.toml`, then `just perf-baseline`.
 
+### In the app
+
+What the benchmarks can't see (a real machine, real threads, real disks) the app watches itself,
+in builds with GPUI's profiler (the `dev` feature: `just build` and self-hosted builds):
+
+- **Hangs:** a thread of GPUI's watches the main thread. One piece of work over 150 ms, or a
+  frame over 50 ms, is appended to `~/.space/logs/hangs.log` with what took the time (a task's
+  source line, an action, a view's phase). Only the real Space logs; `SPACE_HANG_LOG=<file>`
+  turns it on for a check, and the devscript `block 300` makes a hang to see it.
+- **Frame overlay:** ⌥⌘F (Dev ▸ Frame Overlay) cycles GPUI's overlay: hidden, frame times,
+  detailed (current, 1% and 10% lows, max, frames). Dev ▸ Reset Frame Statistics clears it.
+
 ### The build that's measured
 
 The daily build is the dev profile, optimized (`Cargo.toml`): dependencies at `opt-level = 3`
