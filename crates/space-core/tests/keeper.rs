@@ -176,9 +176,18 @@ fn dropping_an_agent_stops_it_and_an_exit_is_reported() {
         .await
         .expect("the stop is reported");
         assert!(!agent.is_running());
-        // A new connection finds nothing held.
-        let (_, welcome, _) = KeeperClient::connect(&socket).await.unwrap();
-        assert!(welcome.agents.is_empty(), "{:?}", welcome.agents);
+        // A new connection soon finds nothing held: the keeper lets go of an agent once it has
+        // reaped it, which can land just after the host hears it stopped.
+        let mut held = Vec::new();
+        for _ in 0..50 {
+            let (_, welcome, _) = KeeperClient::connect(&socket).await.unwrap();
+            held = welcome.agents;
+            if held.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(held.is_empty(), "{held:?}");
         keeper.quit();
     });
 }
