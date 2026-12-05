@@ -116,6 +116,7 @@ For every change that touches UI or the event path:
 | `just perf full` / `just perf <scenario>…` | Every scenario with more samples / just those |
 | `just gpui-outdated` | Whether a newer `gpui-pre` / `gpui-kit` is out. Space stays on the latest: each upgrade is its own commit with its `just perf` comparison |
 | `just perf-idle` | What Space costs left alone, per case (idle, a thread working, minimized, hidden, on another AeroSpace workspace): CPU-seconds per minute, wakeups per second and the kernel's energy estimate (`proc_pid_rusage`), against the energy budgets. About 3 minutes |
+| `just profile <scenario>` | Where a benchmark scenario spends its time: it runs in Criterion's profiling mode, macOS's `sample` records it, and the main thread's top functions (own time) and Space's functions (time inside) are printed. The full sample: `target/perf/profile-<scenario>.txt` |
 | `just perf-baseline` | Records the current numbers as the baseline and adds them to `perf/history.md`; refuses a regression unless `--accept-regression "why"` |
 
 ### The benchmarks
@@ -170,6 +171,14 @@ Measured (M5 Pro, `just perf-idle`): idle 0.02 CPU-s/min, 1.2 wakeups/s; a worki
 but inactive, 0.97 (54 wakeups/s; it was 4.5 and 311); another thread working in the sidebar 0.96;
 parked, minimized or hidden 0.02 to 0.03. An active window animates at full rate (GPU spinner at
 60 fps, dots 12 steps a second): the cost of being looked at.
+
+### Known costs
+
+- **Shaping SF.** The UI font, `.SystemUIFont` (SF Pro), is a variable font: CoreText applies its
+  variation deltas whenever it shapes new text (`ItemVariationStore::ValueForDeltaSet`, about 20%
+  of the main thread while a reply streams, `just profile stream_long`). A static font measured
+  13% fewer instructions streaming, 20% typing and 7.5% switching threads; no static SF ships with
+  macOS, so it's a design decision, not taken.
 
 ### In the app
 

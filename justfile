@@ -105,6 +105,10 @@ perf *args: build
 perf-idle *args: build
     python3 scripts/perf_idle.py {{args}}
 
+# Where a benchmark scenario spends its time: sampled while it runs, top functions printed
+profile scenario *args:
+    python3 scripts/profile.py {{scenario}} {{args}}
+
 perf-baseline *args: build
     @python3 scripts/perf.py --save {{args}}
 
