@@ -3,6 +3,10 @@
 #
 # draw_p99_ms: the 99th percentile of drawing one frame. 8.33 ms is one frame at 120 Hz.
 
+[idle]
+# Nothing renders (the benchmark fails if anything does); a frame that ran anyway would show here.
+draw_p99_ms = 0.5
+
 [spinner]
 # A spinner rotates on the GPU: frames present without drawing anything.
 draw_p99_ms = 0.5

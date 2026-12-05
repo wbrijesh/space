@@ -6,27 +6,53 @@
 //! instructions and allocations per iteration.
 
 use gpui::BenchAppContext;
-use space_app::bench::{self, Fixture};
+use space_app::bench::{self, Fixture, Renders};
+
+/// What a scenario must never re-render (docs/performance.md, Views and notify): a change
+/// reaching parts of the window it doesn't touch fails `just perf`, however fast it is.
+fn never(scenario: &str, what: &str, renders: usize) {
+    assert_eq!(renders, 0, "{scenario}: the {what} re-rendered {renders} times, and nothing it shows changed");
+}
+
+/// Measure `step` on `space`, counting what renders while it runs.
+fn measure(cx: &mut BenchAppContext, space: &bench::BenchSpace, step: impl FnMut(&mut bench::SpaceApp, &mut gpui::Window, &mut gpui::Context<bench::SpaceApp>) + 'static) -> Renders {
+    bench::reset_renders();
+    cx.bench_renderer(space.space.clone(), step);
+    bench::renders()
+}
+
+/// A window left alone: nothing renders at all.
+#[gpui::bench(fps = 120)]
+fn idle(cx: &mut BenchAppContext) {
+    let space = bench::open(cx, &Fixture::default());
+    let r = measure(cx, &space, bench::step_nothing);
+    never("idle", "window", r.root + r.sidebar + r.transcript + r.composer);
+}
 
 /// A thread working with nothing streaming: what one spinner frame costs.
 #[gpui::bench(fps = 120)]
 fn spinner(cx: &mut BenchAppContext) {
     let space = bench::open(cx, &Fixture { running: true, ..Default::default() });
-    cx.bench_renderer(space.space.clone(), bench::step_nothing);
+    let r = measure(cx, &space, bench::step_nothing);
+    // The spinner turns on the GPU; only the sidebar's dots step.
+    never("spinner", "transcript", r.transcript);
 }
 
 /// A word streamed into a 500-item thread's reply.
 #[gpui::bench(fps = 120)]
 fn stream_long(cx: &mut BenchAppContext) {
     let space = bench::open(cx, &Fixture { items: 500, running: true, ..Default::default() });
-    cx.bench_renderer(space.space.clone(), bench::step_stream_word);
+    let r = measure(cx, &space, bench::step_stream_word);
+    never("stream_long", "sidebar", r.sidebar);
 }
 
 /// A key typed in the composer with a 500-item thread open.
 #[gpui::bench(fps = 120)]
 fn type_in_composer(cx: &mut BenchAppContext) {
     let space = bench::open(cx, &Fixture { items: 500, ..Default::default() });
-    cx.bench_renderer(space.space.clone(), bench::step_type);
+    let r = measure(cx, &space, bench::step_type);
+    never("type_in_composer", "transcript", r.transcript);
+    never("type_in_composer", "sidebar", r.sidebar);
 }
 
 /// Switching between two 500-item threads.
@@ -42,7 +68,8 @@ fn switch_thread(cx: &mut BenchAppContext) {
 fn scroll(cx: &mut BenchAppContext) {
     let space = bench::open(cx, &Fixture { items: 500, ..Default::default() });
     let mut turn = 0;
-    cx.bench_renderer(space.space.clone(), move |app, window, cx| bench::step_scroll(app, window, cx, &mut turn));
+    let r = measure(cx, &space, move |app, window, cx| bench::step_scroll(app, window, cx, &mut turn));
+    never("scroll", "sidebar", r.sidebar);
 }
 
 /// A re-render with 2,000 threads in the sidebar across 40 projects.
@@ -53,5 +80,5 @@ fn sidebar_2000(cx: &mut BenchAppContext) {
 }
 
 
-gpui::bench_group!(benches, spinner, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000);
+gpui::bench_group!(benches, idle, spinner, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000);
 gpui::bench_main!(benches);

@@ -121,6 +121,12 @@ measures the frames it asks for.
 - **Instructions are the gate:** foreground instructions per iteration don't depend on load or
   heat, so a change past 2% is real. Wall times are for the budgets, on this machine.
 - **Not measured:** icon rasterization (GPUI's benchmark app has no asset source).
+- **Invariants:** a scenario also fails if a part of the window renders that its change doesn't
+  touch (`never(...)` in `space.rs`): an idle window renders nothing; a spinner frame never the
+  transcript; a streamed word never the sidebar; a key never the transcript or the sidebar; a
+  scroll never the sidebar. They count renders (`bench::renders`), so they hold on any machine.
+- **Settled first:** a fixture runs its frames and tasks for 300 ms after opening (markdown
+  parses land), so nothing from opening is measured.
 - **Adding a scenario:** a `step_*` function in `bench.rs`, a `#[gpui::bench]` in `space.rs`, a
   budget in `perf/budgets.toml`, then `just perf-baseline`.
 

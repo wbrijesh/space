@@ -148,8 +148,25 @@ pub fn open(cx: &mut BenchAppContext, fixture: &Fixture) -> BenchSpace {
             })
             .expect("the benchmark window is open")
     });
-    cx.run_until_idle();
+    settle(cx);
     BenchSpace { space, window, selected, other, _runtime: runtime, dir }
+}
+
+/// Let what opening started finish before anything is measured: the replies' markdown parses in
+/// the background and lands a frame or two later. Frames and tasks run for a while; a working
+/// thread's animations never stop, so it's a time, not "until idle".
+fn settle(cx: &mut BenchAppContext) {
+    const SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
+    let done = std::rc::Rc::new(std::cell::Cell::new(false));
+    let timer = cx.background_executor().timer(SETTLE);
+    let flag = done.clone();
+    cx.foreground_executor()
+        .spawn(async move {
+            timer.await;
+            flag.set(true);
+        })
+        .detach();
+    cx.run_until(|| done.get().then_some(()));
 }
 
 /// A session event into thread `key`, as the event pump applies it.
@@ -180,12 +197,14 @@ pub fn step_refresh(_: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>
     cx.notify();
 }
 
-/// One iteration: a character typed into the composer.
+/// One iteration: a character typed into the composer. The text stays on one line (it starts
+/// over at 40 characters): a composer that grows a line rightly re-lays out the transcript above
+/// it, and that's not what's measured here.
 pub fn step_type(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>) {
     let input = app.input.clone();
     input.update(cx, |s, cx| {
         let mut text = s.value().to_string();
-        if text.len() > 200 {
+        if text.len() >= 40 {
             text.clear();
         }
         text.push('a');
@@ -199,15 +218,16 @@ pub fn step_switch(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     app.select_thread(next, window, cx);
 }
 
-/// One iteration: scroll the transcript up a step, back to the bottom every 20.
+/// One iteration: the wheel scrolls the transcript up a step (back to the bottom every 20), as
+/// GPUI's list does it: it moves and notifies the view it's in, the transcript region.
 pub fn step_scroll(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>, turn: &mut u32) {
     *turn += 1;
     if (*turn).is_multiple_of(20) {
         app.transcript_scroll.jump_to_bottom();
     } else {
-        app.transcript_scroll.scroll_up_from_bottom(px(60. * (*turn % 20) as f32));
+        app.transcript_scroll.state().scroll_by(px(-60.));
     }
-    cx.notify();
+    app.regions().transcript_changed(cx);
 }
 
 /// A transcript of `items` items, the same for the same `rng` and `salt`: user messages, then

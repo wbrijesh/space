@@ -41,3 +41,10 @@ per iteration before → after, and the frame's draw p99 on the machine it was r
 | 2026-12-05 | bf26276 | switch_thread | 427.0 M → 423.4 M (-0.8%) | 15.52 ms |
 | 2026-12-05 | bf26276 | scroll | 10.3 M → 10.0 M (-2.7%) | 0.61 ms |
 | 2026-12-05 | bf26276 | sidebar_2000 | 192.5 M → 37.1 M (-80.7%) | 1.65 ms |
+| 2026-12-05 | b42760a | idle | — → 1.6 K (new) | — |
+| 2026-12-05 | b42760a | spinner | 6.4 M → 5.7 K (-99.9%) | 0.50 ms |
+| 2026-12-05 | b42760a | stream_long | 17.5 M → 16.2 M (-7.4%) | 3.02 ms |
+| 2026-12-05 | b42760a | type_in_composer | 15.4 M → 5.5 M (-64.6%) | 0.89 ms |
+| 2026-12-05 | b42760a | switch_thread | 423.4 M → 290.2 M (-31.4%) | 33.08 ms |
+| 2026-12-05 | b42760a | scroll | 10.0 M → 12.0 M (+19.6%) | 4.69 ms · accepted: scroll: the step now scrolls as the wheel does (the list moves, the transcript region is notified); it used to hold the view above the bottom and notify the whole app |
+| 2026-12-05 | b42760a | sidebar_2000 | 37.1 M → 36.3 M (-2.1%) | 7.32 ms |
