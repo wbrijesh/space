@@ -197,7 +197,11 @@ async fn the_host_saves_a_thread_as_it_happens() {
     shown.push(SessionEvent::NewSession);
     assert_eq!(fold(&saved), fold(&shown));
     assert!(saved.len() < shown.len(), "chunks merged");
-    assert!(matches!(saved.first(), Some(SessionEvent::UserMessage { .. })));
+    // It starts at the user's message: the session's status (its model, which may arrive before
+    // or after the message) adds nothing to the transcript, and `Created` isn't kept.
+    assert!(!saved.iter().any(|e| matches!(e, SessionEvent::Created { .. })));
+    let first = saved.iter().find(|e| !matches!(e, SessionEvent::Status(_)));
+    assert!(matches!(first, Some(SessionEvent::UserMessage { .. })), "{first:?}");
 
     // A later summary replaces the first; events aren't written twice.
     host.save_thread_meta(ThreadMeta { title: "renamed".into(), updated_ms: 1, ..meta("t1", session.id(), root.path()) });
