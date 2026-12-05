@@ -18,6 +18,7 @@
 //! replays input commands (see `devscript`).
 
 mod app;
+mod cli;
 mod attach;
 mod check;
 mod find;

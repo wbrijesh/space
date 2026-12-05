@@ -26,7 +26,7 @@ use space_core::{Approval, DiscoveredPlugin, HostEvent, PermissionDecision, Plug
 use space_ui::components::settings::FieldCheck;
 
 pub use space_ui::actions::{
-    CloseSettings, CloseThread, MarkDone, DeleteThread, CyclePermissionMode, FocusComposer, NextThread, PreviousThread, GoBack, GoForward, NewThread, OpenSettings, Quit, RecallNext, RecallPrevious, UndoRewind, CompleteCommand,
+    CloseSettings, CloseThread, InstallCli, MarkDone, DeleteThread, CyclePermissionMode, FocusComposer, NextThread, PreviousThread, GoBack, GoForward, NewThread, OpenSettings, Quit, RecallNext, RecallPrevious, UndoRewind, CompleteCommand,
     ScrollToBottom,
     ToggleSidebar,
     ToggleTrajectory, OpenInLastApp,
@@ -255,6 +255,7 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
                 name: "Space".into(),
                 items: vec![
                     MenuItem::action("Settings…", OpenSettings),
+                    MenuItem::action("Install Command Line Tool…", InstallCli),
                     MenuItem::separator(),
                     MenuItem::action("Quit Space", Quit),
                 ],
@@ -947,6 +948,7 @@ impl SpaceApp {
             HostEvent::QueueChanged { session_id, queued } => self.phone_queue(session_id, queued, cx),
             // Settings ▸ Mobile shows it.
             HostEvent::MobileChanged => cx.notify(),
+            HostEvent::OpenRequested { request } => self.cli_open(request, cx),
             HostEvent::UpdateChanged => self.update_changed(cx),
             HostEvent::SaveFailed { message, .. } => {
                 self.banner = Some(format!("Couldn't save a thread (Space keeps trying): {message}"));

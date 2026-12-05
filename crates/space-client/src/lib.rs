@@ -338,6 +338,12 @@ impl Host {
         self.request("host.list_threads", json!([])).await
     }
 
+    /// What the `space` command asked to open while this app was starting. From now on such
+    /// requests come as [`HostEvent::OpenRequested`].
+    pub async fn take_opens(&self) -> Result<Vec<remote::OpenRequest>> {
+        self.request(remote::APP_TAKE_OPENS, json!([])).await
+    }
+
     /// A saved thread, whole (including what the server hasn't written yet), from here on
     /// followed: its session events come after this. The `u64` is how many events it has.
     pub async fn load_thread(&self, thread_id: &str) -> Result<(ThreadMeta, Vec<SessionEvent>, u64)> {
@@ -492,6 +498,12 @@ impl Inner {
                 let _ = events.send(event);
             }
             remote::QUITTING => self.server_quitting.store(true, Ordering::SeqCst),
+            remote::APP_OPEN => match serde_json::from_value(params) {
+                Ok(request) => {
+                    let _ = events.send(HostEvent::OpenRequested { request });
+                }
+                Err(e) => tracing::warn!("unreadable request from `space`: {e}"),
+            },
             remote::THREAD_META => match serde_json::from_value(params) {
                 Ok(meta) => {
                     let _ = events.send(HostEvent::ThreadMetaChanged { meta });

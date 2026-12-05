@@ -152,6 +152,8 @@ pub enum HostEvent {
     QueueChanged { session_id: SessionId, queued: Vec<crate::remote::Queued> },
     /// Space on your phone changed (the app's server says; [`crate::remote::MobileState`]).
     MobileChanged,
+    /// The `space` command asked to show something ([`crate::remote::APP_OPEN`]).
+    OpenRequested { request: crate::remote::OpenRequest },
 }
 
 /// One plugin setting as the Settings page shows it.

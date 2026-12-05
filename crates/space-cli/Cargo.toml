@@ -1,0 +1,31 @@
+[package]
+name = "space-cli"
+description = "`space`: open Space on a folder, send it a prompt, pick up a thread, see what's running"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# `space-cli`, not `space`: beside `Space` (the app) in target/, the names would be one file on a
+# case-insensitive disk. The launcher it installs is `space`.
+[[bin]]
+name = "space-cli"
+path = "src/main.rs"
+
+[dependencies]
+space-core.workspace = true
+space-plugin.workspace = true
+space-keeper.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+futures.workspace = true
+clap = { version = "4.5", features = ["derive", "wrap_help", "string"] }
+clap_complete = "4.5"
+inquire = "0.9"
+# Prompts read keys from /dev/tty, so `git diff | space` can still ask (kqueue can't poll it on
+# macOS: this feature reads it another way).
+crossterm = { version = "0.29", features = ["use-dev-tty"] }
+
+[dev-dependencies]
+tempfile.workspace = true

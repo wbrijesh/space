@@ -28,7 +28,9 @@ for manifest in "$root"/plugins/*/space-plugin.toml; do
     cp "$manifest" "$app/Contents/Resources/plugins/$dir/space-plugin.toml"
     cp "$out/$binary" "$app/Contents/Helpers/$binary"
 done
-for binary in space-server space-keeper; do
+# The server and the keeper, and `space` (the command line tool; `space-cli --install` puts it on
+# your PATH).
+for binary in space-server space-keeper space-cli; do
     cp "$out/$binary" "$app/Contents/Helpers/$binary"
 done
 

@@ -5,6 +5,7 @@ gpui::actions!(
     [
         NewThread,
         CloseThread,
+        InstallCli,
         MarkDone,
         DeleteThread,
         RenameThread,

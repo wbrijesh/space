@@ -5,7 +5,8 @@
 #
 #   Contents/MacOS/Space                    the app
 #   Contents/Helpers/<binary>               every bundled plugin's executable (`${target}/…` in
-#                                           its manifest; Space expands ${target} to Helpers)
+#                                           its manifest; Space expands ${target} to Helpers),
+#                                           the server, the keeper and space-cli
 #   Contents/Resources/plugins/<dir>/       the bundled plugins' manifests
 #   Contents/Resources/Assets.car           the icon
 #   Contents/Resources/components.json      what each part is (comparing two says what an
@@ -42,8 +43,9 @@ done
 
 "$root/scripts/components.sh" > "$app/Contents/Resources/components.json"
 
-# The server and the keeper, which the app starts and which outlive it.
-for binary in space-server space-keeper; do
+# The server and the keeper, which the app starts and which outlive it, and `space` (the command
+# line tool; Space ▸ Install Command Line Tool… puts it on your PATH).
+for binary in space-server space-keeper space-cli; do
     [ -x "$out/$binary" ] || { echo "missing $out/$binary" >&2; exit 1; }
     cp "$out/$binary" "$app/Contents/Helpers/$binary"
 done

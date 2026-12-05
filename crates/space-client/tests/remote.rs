@@ -111,3 +111,91 @@ async fn a_turn_outlives_its_app_and_the_next_app_follows_it() {
     assert_eq!(session.prompt("hello").await.unwrap(), "end_turn");
     server.host().shutdown();
 }
+
+/// A connection as the `space` command makes one: no hello, only `cli.*` requests.
+async fn cli(server: &std::sync::Arc<Server>) -> space_plugin::rpc::Peer {
+    use futures::FutureExt as _;
+    let (cli_side, server_side) = tokio::io::duplex(1 << 16);
+    let (r, w) = tokio::io::split(server_side);
+    tokio::spawn(server.clone().serve(r, w));
+    let (r, w) = tokio::io::split(cli_side);
+    let refuse = std::sync::Arc::new(|m: String, _| async move { Err(space_plugin::rpc::RpcError::method_not_found(&m)) }.boxed());
+    space_plugin::rpc::Peer::spawn(r, w, refuse, std::sync::Arc::new(|_, _| {})).0
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn space_asks_the_app_to_open_things() {
+    use space_core::remote::{self, FolderThread, OpenRequest, ServerStatus};
+    let root = root(r#"{"turns": []}"#);
+    let options = HostOptions {
+        project_dir: root.path().to_path_buf(),
+        discovery: DiscoveryOptions { bundled_roots: vec![root.path().join("plugins")], user_root: None, project_root: None },
+        secrets: Secrets::new("dev.brijesh.space.test.client"),
+        held_recheck: Duration::from_secs(60),
+        space_dir: Some(root.path().join("space")),
+        keeper: None,
+    };
+    let (core, core_events) = space_core::Host::new(tokio::runtime::Handle::current(), options);
+    let server = Server::start(core, core_events, Options::default());
+    let project = root.path().canonicalize().unwrap();
+
+    // An app that's starting (it hasn't listed its threads): what `space` asks waits for it.
+    let (app, mut events) = connect(&server).await;
+    app.start_services().await;
+    let peer = cli(&server).await;
+    assert_eq!(server.app_count(), 1, "`space` isn't an app");
+    let first = OpenRequest { dir: project.clone(), prompt: Some("hello".into()), ..Default::default() };
+    let asked = tokio::spawn({
+        let (peer, first) = (peer.clone(), first.clone());
+        async move { peer.request(remote::CLI_OPEN, serde_json::json!([first]), None).await }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!asked.is_finished(), "not taken yet");
+    assert_eq!(app.take_opens().await.unwrap(), vec![first]);
+    tokio::time::timeout(Duration::from_secs(5), asked).await.unwrap().unwrap().expect("`space` hears it was taken");
+
+    // From then on, it comes at once.
+    let second = OpenRequest { dir: project.clone(), thread: Some("t1".into()), ..Default::default() };
+    peer.request(remote::CLI_OPEN, serde_json::json!([second.clone()]), None).await.unwrap();
+    let got = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(HostEvent::OpenRequested { request }) = events.recv().await {
+                return request;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(got, second);
+
+    // Not a folder: refused before the app hears of it.
+    let nowhere = OpenRequest { dir: project.join("nope"), ..Default::default() };
+    assert!(peer.request(remote::CLI_OPEN, serde_json::json!([nowhere]), None).await.is_err());
+
+    // The folder's threads, newest first, done ones last; another folder's aren't among them.
+    let meta = |id: &str, dir: &Path, sent: u64, done: Option<u64>| ThreadMeta {
+        id: id.into(),
+        title: id.into(),
+        project: dir.display().to_string(),
+        created_ms: 1,
+        last_sent_ms: Some(sent),
+        done_ms: done,
+        ..Default::default()
+    };
+    let other = project.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    app.save_thread_meta(meta("old", &project, 10, None));
+    app.save_thread_meta(meta("new", &project, 20, None));
+    app.save_thread_meta(meta("done", &project, 30, Some(31)));
+    app.save_thread_meta(meta("elsewhere", &other, 40, None));
+    app.flush_saves(Duration::from_secs(5)).await;
+    let threads: Vec<FolderThread> = serde_json::from_value(peer.request(remote::CLI_THREADS, serde_json::json!([project]), None).await.unwrap()).unwrap();
+    let ids: Vec<(&str, bool)> = threads.iter().map(|t| (t.id.as_str(), t.done)).collect();
+    assert_eq!(ids, [("new", false), ("old", false), ("done", true)]);
+    let none: Vec<FolderThread> = serde_json::from_value(peer.request(remote::CLI_THREADS, serde_json::json!([project.join("other/..").join("nope")]), None).await.unwrap()).unwrap();
+    assert!(none.is_empty());
+
+    let status: ServerStatus = serde_json::from_value(peer.request(remote::CLI_STATUS, serde_json::json!([]), None).await.unwrap()).unwrap();
+    assert!(status.app_open && status.threads.is_empty() && status.stops.is_none(), "{status:?}");
+    server.host().shutdown();
+}

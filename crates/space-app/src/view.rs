@@ -37,7 +37,7 @@ use space_ui::theme::{color, size, text};
 use space_ui::ClickHandler;
 
 use crate::app::{
-    CloseSettings, ClosePaneTab, CloseThread, DeleteThread, MarkDone, CyclePermissionMode, NextThread, PreviousThread, FocusComposer, GoBack, GoForward, MaximizePane, NewPaneTab, NewThread,
+    CloseSettings, ClosePaneTab, CloseThread, DeleteThread, InstallCli, MarkDone, CyclePermissionMode, NextThread, PreviousThread, FocusComposer, GoBack, GoForward, MaximizePane, NewPaneTab, NewThread,
     NextPaneTab, OpenSettings, PreviousPaneTab, Quit, ScrollToBottom, SpaceApp, ToggleSidebar, ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, ToggleTrajectory,
     OpenFind, FindNext, FindPrevious, CloseFind, RenameThread, TogglePinThread, UndoRewind,
 };
@@ -167,6 +167,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         .track_focus(&app.focus)
         .when(app.takes_dropped_files(), |d| crate::attach::file_drop_target(d, cx))
         .on_action(cx.listener(|this, _: &NewThread, window, cx| this.new_thread(None, window, cx)))
+        .on_action(cx.listener(|this, _: &InstallCli, window, cx| this.install_cli(window, cx)))
         .on_action(cx.listener(|this, _: &CloseThread, window, cx| this.close_current_thread(window, cx)))
         .on_action(cx.listener(|this, _: &MarkDone, window, cx| this.mark_current_done(window, cx)))
         .on_action(cx.listener(|this, _: &DeleteThread, window, cx| this.delete_current_done(window, cx)))

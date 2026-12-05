@@ -3,7 +3,7 @@
 //! running, then serves apps on `<dir>/server.sock` until told to quit. Its menu bar item says
 //! what it's doing and has Open Space and Quit Server….
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -134,7 +134,7 @@ async fn run(space_dir: PathBuf, project: PathBuf, no_folder: bool, server_args:
         tokio::spawn(async move {
             while let Some(action) = actions.recv().await {
                 match action {
-                    Action::OpenSpace => open_app(&space_dir),
+                    Action::OpenSpace => space_server::open_app(&space_dir),
                     Action::QuitServer => server.quit().await,
                     Action::UpdateWhenIdle => {
                         tokio::spawn(updater.clone().apply(Apply { when_idle: true, from_phone: false }));
@@ -218,12 +218,7 @@ async fn keep_menu_current(server: Arc<Server>, menu: Arc<Mutex<Menu>>) {
         if terminals > 0 {
             status.push(plural(terminals, "terminal", "terminals"));
         }
-        let stops = match (working, terminals) {
-            (0, 0) => None,
-            (w, 0) => Some(format!("{} working", plural(w, "thread", "threads"))),
-            (0, t) => Some(plural(t, "terminal", "terminals")),
-            (w, t) => Some(format!("{} working and {}", plural(w, "thread", "threads"), plural(t, "terminal", "terminals"))),
-        };
+        let stops = server.stops().await;
         let mut lines = vec![name.clone(), status.join(" · ")];
         let mut actions = Vec::new();
         if let Some(update) = server.state().update {
@@ -259,27 +254,4 @@ fn uptime(d: Duration) -> String {
         60..3600 => format!("{} min", s / 60),
         _ => format!("{} h {} min", s / 3600, s % 3600 / 60),
     }
-}
-
-/// Open Space: the current build's app (the one updates switched to), else the one this server
-/// came with.
-fn open_app(space_dir: &Path) {
-    let current = std::fs::read_to_string(space_dir.join("builds").join("current")).ok().map(|p| PathBuf::from(p.trim())).filter(|p| p.is_dir());
-    let Some(app) = current.or_else(app_bundle) else {
-        tracing::warn!("no Space app found beside this server");
-        return;
-    };
-    if let Err(e) = std::process::Command::new("/usr/bin/open").arg(&app).spawn() {
-        tracing::warn!("opening {}: {e}", app.display());
-    }
-}
-
-fn app_bundle() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    // Space.app/Contents/Helpers/space-server
-    if dir.ends_with("Contents/Helpers") {
-        return dir.parent()?.parent().map(Path::to_path_buf);
-    }
-    Some(dir.join("Space.app")).filter(|p| p.is_dir())
 }

@@ -257,6 +257,88 @@ pub struct TextSettings {
     pub values: SettingValues,
 }
 
+// ----- the `space` command line tool -------------------------------------------------------------
+//
+// The CLI (`crates/space-cli`) talks to the server on the same socket, without `server.hello`:
+// it isn't an app, so it gets no events or state. Asking Space to open something goes through
+// the server to the app, which does it as if you had (a new thread, a message sent, a thread
+// shown). With no app open, the server opens Space and holds the request until the app has
+// listed its threads and takes it.
+
+/// Request, CLI → server: [`OpenRequest`] → `()` once an app has it (an error if none took it
+/// in time).
+pub const CLI_OPEN: &str = "cli.open";
+/// Request, CLI → server: a folder (absolute) → `Vec<`[`FolderThread`]`>`, its threads.
+pub const CLI_THREADS: &str = "cli.threads";
+/// Request, CLI → server: `()` → [`ServerStatus`].
+pub const CLI_STATUS: &str = "cli.status";
+/// Notification, server → app: an [`OpenRequest`] to do now.
+pub const APP_OPEN: &str = "app.open";
+/// Request, app → server: `()` → `Vec<`[`OpenRequest`]`>`, the ones waiting for it. The app is
+/// ready for [`APP_OPEN`] from then on.
+pub const APP_TAKE_OPENS: &str = "app.take_opens";
+
+/// Something to show in Space, from the `space` command.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OpenRequest {
+    /// The folder (absolute): a new thread works in it.
+    pub dir: PathBuf,
+    /// Sent as the new thread's first message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    /// Text piped into the command: goes with the message as a paste.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paste: Option<String>,
+    /// Show this saved thread instead of starting one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+}
+
+/// A saved thread in a folder, for `space -r`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FolderThread {
+    pub id: String,
+    pub title: String,
+    /// When you last sent a message in it (Unix ms).
+    pub last_used_ms: u64,
+    pub done: bool,
+    pub pinned: bool,
+    /// A turn is running in it.
+    pub running: bool,
+}
+
+/// What `space status` shows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServerStatus {
+    /// The server's build ("2333b87", or "0.1.9"), and whether it's a release.
+    pub version: String,
+    pub release: bool,
+    pub pid: u32,
+    pub up_secs: u64,
+    /// Space's window is open (an app is connected).
+    pub app_open: bool,
+    /// Threads working, waiting for you, or with messages queued.
+    pub threads: Vec<ThreadStatus>,
+    pub terminals: usize,
+    /// A new build, as the menu bar item says it ("Space e4f5a6b is ready (restarts agents)").
+    pub update: Option<String>,
+    /// Phones paired and connected now, while Space on your phone is on.
+    pub phones: Option<(usize, usize)>,
+    /// What quitting would stop ("2 threads working and 3 terminals"); `None`: nothing.
+    pub stops: Option<String>,
+}
+
+/// A thread with something going on, for [`ServerStatus`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThreadStatus {
+    pub title: String,
+    pub dir: PathBuf,
+    pub running: bool,
+    /// A permission request waits for you.
+    pub needs_you: bool,
+    pub queued: usize,
+}
+
 /// The socket a server listens on, in a Space data folder.
 pub fn socket_path(space_dir: &std::path::Path) -> PathBuf {
     space_dir.join("server.sock")

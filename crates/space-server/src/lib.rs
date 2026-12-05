@@ -8,15 +8,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow};
 use futures::FutureExt as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use space_core::remote::{self, AgentInfo, HostState, LiveSession, Queued, TerminalData, Welcome};
+use space_core::remote::{self, AgentInfo, FolderThread, HostState, LiveSession, OpenRequest, Queued, ServerStatus, TerminalData, ThreadStatus, Welcome};
 use space_core::{AgentHandle, EventReceiver, Host, HostEvent, Session};
 use space_plugin::rpc::{self, Peer, RpcError};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -31,6 +32,9 @@ pub mod menubar;
 
 /// How long a quitting server waits for its last writes.
 pub const FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long `space` waits for Space to take what it asked to open (opening Space first, when
+/// it isn't).
+pub const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The host and what apps made on it.
 pub struct Server {
@@ -57,6 +61,10 @@ pub struct Server {
     pub(crate) mobile: OnceLock<Arc<mobile::Hub>>,
     /// One agent start at a time (an app's and a phone's at once would make two).
     agent_start: tokio::sync::Mutex<()>,
+    started: Instant,
+    /// What the `space` command asked to open, waiting for an app to take it, each with who to
+    /// tell once one has.
+    opens: Mutex<Vec<(OpenRequest, tokio::sync::oneshot::Sender<()>)>>,
 }
 
 /// The plugin choices an app last gave ([`Server::config_file`]).
@@ -95,6 +103,10 @@ struct Conn {
     version: Mutex<Option<String>>,
     /// The session this app is frontmost on.
     watching: Mutex<Option<String>>,
+    /// Said hello: an app. Without it, the `space` command: no events, state or notices.
+    hello: AtomicBool,
+    /// The app has listed its threads and takes what `space` opens ([`remote::APP_TAKE_OPENS`]).
+    takes_opens: AtomicBool,
 }
 
 impl Conn {
@@ -160,6 +172,8 @@ impl Server {
             queues: Mutex::new(HashMap::new()),
             mobile: OnceLock::new(),
             agent_start: tokio::sync::Mutex::new(()),
+            started: Instant::now(),
+            opens: Mutex::new(Vec::new()),
         });
         if let Some(dir) = host.space_dir() {
             let _ = server.mobile.set(mobile::Hub::start(&server, dir));
@@ -284,6 +298,8 @@ impl Server {
             last_state: Mutex::new(None),
             version: Mutex::new(None),
             watching: Mutex::new(None),
+            hello: AtomicBool::new(false),
+            takes_opens: AtomicBool::new(false),
         });
         let handler: rpc::RequestHandler = {
             let (server, conn) = (self.clone(), conn.clone());
@@ -291,7 +307,7 @@ impl Server {
                 let (server, conn) = (server.clone(), conn.clone());
                 async move {
                     let result = server.handle(&conn, &method, params).await;
-                    if method != "server.hello" {
+                    if method != "server.hello" && conn.hello.load(Ordering::SeqCst) {
                         server.push_state(&conn);
                     }
                     result
@@ -303,7 +319,9 @@ impl Server {
             let (server, conn) = (self.clone(), conn.clone());
             Arc::new(move |method, params| {
                 server.handle_note(&conn, &method, params);
-                server.push_state(&conn);
+                if conn.hello.load(Ordering::SeqCst) {
+                    server.push_state(&conn);
+                }
             })
         };
         let (peer, task) = Peer::spawn(reader, writer, handler, notes);
@@ -311,8 +329,10 @@ impl Server {
         self.conns.lock().unwrap().push(conn.clone());
         let _ = task.await;
         self.conns.lock().unwrap().retain(|c| !Arc::ptr_eq(c, &conn));
-        self.update_watching();
-        tracing::info!("an app disconnected");
+        if conn.hello.load(Ordering::SeqCst) {
+            self.update_watching();
+            tracing::info!("an app disconnected");
+        }
     }
 
     /// Accept apps on `socket` until `stop` resolves.
@@ -333,8 +353,9 @@ impl Server {
         }
     }
 
+    /// The connected apps (not the `space` command's connections).
     fn conns(&self) -> Vec<Arc<Conn>> {
-        self.conns.lock().unwrap().clone()
+        self.conns.lock().unwrap().iter().filter(|c| c.hello.load(Ordering::SeqCst)).cloned().collect()
     }
 
     async fn pump(self: Arc<Self>, mut events: EventReceiver) {
@@ -452,6 +473,100 @@ impl Server {
     /// How many sessions have a turn running.
     pub fn working(&self) -> usize {
         self.live_sessions().iter().filter(|s| s.running).count()
+    }
+
+    /// What quitting would stop ("2 threads working and 3 terminals"); `None`: nothing.
+    pub async fn stops(&self) -> Option<String> {
+        let working = self.working();
+        let terminals = self.host.terminal_list().await.map(|t| t.len()).unwrap_or(0);
+        let threads = plural(working, "thread", "threads");
+        let terms = plural(terminals, "terminal", "terminals");
+        match (working, terminals) {
+            (0, 0) => None,
+            (_, 0) => Some(format!("{threads} working")),
+            (0, _) => Some(terms),
+            _ => Some(format!("{threads} working and {terms}")),
+        }
+    }
+
+    // ----- the `space` command ----------------------------------------------------------------
+
+    /// Show `request` in Space: in the app that takes what `space` opens, at once; else once one
+    /// does (Space is opened if no app is). Errors if none takes it within [`OPEN_TIMEOUT`].
+    async fn open(&self, request: OpenRequest) -> Result<()> {
+        let apps = self.conns();
+        if let Some(app) = apps.iter().rev().find(|c| c.takes_opens.load(Ordering::SeqCst)) {
+            app.notify(remote::APP_OPEN, &request);
+            return Ok(());
+        }
+        let (done, taken) = tokio::sync::oneshot::channel();
+        self.opens.lock().unwrap().push((request, done));
+        // An app that's starting takes it once it has listed its threads.
+        if apps.is_empty() {
+            match self.host.space_dir() {
+                Some(dir) => open_app(dir),
+                None => anyhow::bail!("Space isn't open, and this server can't open it"),
+            }
+        }
+        match tokio::time::timeout(OPEN_TIMEOUT, taken).await {
+            Ok(Ok(())) => Ok(()),
+            _ => {
+                // Not taken: it isn't left to surprise you later.
+                self.opens.lock().unwrap().retain(|(_, done)| !done.is_closed());
+                anyhow::bail!("Space didn't open it (an older build of Space doesn't take requests from `space`: relaunch it)")
+            }
+        }
+    }
+
+    /// The saved threads working in folder `dir`: the open ones by when you last used them, then
+    /// the done ones.
+    async fn folder_threads(&self, dir: &Path) -> Result<Vec<FolderThread>> {
+        let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        let metas = self.host.list_threads().await?;
+        let mut threads: Vec<FolderThread> = metas
+            .into_iter()
+            .filter(|m| m.side_of.is_none() && same_folder(Path::new(&m.project), &dir))
+            .map(|m| FolderThread {
+                running: self.thread_sessions(&m.id).iter().any(|s| s.is_running()),
+                last_used_ms: m.last_sent_ms.unwrap_or(m.created_ms),
+                done: m.done_ms.is_some(),
+                pinned: m.pinned_ms.is_some(),
+                title: m.title,
+                id: m.id,
+            })
+            .collect();
+        threads.sort_by_key(|t| (t.done, std::cmp::Reverse(t.last_used_ms)));
+        Ok(threads)
+    }
+
+    /// What `space status` shows.
+    async fn status(&self) -> ServerStatus {
+        let build = space_core::build_info::current();
+        let titles: HashMap<String, String> = self.host.list_threads().await.unwrap_or_default().into_iter().map(|m| (m.id, m.title)).collect();
+        let hub = self.mobile.get();
+        let threads = self
+            .live_sessions()
+            .into_iter()
+            .map(|s| {
+                let needs_you = hub.is_some_and(|h| h.waiting_in(&s.session_id));
+                let title = s.thread_id.as_ref().and_then(|t| titles.get(t)).cloned().unwrap_or_else(|| "New thread".into());
+                ThreadStatus { title, dir: s.cwd, running: s.running, needs_you, queued: s.queued.len() }
+            })
+            .filter(|t| t.running || t.needs_you || t.queued > 0)
+            .collect();
+        let phones = hub.map(|h| h.state()).filter(|m| m.enabled).map(|m| (m.devices.len(), m.devices.iter().filter(|d| d.connected).count()));
+        ServerStatus {
+            version: build.version.clone(),
+            release: build.is_release(),
+            pid: self.pid,
+            up_secs: self.started.elapsed().as_secs(),
+            app_open: !self.conns().is_empty(),
+            threads,
+            terminals: self.host.terminal_list().await.map(|t| t.len()).unwrap_or(0),
+            update: self.update().map(|u| update_line(&u, build.is_release())),
+            phones,
+            stops: self.stops().await,
+        }
     }
 
     /// What an app reads without asking.
@@ -919,6 +1034,7 @@ impl Server {
                     return Err(RpcError::new(-32001, format!("this server speaks protocol {}", remote::SERVER_PROTOCOL)));
                 }
                 *conn.version.lock().unwrap() = version;
+                conn.hello.store(true, Ordering::SeqCst);
                 let welcome = self.welcome();
                 *conn.last_state.lock().unwrap() = Some(welcome.state.clone());
                 ok(welcome)
@@ -931,6 +1047,30 @@ impl Server {
             "server.quit" => {
                 self.quit().await;
                 ok(())
+            }
+            remote::CLI_OPEN => {
+                let (request,): (OpenRequest,) = args(params)?;
+                if !request.dir.is_dir() {
+                    return Err(RpcError::invalid_params(format!("{} isn't a folder", request.dir.display())));
+                }
+                self.open(request).await.map_err(internal)?;
+                ok(())
+            }
+            remote::CLI_THREADS => {
+                let (dir,): (PathBuf,) = args(params)?;
+                ok(self.folder_threads(&dir).await.map_err(internal)?)
+            }
+            remote::CLI_STATUS => ok(self.status().await),
+            remote::APP_TAKE_OPENS => {
+                conn.takes_opens.store(true, Ordering::SeqCst);
+                let taken: Vec<OpenRequest> = std::mem::take(&mut *self.opens.lock().unwrap())
+                    .into_iter()
+                    .map(|(request, done)| {
+                        let _ = done.send(());
+                        request
+                    })
+                    .collect();
+                ok(taken)
             }
             "host.start_services" => {
                 host.start_services().await;
@@ -1150,6 +1290,53 @@ fn end_shells(space_dir: Option<&Path>) {
     if let Some(tmux) = tmux {
         let _ = std::process::Command::new(tmux).arg("-S").arg(&sock).arg("kill-server").stderr(std::process::Stdio::null()).status();
     }
+}
+
+/// "1 thread", "3 threads".
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// Whether a thread's folder is `dir` (canonical): the same folder, however it was written.
+fn same_folder(project: &Path, dir: &Path) -> bool {
+    project == dir || project.canonicalize().is_ok_and(|p| p == dir)
+}
+
+/// A new build in a line, as the menu bar item says it.
+fn update_line(update: &remote::Update, release: bool) -> String {
+    let v = &update.version;
+    match (update.stage, update.kind) {
+        (remote::UpdateStage::Getting, _) => format!("{} Space {v}…", if release { "Downloading" } else { "Building" }),
+        (remote::UpdateStage::Failed, _) => update.error.clone().unwrap_or_else(|| format!("Space {v} couldn't be readied")),
+        (remote::UpdateStage::Ready, Some(remote::UpdateKind::App)) => format!("Space {v} is ready (relaunches the window)"),
+        (remote::UpdateStage::Ready, Some(remote::UpdateKind::Server)) => format!("Space {v} is ready (nothing stops)"),
+        (remote::UpdateStage::Ready, _) if update.waiting_for_idle => format!("Space {v} restarts when every thread is done"),
+        (remote::UpdateStage::Ready, _) => format!("Space {v} is ready (restarts agents)"),
+    }
+}
+
+/// Open Space: the current build's app (the one updates switched to), else the one this server
+/// came with. Opening it while it runs brings it forward.
+pub fn open_app(space_dir: &Path) {
+    let current = std::fs::read_to_string(space_dir.join("builds").join("current")).ok().map(|p| PathBuf::from(p.trim())).filter(|p| p.is_dir());
+    let Some(app) = current.or_else(app_bundle) else {
+        tracing::warn!("no Space app found beside this server");
+        return;
+    };
+    if let Err(e) = std::process::Command::new("/usr/bin/open").arg(&app).spawn() {
+        tracing::warn!("opening {}: {e}", app.display());
+    }
+}
+
+/// The app this server came with: `Space.app/Contents/Helpers/space-server`'s, or a
+/// `Space.app` beside it (a development build in `target/`).
+fn app_bundle() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    if dir.ends_with("Contents/Helpers") {
+        return dir.parent()?.parent().map(Path::to_path_buf);
+    }
+    Some(dir.join("Space.app")).filter(|p| p.is_dir())
 }
 
 fn args<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {

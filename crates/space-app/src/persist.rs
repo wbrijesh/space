@@ -117,6 +117,7 @@ impl SpaceApp {
     /// one shown last time again.
     pub(crate) fn load_saved_threads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.saving_threads() {
+            self.take_cli_opens(cx);
             return;
         }
         let host = self.host.clone();
@@ -125,6 +126,7 @@ impl SpaceApp {
                 Ok(saved) => saved,
                 Err(e) => {
                     tracing::warn!("listing saved threads: {e:#}");
+                    let _ = this.update(cx, |this, cx| this.take_cli_opens(cx));
                     return;
                 }
             };
@@ -152,6 +154,7 @@ impl SpaceApp {
                 this.adopt_live_sessions(cx);
                 this.read_sent_times(cx);
                 this.show_again(window, cx);
+                this.take_cli_opens(cx);
                 cx.notify();
             });
         })

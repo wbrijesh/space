@@ -120,6 +120,11 @@ release:
     codesign --force --sign - target/release/space-ts
     scripts/bundle.sh release
 
+# Put `space` on your PATH (~/.local/bin): a launcher that runs the build Space last switched to,
+# as Space ▸ Install Command Line Tool… does. `space help` says what it does
+install-cli: build
+    target/debug/space-cli --install
+
 # Copy the release app to ~/Applications, where Spotlight and Launchpad find it. It has the same
 # bundle id as `just run`'s app: only one of them runs at a time.
 # Install the current code as ~/Applications/Space.app
