@@ -53,6 +53,11 @@ pub const FORK_OF_META_KEY: &str = "space/forkOf";
 pub const SUBAGENT_META_KEY: &str = "space/subagent";
 /// Method name of the [`RewindSession`] request (client → agent).
 pub const REWIND_METHOD: &str = "_space/session/rewind";
+/// `_meta` key of the ACP `initialize` response: `true` when the agent deletes what it keeps of
+/// sessions when asked ([`DeleteSessions`]).
+pub const DELETE_SESSIONS_META_KEY: &str = "space/deleteSessions";
+/// Method name of the [`DeleteSessions`] request (client → agent).
+pub const DELETE_SESSIONS_METHOD: &str = "_space/sessions/delete";
 /// `_meta` key of ACP `initialize` carrying [`crate::PROTOCOL_VERSION`], both ways. An agent that
 /// speaks the `_space/*` methods answers with the version it was built for, and the host refuses
 /// it on a mismatch; a plain ACP agent leaves it out.
@@ -484,6 +489,35 @@ pub struct RewindSession {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub restore_files: bool,
+}
+
+/// A session the agent ran, and the folder it ran in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct SessionAt {
+    pub session_id: String,
+    pub cwd: String,
+}
+
+/// `_space/sessions/delete` (client → agent request): the threads these sessions belonged to were
+/// deleted, so the agent deletes everything it keeps of them (its transcripts, checkpoints and
+/// the like). Sessions it doesn't know are skipped; none of them need to be running. Only for
+/// agents that set [`DELETE_SESSIONS_META_KEY`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, JsonRpcRequest)]
+#[request(method = "_space/sessions/delete", response = DeleteSessionsResult)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteSessions {
+    pub sessions: Vec<SessionAt>,
+}
+
+/// The answer to [`DeleteSessions`]: how many of the sessions the agent had kept something of.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, JsonRpcResponse)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteSessionsResult {
+    pub deleted: u32,
 }
 
 /// The answer to [`RewindSession`].

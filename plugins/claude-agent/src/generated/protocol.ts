@@ -19,6 +19,8 @@ export const REWIND_META_KEY = "space/rewind";
 export const MESSAGE_ID_META_KEY = "space/messageId";
 export const FORK_OF_META_KEY = "space/forkOf";
 export const REWIND_METHOD = "_space/session/rewind";
+export const DELETE_SESSIONS_META_KEY = "space/deleteSessions";
+export const DELETE_SESSIONS_METHOD = "_space/sessions/delete";
 export const SUBAGENT_META_KEY = "space/subagent";
 export const TRACE_METHOD = "_space/trace";
 
@@ -285,6 +287,24 @@ changed: Array<string>,
  * Files left as they are because putting them back wasn't safe (a link in the way).
  */
 skipped?: number, };
+
+/**
+ * A session the agent ran, and the folder it ran in.
+ */
+export type SessionAt = { sessionId: string, cwd: string, };
+
+/**
+ * `_space/sessions/delete` (client → agent request): the threads these sessions belonged to were
+ * deleted, so the agent deletes everything it keeps of them (its transcripts, checkpoints and
+ * the like). Sessions it doesn't know are skipped; none of them need to be running. Only for
+ * agents that set [`DELETE_SESSIONS_META_KEY`].
+ */
+export type DeleteSessions = { sessions: Array<SessionAt>, };
+
+/**
+ * The answer to [`DeleteSessions`]: how many of the sessions the agent had kept something of.
+ */
+export type DeleteSessionsResult = { deleted: number, };
 
 /**
  * Hidden text a plugin adds to a prompt (the agent puts it in its system prompt, never in

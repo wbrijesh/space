@@ -86,12 +86,28 @@ impl Host {
         }
     }
 
-    /// Delete a saved thread; plugins that observe `thread/deleted` drop what they keep of it.
+    /// Delete a saved thread; plugins that observe `thread/deleted` drop what they keep of it,
+    /// and the agent what it keeps of the thread's sessions (`_space/sessions/delete`).
     pub async fn delete_thread(&self, thread_id: &str) -> Result<()> {
         self.forget_saves(thread_id);
+        // Read before it goes: the sessions the thread ran in.
+        let sessions = match self.load_thread(thread_id).await {
+            Ok((meta, events, _)) => thread_sessions(&meta, &events),
+            Err(e) => {
+                tracing::debug!("reading thread {thread_id} before deleting it: {e:#}");
+                Vec::new()
+            }
+        };
         self.inner.observe(svc::Observed::ThreadDeleted { thread_id: thread_id.to_string() });
         let _: serde_json::Value = self.store_call(svc::STORE_DELETE, thread_ref(thread_id)).await?;
+        self.delete_agent_sessions(sessions);
         Ok(())
+    }
+
+    /// Ask the agents to delete what they keep of `sessions` (what [`Host::delete_thread`] does
+    /// with the thread's): every running agent that can, else the next one that starts.
+    pub fn delete_agent_sessions(&self, sessions: Vec<space_protocol::SessionAt>) {
+        self.inner.delete_agent_sessions(sessions);
     }
 
     /// The folder the thread's attached images are kept in: the store's, else (no store, or it
@@ -116,7 +132,45 @@ impl Host {
     }
 }
 
+/// The agent sessions a thread ran in: its current one, and each one it went back from (a rewind
+/// goes on in a copy). One that couldn't be continued ([`SessionEvent::NewSession`]) isn't
+/// named anywhere, and is left.
+fn thread_sessions(meta: &ThreadMeta, events: &[SessionEvent]) -> Vec<space_protocol::SessionAt> {
+    let mut ids: Vec<&str> = meta.session_id.as_deref().into_iter().collect();
+    for e in events {
+        if let SessionEvent::Rewound { session_id, .. } = e
+            && !ids.contains(&session_id.as_str())
+        {
+            ids.push(session_id);
+        }
+    }
+    ids.into_iter().map(|id| space_protocol::SessionAt { session_id: id.to_string(), cwd: meta.project.clone() }).collect()
+}
+
 impl HostInner {
+    /// Ask every running agent that can to delete what it keeps of `sessions` (each skips those
+    /// it doesn't know). With none running, they wait for the next agent that starts, with the
+    /// ones waiting already (called with none to send those).
+    pub(super) fn delete_agent_sessions(self: &Arc<Self>, sessions: Vec<space_protocol::SessionAt>) {
+        let agents: Vec<_> = self.agents.lock().unwrap().values().filter_map(std::sync::Weak::upgrade).filter(|a| a.is_running() && a.delete_sessions).collect();
+        let mut waiting = self.session_deletes.lock().unwrap();
+        waiting.extend(sessions);
+        if agents.is_empty() || waiting.is_empty() {
+            return;
+        }
+        let sessions = std::mem::take(&mut *waiting);
+        drop(waiting);
+        for agent in agents {
+            let request = space_protocol::DeleteSessions { sessions: sessions.clone() };
+            self.rt.spawn(async move {
+                match agent.delete_sessions(request).await {
+                    Ok(r) => tracing::info!("`{}` deleted what it kept of {} sessions", agent.plugin_id, r.deleted),
+                    Err(e) => tracing::warn!("asking `{}` to delete sessions: {e:#}", agent.plugin_id),
+                }
+            });
+        }
+    }
+
     async fn store_call<P: Serialize, R: DeserializeOwned>(self: &Arc<Self>, method: &str, params: &P) -> Result<R> {
         let plugin = self.providers(CAP_SESSION_STORE).into_iter().next().ok_or_else(|| anyhow!("no session store is installed"))?;
         self.call_service(plugin.id(), method, params, STORE_TIMEOUT)
@@ -127,4 +181,21 @@ impl HostInner {
 
 fn thread_ref(thread_id: &str) -> svc::ThreadRef {
     svc::ThreadRef { thread_id: thread_id.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    use space_protocol::service::ThreadMeta;
+
+    use crate::session::SessionEvent;
+
+    #[test]
+    fn a_threads_sessions_are_its_own_and_those_it_went_back_from() {
+        let meta = ThreadMeta { project: "/work".into(), session_id: Some("s3".into()), ..Default::default() };
+        let rewound = |s: &str| SessionEvent::Rewound { message_id: "m".into(), session_id: s.into() };
+        let events = [rewound("s1"), SessionEvent::TurnStarted, rewound("s2"), rewound("s1")];
+        let ids: Vec<_> = super::thread_sessions(&meta, &events).into_iter().map(|s| (s.session_id, s.cwd)).collect();
+        assert_eq!(ids, [("s3", "/work"), ("s1", "/work"), ("s2", "/work")].map(|(a, b)| (a.to_string(), b.to_string())));
+        assert!(super::thread_sessions(&ThreadMeta::default(), &[]).is_empty());
+    }
 }

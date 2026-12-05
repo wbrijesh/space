@@ -259,6 +259,9 @@ struct HostInner {
     launches: Mutex<HashMap<String, u64>>,
     /// Started agents by plugin id (the app owns them).
     agents: Mutex<HashMap<String, Weak<AgentInner>>>,
+    /// Sessions of deleted threads no running agent was there to delete
+    /// ([`HostInner::delete_agent_sessions`]), for the next agent that starts.
+    session_deletes: Mutex<Vec<space_protocol::SessionAt>>,
     /// The sessions someone is looking at ([`Host::set_watching_all`]).
     watching: Mutex<std::collections::HashSet<SessionId>>,
     /// Where terminal output goes ([`Host::set_terminal_sink`]).
@@ -295,6 +298,7 @@ impl Host {
                 statuses: Mutex::new(HashMap::new()),
                 launches: Mutex::new(HashMap::new()),
                 agents: Mutex::new(HashMap::new()),
+                session_deletes: Mutex::new(Vec::new()),
                 watching: Mutex::new(Default::default()),
                 terminal_sink: Mutex::new(None),
                 savers: Mutex::new(HashMap::new()),

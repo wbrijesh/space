@@ -39,6 +39,8 @@ fn generate() -> String {
         ("MESSAGE_ID_META_KEY", format!("{MESSAGE_ID_META_KEY:?}")),
         ("FORK_OF_META_KEY", format!("{FORK_OF_META_KEY:?}")),
         ("REWIND_METHOD", format!("{REWIND_METHOD:?}")),
+        ("DELETE_SESSIONS_META_KEY", format!("{DELETE_SESSIONS_META_KEY:?}")),
+        ("DELETE_SESSIONS_METHOD", format!("{DELETE_SESSIONS_METHOD:?}")),
         ("SUBAGENT_META_KEY", format!("{SUBAGENT_META_KEY:?}")),
         ("TRACE_METHOD", format!("{:?}", crate::trace::TRACE_METHOD)),
     ];
@@ -71,6 +73,9 @@ fn generate() -> String {
         item::<ForkOf>(&cfg),
         item::<RewindSession>(&cfg),
         item::<RewindResult>(&cfg),
+        item::<SessionAt>(&cfg),
+        item::<DeleteSessions>(&cfg),
+        item::<DeleteSessionsResult>(&cfg),
         item::<ContextSection>(&cfg),
         item::<TurnUsage>(&cfg),
         item::<crate::trace::TraceBatch>(&cfg),

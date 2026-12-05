@@ -16,6 +16,8 @@ import {
 	CONFINE_METHOD,
 	type ConfineResult,
 	CONTEXT_META_KEY,
+	DELETE_SESSIONS_META_KEY,
+	DELETE_SESSIONS_METHOD,
 	FORK_OF_META_KEY,
 	type ForkOf,
 	MESSAGE_ID_META_KEY,
@@ -34,7 +36,8 @@ import {
 	UNSTEER_METHOD,
 	USAGE_META_KEY,
 } from "./generated/protocol.js";
-import { forkOf, messageId, parseComplete, parseConfigure, parseRewind, parseSteer, sessionRef, sideOf, steerBlocks } from "./params.js";
+import { forkOf, messageId, parseComplete, parseConfigure, parseDeleteSessions, parseRewind, parseSteer, sessionRef, sideOf, steerBlocks } from "./params.js";
+import { forgetSessions } from "./forget.js";
 import { forkPoint, readEntries } from "./rewind.js";
 import { contextFromMeta, type HostLink, type Output, Session } from "./session.js";
 import { TraceRecorder } from "./trace.js";
@@ -184,7 +187,7 @@ const app = acp
 			agentInfo: { name: "claude-agent", title: "Claude Agent", version: VERSION },
 			authMethods: [],
 			// The Space protocol this build speaks (the host refuses a mismatch).
-			_meta: { [PROTOCOL_VERSION_META_KEY]: PROTOCOL_VERSION, [STEER_META_KEY]: true, [REWIND_META_KEY]: true },
+			_meta: { [PROTOCOL_VERSION_META_KEY]: PROTOCOL_VERSION, [STEER_META_KEY]: true, [REWIND_META_KEY]: true, [DELETE_SESSIONS_META_KEY]: true },
 		};
 	})
 	.onRequest(acp.methods.agent.session.new, async ({ params }) => {
@@ -264,6 +267,12 @@ const app = acp
 			if (error instanceof acp.RequestError) throw error;
 			throw new acp.RequestError(-32603, errorText(error));
 		}
+	})
+	// The threads these sessions were in were deleted: what Claude Code keeps of them goes too.
+	.onRequest(DELETE_SESSIONS_METHOD, parseDeleteSessions, async ({ params }) => {
+		const deleted = forgetSessions(params.sessions);
+		log(`deleted what was kept of ${deleted} of ${params.sessions.length} sessions`);
+		return { deleted };
 	})
 	// Take back the steered messages Claude hasn't read.
 	.onRequest(UNSTEER_METHOD, sessionRef, async ({ params }) => ({ ids: await sessionFor(params.sessionId).unsteer() }))

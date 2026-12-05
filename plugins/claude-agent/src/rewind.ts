@@ -30,7 +30,7 @@ export interface Entry {
 }
 
 /** Where Claude Code keeps its sessions (it reads the same variable). */
-function configDir(): string {
+export function configDir(): string {
 	return process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
 }
 

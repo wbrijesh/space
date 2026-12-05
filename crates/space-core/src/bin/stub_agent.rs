@@ -62,11 +62,11 @@ use std::time::Duration;
 
 use space_core::stub_script::{SCRIPT_ENV, Step, StubScript};
 use space_protocol::ext::{
-    CONTEXT_META_KEY, FORK_OF_META_KEY, MESSAGE_ID_META_KEY, PROTOCOL_VERSION_META_KEY, REWIND_META_KEY, SIDE_OF_META_KEY, STEER_META_KEY, USAGE_META_KEY,
+    CONTEXT_META_KEY, DELETE_SESSIONS_META_KEY, FORK_OF_META_KEY, MESSAGE_ID_META_KEY, PROTOCOL_VERSION_META_KEY, REWIND_META_KEY, SIDE_OF_META_KEY, STEER_META_KEY, USAGE_META_KEY,
 };
 use space_protocol::{
     CommandInfo, Complete, CompleteResult, Confine, ConfigureSession, ForkOf, ModelInfo, PROTOCOL_VERSION, PreExecute, Retry, RetryKind, RetryState, RewindResult,
-    RewindSession, SpaceStatus,
+    RewindSession, SpaceStatus, DeleteSessions, DeleteSessionsResult,
     SteerResult, SteerSession, Steered,
     UnsteerResult, UnsteerSession, Verdict,
 };
@@ -229,6 +229,7 @@ async fn main() -> acp::Result<()> {
                 meta.insert(PROTOCOL_VERSION_META_KEY.into(), version.into());
                 meta.insert(STEER_META_KEY.into(), true.into());
                 meta.insert(REWIND_META_KEY.into(), true.into());
+                meta.insert(DELETE_SESSIONS_META_KEY.into(), true.into());
                 responder.respond(
                     InitializeResponse::new(req.protocol_version)
                         .agent_capabilities(
@@ -367,6 +368,14 @@ async fn main() -> acp::Result<()> {
                     state.steers.lock().unwrap().entry(req.session_id).or_default().push((req.id, req.text));
                     responder.respond(SteerResult {})
                 }
+            },
+            acp::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |req: DeleteSessions, responder: Responder<DeleteSessionsResult, acp::V1>, _cx: Conn| {
+                let ids: Vec<_> = req.sessions.iter().map(|s| format!("{}@{}", s.session_id, s.cwd)).collect();
+                eprintln!("space-stub-agent: delete sessions {}", ids.join(" "));
+                responder.respond(DeleteSessionsResult { deleted: req.sessions.len() as u32 })
             },
             acp::on_receive_request!(),
         )

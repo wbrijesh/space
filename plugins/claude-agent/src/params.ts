@@ -1,7 +1,7 @@
 // Parameters of Space's `_space/*` requests, checked (anything malformed is a readable error).
 
 import type { ContentBlock } from "@agentclientprotocol/sdk";
-import type { Complete, ConfigureSession, ForkOf, RewindSession, SteerSession, UnsteerSession } from "./generated/protocol.js";
+import type { Complete, ConfigureSession, DeleteSessions, ForkOf, RewindSession, SteerSession, UnsteerSession } from "./generated/protocol.js";
 
 function isObject(v: unknown): v is Record<string, unknown> {
 	return !!v && typeof v === "object" && !Array.isArray(v);
@@ -62,6 +62,11 @@ export function parseRewind(raw: unknown): RewindSession {
 	const messageId = uuid(p.messageId);
 	if (!messageId) throw new Error("messageId (a UUID) is required");
 	return { ...sessionRef(raw), messageId, restoreFiles: p.restoreFiles === true };
+}
+
+export function parseDeleteSessions(raw: unknown): DeleteSessions {
+	const list = isObject(raw) && Array.isArray(raw.sessions) ? raw.sessions.filter(isObject) : [];
+	return { sessions: list.flatMap((s) => (typeof s.sessionId === "string" && typeof s.cwd === "string" ? [{ sessionId: s.sessionId, cwd: s.cwd }] : [])) };
 }
 
 export function parseSteer(raw: unknown): SteerSession {

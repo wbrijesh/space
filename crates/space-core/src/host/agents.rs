@@ -11,13 +11,13 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use space_protocol::acp::{self, Agent, ByteStreams, Client};
 use space_protocol::acp_schema as schema;
 use space_protocol::ext::{
-    CONTEXT_META_KEY, FORK_OF_META_KEY, MESSAGE_ID_META_KEY, PROTOCOL_VERSION_META_KEY, REWIND_META_KEY, SIDE_OF_META_KEY, STEER_META_KEY, USAGE_META_KEY,
+    CONTEXT_META_KEY, DELETE_SESSIONS_META_KEY, FORK_OF_META_KEY, MESSAGE_ID_META_KEY, PROTOCOL_VERSION_META_KEY, REWIND_META_KEY, SIDE_OF_META_KEY, STEER_META_KEY, USAGE_META_KEY,
 };
 use space_protocol::service::HistoryItem;
 use space_protocol::trace::{ContextFact, TraceBatch, TraceEvent};
 use space_keeper::{AgentEvent, AgentPipe, KeeperClient, SpawnSpec};
 use space_protocol::{
-    Complete, CompleteResult, Confine, ConfineResult, ConfigureSession, ForkOf, KeeperOrphanReply, PROTOCOL_VERSION, PreExecute, RewindResult, RewindSession, SpaceStatus,
+    Complete, CompleteResult, Confine, ConfineResult, ConfigureSession, DeleteSessions, DeleteSessionsResult, ForkOf, KeeperOrphanReply, PROTOCOL_VERSION, PreExecute, RewindResult, RewindSession, SpaceStatus,
     SteerImage, SteerSession, SteerText, Retry, Steered, UnsteerSession,
 };
 use tokio::sync::oneshot;
@@ -533,10 +533,12 @@ async fn connect(host: Arc<HostInner>, shared: Arc<Shared>, plugin_id: String, p
     let images = init.agent_capabilities.prompt_capabilities.image;
     let embedded = init.agent_capabilities.prompt_capabilities.embedded_context;
     let flag = |key: &str| init.meta.as_ref().and_then(|m| m.get(key)).and_then(|v| v.as_bool()).unwrap_or(false);
-    let (steer, rewind) = (flag(STEER_META_KEY), flag(REWIND_META_KEY));
+    let (steer, rewind, delete_sessions) = (flag(STEER_META_KEY), flag(REWIND_META_KEY), flag(DELETE_SESSIONS_META_KEY));
 
-    let inner = Arc::new(AgentInner { plugin_id: plugin_id.clone(), conn, process, shared, agent_name, can_load, images, embedded, steer, rewind });
+    let inner = Arc::new(AgentInner { plugin_id: plugin_id.clone(), conn, process, shared, agent_name, can_load, images, embedded, steer, rewind, delete_sessions });
     host.agents.lock().unwrap().insert(plugin_id, Arc::downgrade(&inner));
+    // Sessions of threads deleted while no agent could delete them.
+    host.delete_agent_sessions(Vec::new());
     Ok(AgentHandle { inner })
 }
 
@@ -547,6 +549,11 @@ impl AgentInner {
 
     pub(super) fn stop(&self) {
         self.process.kill();
+    }
+
+    /// `_space/sessions/delete`: delete what the agent keeps of `request`'s sessions.
+    pub(super) async fn delete_sessions(&self, request: DeleteSessions) -> Result<DeleteSessionsResult> {
+        self.conn.send_request(request).block_task().await.map_err(|e| acp_error("_space/sessions/delete", e, &self.process))
     }
 
     /// `_space/complete`: one short completion by the agent's model.
@@ -599,7 +606,7 @@ pub struct AgentHandle {
 }
 
 pub(super) struct AgentInner {
-    plugin_id: String,
+    pub(super) plugin_id: String,
     conn: Conn,
     process: AgentProcess,
     shared: Arc<Shared>,
@@ -614,6 +621,8 @@ pub(super) struct AgentInner {
     steer: bool,
     /// The agent can go back to an earlier message (`_space/session/rewind`, `space/forkOf`).
     rewind: bool,
+    /// The agent deletes what it keeps of sessions when asked (`_space/sessions/delete`).
+    pub(super) delete_sessions: bool,
 }
 
 impl AgentHandle {

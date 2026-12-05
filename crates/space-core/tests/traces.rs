@@ -145,3 +145,17 @@ async fn without_a_trajectory_plugin_the_calls_fail() {
     let err = host.trajectory_read(TrajectoryRead { thread_id: "t".into(), limit: 1, ..Default::default() }).await.unwrap_err();
     assert!(err.to_string().contains("no trajectory plugin"), "{err}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleted_threads_sessions_reach_the_agent_even_one_started_after() {
+    let (bundled, user) = roots(&[], &[]);
+    let space = tempfile::tempdir().unwrap();
+    let (host, mut events) = host(bundled.path(), user.path(), space.path());
+    // No agent yet: they wait for one.
+    host.delete_agent_sessions(vec![space_protocol::SessionAt { session_id: "s1".into(), cwd: "/work".into() }]);
+    let _agent = host.start_agent("stub").await.unwrap();
+    next(&mut events, |e| matches!(e, HostEvent::PluginLog { line, .. } if line.contains("delete sessions s1@/work"))).await;
+    // A running agent gets them at once.
+    host.delete_agent_sessions(vec![space_protocol::SessionAt { session_id: "s2".into(), cwd: "/w".into() }]);
+    next(&mut events, |e| matches!(e, HostEvent::PluginLog { line, .. } if line.contains("delete sessions s2@/w"))).await;
+}

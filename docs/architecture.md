@@ -125,7 +125,7 @@ The harness is the ACP **client**; agent plugins are ACP **agents**.
 
 | Direction | Method | Notes |
 |---|---|---|
-| client → agent | `initialize` | Protocol version and capabilities; `_meta["space/steer"]: true` from agents that take steering, `_meta["space/rewind"]: true` from agents that can go back to an earlier message |
+| client → agent | `initialize` | Protocol version and capabilities; `_meta["space/steer"]: true` from agents that take steering, `_meta["space/rewind"]: true` from agents that can go back to an earlier message, `_meta["space/deleteSessions"]: true` from agents that delete what they keep of sessions when asked |
 | client → agent | `session/new` | `cwd` = the thread's folder; `_meta["space/sideOf"]` = a session this one is a side chat of (below); `_meta["space/forkOf"]: { sessionId, messageId }` = a copy of that session's conversation up to just before that message (going back, below) |
 | client → agent | `session/load` | Continue a saved thread's session (agents with `loadSession`), same `_meta`; what the agent replays meanwhile isn't shown (the thread already is) |
 | client → agent | `session/prompt` | Image blocks (base64 bytes plus the saved file's `file://` uri; only to agents with `promptCapabilities.image`), long pastes as text `resource` blocks (`text/plain`, the saved file's `file://` uri; a `resource_link` to that file for agents without `promptCapabilities.embeddedContext`), then text (a quoted selection first, as a markdown blockquote) and `resource_link` blocks; `_meta["space/context"]` carries hidden context sections, `_meta["space/messageId"]` the message's id (a UUID) |
@@ -146,6 +146,7 @@ Space extensions:
 | client → agent | `_space/session/unsteer` | `{ sessionId }` → `{ ids }`: take back the undelivered ones (the turn was stopped) |
 | agent → client | `_space/steered` (notification) | `{ sessionId, id }`: that message reached the model; the transcript shows it there |
 | client → agent | `_space/session/rewind` | `{ sessionId, messageId, restoreFiles? }` → `{ found, files, reason?, changed, skipped? }`: can the conversation go back to just before that message, and which files the agent's edits changed since; with `restoreFiles` it puts them back as they were then |
+| client → agent | `_space/sessions/delete` | `{ sessions: [{ sessionId, cwd }] }` → `{ deleted }`: the threads these sessions were in were deleted; the agent deletes what it keeps of them (claude-agent: the transcript and the folder beside it, file checkpoints, session env, todos). Sent to every running agent that set `space/deleteSessions`; with none running, to the next that starts |
 | agent → client | `_space/retry` (notification) | `{ sessionId, state?: { kind: offline \| retrying \| busy, attempt, reason }, discard? }`: the model request waits out a bad network (the working row says so; no `state`: it doesn't any more), or one that broke off after part of its reply streamed is sent again (`discard`: that part leaves the transcript, also when the thread loads again) |
 | agent → client | `_space/trace` (notification) | `{ sessionId, events: TraceEvent[] }`: what happened around each model request (headers on change, requests with their new messages, first token, chunk times, responses with usage, retries, tool start/end); see Traces below |
 
@@ -258,7 +259,7 @@ the server (`ThreadList`: the pinned threads, then the inbox and Done as project
 own pinned and collapsed projects in localStorage; its rows show the Mac's icons, what's new being since
 that phone last had the thread open (`mobile::activity`, followed from session events while the server
 runs). It's deleted
-(`store/delete`, observers get `thread/deleted`) once older than Settings ▸ Threads allows, or sooner by
+(`store/delete`, observers get `thread/deleted`, the agent `_space/sessions/delete` for its sessions: its own and those it went back from) once older than Settings ▸ Threads allows, or sooner by
 hand (`delete_done`: its row's menu, or ⌘⌫ while reading it, after a native confirm; no undo), its side
 chat with it. Deleted while read, it's dropped as when you leave it, and the thread you came from is shown (off Back). A new thread
 isn't saved or listed until its first message. Without a store, threads live in memory.
