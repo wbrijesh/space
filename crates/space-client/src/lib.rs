@@ -338,6 +338,12 @@ impl Host {
         self.request("host.list_threads", json!([])).await
     }
 
+    /// The saved threads matching `query` (done ones too with `done`), in no order
+    /// (`space_core::search`).
+    pub async fn search_threads(&self, query: &str, done: bool) -> Result<Vec<space_core::search::ThreadHit>> {
+        self.request("host.search_threads", json!([query, done])).await
+    }
+
     /// What the `space` command asked to open while this app was starting. From now on such
     /// requests come as [`HostEvent::OpenRequested`].
     pub async fn take_opens(&self) -> Result<Vec<remote::OpenRequest>> {

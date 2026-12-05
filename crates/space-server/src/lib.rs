@@ -26,6 +26,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 pub mod awake;
 pub mod keeper_host;
 pub mod mobile;
+mod search;
 pub mod updates;
 #[cfg(target_os = "macos")]
 pub mod menubar;
@@ -65,6 +66,8 @@ pub struct Server {
     /// What the `space` command asked to open, waiting for an app to take it, each with who to
     /// tell once one has.
     opens: Mutex<Vec<(OpenRequest, tokio::sync::oneshot::Sender<()>)>>,
+    /// Saved threads' text, for searching them.
+    search: search::Index,
 }
 
 /// The plugin choices an app last gave ([`Server::config_file`]).
@@ -174,6 +177,7 @@ impl Server {
             agent_start: tokio::sync::Mutex::new(()),
             started: Instant::now(),
             opens: Mutex::new(Vec::new()),
+            search: search::Index::default(),
         });
         if let Some(dir) = host.space_dir() {
             let _ = server.mobile.set(mobile::Hub::start(&server, dir));
@@ -382,6 +386,9 @@ impl Server {
                         self.send_next(session_id);
                     }
                     let thread = self.host.session_thread(session_id);
+                    if let Some(t) = thread.as_deref() {
+                        self.search.event(t, inner);
+                    }
                     for conn in conns.iter().filter(|c| c.wants(thread.as_deref())) {
                         conn.notify(remote::EVENT, &event);
                     }
@@ -685,6 +692,11 @@ impl Server {
     /// The agent threads run on: the first agent plugin that isn't turned off.
     fn agent_plugin(&self) -> Option<String> {
         self.host.plugins().into_iter().find(|p| p.manifest.is_agent() && !self.host.is_disabled(p.id())).map(|p| p.id().to_string())
+    }
+
+    /// The saved threads matching `query` (done ones too with `done`), in no order.
+    pub(crate) async fn search_threads(&self, query: &str, done: bool) -> anyhow::Result<Vec<space_core::search::ThreadHit>> {
+        self.search.search(&self.host, query, done).await
     }
 
     /// Thread `thread`'s sessions that can take a message now.
@@ -1107,10 +1119,15 @@ impl Server {
             "host.delete_thread" => {
                 let (id,): (String,) = args(params)?;
                 host.delete_thread(&id).await.map_err(internal)?;
+                self.search.forget(&id);
                 if let Some(hub) = self.mobile.get() {
                     hub.thread_deleted(&id);
                 }
                 ok(())
+            }
+            "host.search_threads" => {
+                let (query, done): (String, bool) = args(params)?;
+                ok(self.search_threads(&query, done).await.map_err(internal)?)
             }
             "mobile.check" => {
                 if let Some(hub) = self.mobile.get() {

@@ -31,7 +31,7 @@ pub use space_ui::actions::{
     ToggleSidebar,
     ToggleTrajectory, OpenInLastApp,
     ClosePaneTab, MaximizePane, NewPaneTab, NextPaneTab, PreviousPaneTab, TerminalClear, TerminalCopy, TerminalPaste,
-    ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, OpenFind, FindNext, FindPrevious, CloseFind, RenameThread, TogglePinThread,
+    ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, OpenFind, FindNext, FindPrevious, CloseFind, ToggleSearch, CloseSearch, SearchUp, SearchDown, RenameThread, TogglePinThread,
 };
 use space_ui::assets::SpaceAssets;
 use space_ui::components::composer;
@@ -246,6 +246,12 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
             KeyBinding::new("cmd-g", FindNext, None),
             KeyBinding::new("cmd-shift-g", FindPrevious, None),
             KeyBinding::new("escape", CloseFind, Some("FindBar > Input")),
+            // Thread search, from anywhere; in its field ↑/↓ move through the results and Esc
+            // clears it, then closes it.
+            KeyBinding::new("cmd-shift-f", ToggleSearch, None),
+            KeyBinding::new("escape", CloseSearch, Some("ThreadSearch > Input")),
+            KeyBinding::new("up", SearchUp, Some("ThreadSearch > Input")),
+            KeyBinding::new("down", SearchDown, Some("ThreadSearch > Input")),
         ]);
         ignore_held_shortcuts(cx);
         crate::native_edit::init();
@@ -289,6 +295,7 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
                     MenuItem::os_action("Paste", input::Paste, OsAction::Paste),
                     MenuItem::os_action("Select All", input::SelectAll, OsAction::SelectAll),
                     MenuItem::separator(),
+                    MenuItem::action("Search Threads", ToggleSearch),
                     MenuItem::action("Find…", OpenFind),
                     MenuItem::action("Find Next", FindNext),
                     MenuItem::action("Find Previous", FindPrevious),
@@ -474,6 +481,8 @@ pub struct SpaceApp {
     pub(crate) next_image_id: u64,
     /// Find in thread (⌘F), made when first opened.
     pub(crate) find: Option<crate::find::Find>,
+    /// Thread search (⇧⌘F), made when first opened.
+    pub(crate) search: Option<crate::search::Search>,
     /// The shown thread's replies' text views (see [`crate::find`]).
     pub(crate) replies: crate::find::Replies,
     /// The sidebar's thread list (which rows are in view, for ⌘ numbers).
@@ -831,6 +840,7 @@ impl SpaceApp {
             cmd_digits: String::new(),
             cmd_other: false,
             find: None,
+            search: None,
             replies: Default::default(),
             settings,
             show_settings: false,
@@ -873,6 +883,10 @@ impl SpaceApp {
         }
         this.start_services(cx);
         this.load_saved_threads(window, cx);
+        // Searching when Space last quit: the same search, run again.
+        if let Some(query) = this.drafts.take_search() {
+            this.open_search(Some(query), window, cx);
+        }
         this.load_shares(cx);
         this.ensure_agent(cx);
         this.refresh_permission(cx);

@@ -31,6 +31,8 @@
 //! find                print find's state (query, matches, current) and the transcript's scroll
 //! rename some name    rename the selected thread as the Rename sheet would (then print its title)
 //! title               print the selected thread's title
+//! search              print thread search: shown, the query, busy, the result rows (headers and threads), the cursor;
+//!                     and the sidebar's rows (`#` a project header, `^` under Pinned)
 //! transcript          print the selected thread's transcript, one line per item
 //! editmenu            print the Edit menu's items: AppKit action and key equivalent
 //! sidechat            print the selected thread's side chat: focused, its input, the composer's, items, running
@@ -415,6 +417,36 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                                 let t = app.current().map(|t| (t.title(), t.renamed));
                                 eprintln!("script: title {t:?}");
                             });
+                        }
+                    });
+                }
+                "search" => {
+                    let _ = window.update(cx, |root, _, cx| {
+                        let app = root.downcast::<gpui::base::Root>().ok().and_then(|r| r.read(cx).view().clone().downcast::<crate::app::SpaceApp>().ok());
+                        if let Some(app) = app {
+                            let app = app.read(cx);
+                            let rows = |rows: Vec<space_core::sidebar::Row<String>>| {
+                                rows.into_iter()
+                                    .map(|r| match r {
+                                        space_core::sidebar::Row::PinnedHeader => "Pinned".to_string(),
+                                        space_core::sidebar::Row::Project(p) => format!("# {}{}", p.name, if p.collapsed { " (collapsed)" } else { "" }),
+                                        space_core::sidebar::Row::Thread { key, in_pinned, .. } => {
+                                            let title = app.search_result(&key).map(|(t, _, s)| format!("{t} [{}]", s.unwrap_or_default())).or_else(|| {
+                                                app.threads.iter().find(|t| t.id == key).map(|t| t.title()).or_else(|| app.done_threads.iter().find(|m| m.id == key).map(|m| m.title.clone()))
+                                            });
+                                            format!("{}{}", if in_pinned { "^" } else { "" }, title.unwrap_or(key))
+                                        }
+                                    })
+                                    .collect::<Vec<_>>()
+                            };
+                            let search = app.search.as_ref().map(|s| (s.open, s.input.read(cx).value().to_string(), s.busy, s.cursor.clone()));
+                            let inbox = app.sidebar_rows().into_iter().map(|r| match r {
+                                space_core::sidebar::Row::Thread { key, pinned, in_pinned } => space_core::sidebar::Row::Thread { key: app.thread(key).map(|t| t.id.clone()).unwrap_or_default(), pinned, in_pinned },
+                                space_core::sidebar::Row::Project(p) => space_core::sidebar::Row::Project(space_core::sidebar::Header { keys: Vec::new(), root: p.root, name: p.name, parent: p.parent, collapsed: p.collapsed, pinned: p.pinned }),
+                                space_core::sidebar::Row::PinnedHeader => space_core::sidebar::Row::PinnedHeader,
+                            });
+                            eprintln!("script: search {search:?} results={:?}", rows(app.search_rows()));
+                            eprintln!("script: sidebar {:?} done={:?}", rows(inbox.collect()), rows(app.done_rows()));
                         }
                     });
                 }

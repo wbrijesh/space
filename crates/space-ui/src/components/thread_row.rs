@@ -81,6 +81,8 @@ pub struct ThreadRow {
     terminal: bool,
     /// Pinned (listed under its project as well as under Pinned): a pin when nothing else shows.
     pinned: bool,
+    /// A search result's: the line it matched in, dim under the title.
+    snippet: Option<SharedString>,
     on_click: Option<ClickHandler>,
     on_done: Option<ClickHandler>,
     /// A done thread's: reopen it (the restore button on hover).
@@ -105,6 +107,7 @@ impl ThreadRow {
             force_hover: false,
             terminal: false,
             pinned: false,
+            snippet: None,
             on_click: None,
             on_done: None,
             on_reopen: None,
@@ -151,6 +154,12 @@ impl ThreadRow {
 
     pub fn force_hover(mut self, hover: bool) -> Self {
         self.force_hover = hover;
+        self
+    }
+
+    /// A second line, dim: the line a search result matched in.
+    pub fn snippet(mut self, snippet: Option<impl Into<SharedString>>) -> Self {
+        self.snippet = snippet.map(Into::into);
         self
     }
 
@@ -261,7 +270,7 @@ impl RenderOnce for ThreadRow {
             .flex()
             .items_center()
             .gap_2()
-            .h(size::THREAD_ROW_H)
+            .map(|d| if self.snippet.is_some() { d.min_h(size::THREAD_ROW_H).py_1() } else { d.h(size::THREAD_ROW_H) })
             .px_2p5()
             .rounded(radius::MD)
             .cursor_pointer()
@@ -278,7 +287,16 @@ impl RenderOnce for ThreadRow {
                         .active(|s| s.bg(color::hover()))
                 }
             })
-            .child(div().flex_1().min_w_0().truncate().child(self.title))
+            .child(match self.snippet {
+                None => div().flex_1().min_w_0().truncate().child(self.title),
+                Some(snippet) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().truncate().child(self.title))
+                    .child(div().truncate().text_size(text::XS).text_color(color::text_3()).child(snippet)),
+            })
             .children(indicator)
             .children(done)
             .children(self.shortcut.map(|(n, matches)| shortcut_badge(n, matches)))
@@ -571,6 +589,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                 row("done, hover", |r| r.done(true).force_hover(true).on_reopen(|_, _, _| {})),
                 row("done, open to read", |r| r.done(true).selected(true)),
                 row("pinned, under its project", |r| r.pinned(true)),
+                row("search result, matched in a reply", |r| r.snippet(Some("…the migration fails because the index already exists, so drop it first…"))),
                 Example::new("pinned threads, a pinned project, then A to Z, Done collapsed", |_, _| {
                     let row = |title: &'static str| ThreadRow::new(SharedString::from(format!("list-{title}")), title);
                     let project = |name: &'static str| ProjectHeader::new(name, name).on_new(|_, _, _| {});

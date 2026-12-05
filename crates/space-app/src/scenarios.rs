@@ -52,6 +52,8 @@ pub struct Scenario {
     /// Folders of the scenario's own made git repositories (a `.git` folder each), under the
     /// folder threads' `folder`s are in.
     pub repos: &'static [&'static str],
+    /// Open searching threads for this, as if Space quit while it did (`drafts.json`).
+    pub search: Option<&'static str>,
 }
 
 /// A thread saved before the scenario starts: made `created` days ago, marked done `done` days
@@ -513,6 +515,23 @@ pub fn all() -> Vec<Scenario> {
             ..Default::default()
         },
         Scenario {
+            name: "search",
+            description: "Thread search (⇧⌘F), open as Space left it: \"plugin\" typed, the threads that match grouped by \
+                          project, with Include Done off. Threads are saved in a temp folder, set back to this at each launch.",
+            store: true,
+            settings: Some(r#"{ "threads": { "keepDoneDays": null } }"#),
+            saved: vec![
+                SavedThread { folder: Some("work/space"), ..saved("Explain how plugin discovery works", 6., None) },
+                SavedThread { folder: Some("work/space"), ..saved("Sketch the plugin manifest", 30., Some(15.)) },
+                SavedThread { folder: Some("work/api"), ..saved("Plugin settings for the API client", 2., None) },
+                SavedThread { folder: Some("notes"), ..saved("Release checklist", 3., None) },
+                saved("Bump the gpui-kit version", 1.2, None),
+            ],
+            repos: &["work/space", "work/api"],
+            search: Some("plugin"),
+            ..Default::default()
+        },
+        Scenario {
             name: "settings",
             description: "Settings (⌘,) with the stub's models and a saved default, the bundled plugins' settings, \
                           a guard with a key (no page of its own: under its row on Plugins), a plugin waiting for \
@@ -731,6 +750,13 @@ pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, 
     }
     for folder in scenario.threads.iter().filter_map(|t| t.folder).chain(scenario.saved.iter().filter_map(|t| t.folder)) {
         std::fs::create_dir_all(folders.join(folder))?;
+    }
+    let drafts_path = root.join("drafts.json");
+    match scenario.search {
+        Some(query) => std::fs::write(&drafts_path, serde_json::json!({ "threads": {}, "search": query }).to_string())?,
+        None => {
+            let _ = std::fs::remove_file(&drafts_path);
+        }
     }
     let settings_path = root.join("settings.json");
     match scenario.settings {

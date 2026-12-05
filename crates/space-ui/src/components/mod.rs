@@ -23,6 +23,7 @@ pub mod share;
 pub mod shell;
 pub mod terminal;
 pub mod thread_row;
+pub mod thread_search;
 pub mod tip;
 pub mod title_bar;
 pub mod trajectory;

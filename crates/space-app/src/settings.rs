@@ -45,6 +45,9 @@ pub struct Settings {
     /// Pinned projects, in the order they were pinned: they lead the inbox and Done.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pinned_projects: Vec<PathBuf>,
+    /// Thread search (⇧⌘F) looks in done threads too.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub search_done: bool,
 }
 
 /// Applied when a new thread's session is created; `None` keeps the agent's default.

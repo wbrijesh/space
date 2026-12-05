@@ -19,6 +19,7 @@ pub mod grants;
 mod host;
 pub mod process;
 pub mod remote;
+pub mod search;
 pub mod secrets;
 pub mod sections;
 pub mod sidebar;

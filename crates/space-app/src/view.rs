@@ -41,7 +41,7 @@ use space_ui::ClickHandler;
 use crate::app::{
     CloseSettings, ClosePaneTab, CloseThread, DeleteThread, InstallCli, MarkDone, CyclePermissionMode, NextThread, PreviousThread, FocusComposer, GoBack, GoForward, MaximizePane, NewPaneTab, NewThread,
     NextPaneTab, OpenSettings, PreviousPaneTab, Quit, ScrollToBottom, SpaceApp, ToggleSidebar, ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, ToggleTrajectory,
-    OpenFind, FindNext, FindPrevious, CloseFind, RenameThread, TogglePinThread, UndoRewind,
+    OpenFind, FindNext, FindPrevious, CloseFind, ToggleSearch, CloseSearch, SearchUp, SearchDown, RenameThread, TogglePinThread, UndoRewind,
 };
 use crate::settings::SaveKind;
 use crate::threads::Thread;
@@ -80,6 +80,8 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         on_forward: click(cx, |this, w, cx| this.go_forward(w, cx)),
         on_new_thread: click(cx, |this, w, cx| this.new_thread(None, w, cx)),
         new_thread_active: !app.show_settings && app.current().is_some_and(Thread::is_empty),
+        on_search: click(cx, |this, w, cx| this.toggle_search(w, cx)),
+        search_active: app.searching(),
     };
 
     // The terminal pane, when the current thread has it open (and a terminal plugin runs).
@@ -140,7 +142,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     // is what widens, with the gap after it, so the moving edge keeps its rounded corners and
     // hairline (as the right pane's does), and hidden, neither takes any room.
     let sidebar_slot = (shown > 0.).then(|| {
-        let view = div().absolute().top_0().left_0().h_full().w(size::SIDEBAR_W - px(2.)).child(sidebar(app, cx));
+        let view = div().absolute().top_0().left_0().h_full().w(size::SIDEBAR_W - px(2.)).child(sidebar(app, window, cx));
         div().flex_none().h_full().w((size::SIDEBAR_W + size::PANEL_GAP) * shown).pr(size::PANEL_GAP).child(side_panel().relative().size_full().child(view))
     });
     let inset = size::PANEL_INSET;
@@ -201,6 +203,10 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         .on_action(cx.listener(|this, _: &FindNext, window, cx| this.find_step(true, window, cx)))
         .on_action(cx.listener(|this, _: &FindPrevious, window, cx| this.find_step(false, window, cx)))
         .on_action(cx.listener(|this, _: &CloseFind, window, cx| this.close_find(true, window, cx)))
+        .on_action(cx.listener(|this, _: &ToggleSearch, window, cx| this.toggle_search(window, cx)))
+        .on_action(cx.listener(|this, _: &CloseSearch, window, cx| this.escape_search(window, cx)))
+        .on_action(cx.listener(|this, _: &SearchUp, _, cx| this.move_search_cursor(-1, cx)))
+        .on_action(cx.listener(|this, _: &SearchDown, _, cx| this.move_search_cursor(1, cx)))
         // ⌘ held turns the composer's queue button white (after this step), and alone numbers
         // the sidebar rows (shown after a moment); letting go goes to the row whose number was
         // typed (see `jump`).
@@ -434,7 +440,7 @@ fn queued_pic(p: &crate::images::Prepared) -> Pic {
 }
 
 /// The sidebar's box: Settings' pages while it's open, else the threads; Settings at its foot.
-fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
+fn sidebar(app: &SpaceApp, window: &Window, cx: &mut Context<SpaceApp>) -> AnyElement {
     let foot = sidebar_foot(app.show_settings, click(cx, |this, w, cx| this.toggle_settings(w, cx)));
     if app.show_settings {
         let current = app.current_settings_tab();
@@ -450,14 +456,17 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
                     .into_any_element()
             })
             .collect();
-        return sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot);
+        return sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot).into_any_element();
+    }
+    if app.searching() {
+        return search_sidebar(app, foot, window, cx);
     }
     // Pinned threads first, under "Pinned", then every thread under its project's header
     // (`sidebar_rows`); a new thread isn't listed until its first message is sent (the new-thread
     // button shows it's the current one). Headers are rows of their own; ⌘-numbers count only
     // the threads'.
     let listed = app.sidebar_rows();
-    let shortcuts = app.row_shortcuts(&listed);
+    let shortcuts = app.row_shortcuts();
     // A thread row's indicator. On the Settings page no thread is shown, so none is selected.
     let indicator_of = |t: &Thread| {
         let selected = app.selected == Some(t.key) && !app.show_settings;
@@ -591,7 +600,57 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
         .absolute()
         .size_0()
     });
-    sidebar_column(rows, &app.sidebar_scroll, bottom, foot).relative().children(pointer)
+    sidebar_column(rows, &app.sidebar_scroll, bottom, foot).relative().children(pointer).into_any_element()
+}
+
+/// The sidebar while searching threads (`search`): the field and Include Done, then the threads
+/// that match, grouped by project, each with the line it matched in.
+fn search_sidebar(app: &SpaceApp, foot: Div, window: &Window, cx: &mut Context<SpaceApp>) -> AnyElement {
+    let Some(search) = app.search.as_ref() else { return div().into_any_element() };
+    let rows = app.search_rows();
+    let shortcuts = app.row_shortcuts();
+    let shown = app.current().filter(|_| !app.show_settings).map(|t| t.id.clone());
+    let elements: Vec<AnyElement> = rows
+        .iter()
+        .enumerate()
+        .zip(shortcuts)
+        .map(|((ix, row), shortcut)| match row {
+            space_core::sidebar::Row::PinnedHeader => div().into_any_element(),
+            space_core::sidebar::Row::Project(p) => ProjectHeader::new(format!("search-{}", p.root.display()), p.name.clone())
+                .parent(p.parent.clone())
+                .pinned(p.pinned)
+                .first(ix == 0)
+                .into_any_element(),
+            space_core::sidebar::Row::Thread { key: id, .. } => {
+                let (title, done, snippet) = app.search_result(id).unwrap_or_default();
+                let open = id.clone();
+                ThreadRow::new(SharedString::from(format!("search-{id}")), title)
+                    .done(done)
+                    .snippet(snippet)
+                    .selected(shown.as_deref() == Some(id.as_str()))
+                    .force_hover(search.cursor.as_deref() == Some(id.as_str()) && shown.as_deref() != Some(id.as_str()))
+                    .shortcut(shortcut)
+                    .on_click(cx.listener(move |this, _, w, cx| this.open_search_result(&open, w, cx)))
+                    .into_any_element()
+            }
+        })
+        .collect();
+    let query = search.input.read(cx).value().to_string();
+    let hint = elements.is_empty().then(|| space_ui::components::thread_search::search_hint(&query, search.busy).into_any_element());
+    let include = cx.listener(|this, on: &bool, _, cx| this.set_search_done(*on, cx));
+    let header = space_ui::components::thread_search::search_header(
+        &search.input,
+        app.settings.settings.search_done,
+        std::rc::Rc::new(move |on, w, cx| include(&on, w, cx)),
+        window,
+    );
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(header)
+        .child(div().flex_1().min_h_0().child(sidebar_column(elements, &app.sidebar_scroll, hint.into_iter().collect(), foot)))
+        .into_any_element()
 }
 
 /// The thread's body with the terminal pane beside it (or instead of it, maximized). `shown`:

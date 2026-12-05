@@ -268,6 +268,18 @@ Of new threads only the shown one's is kept, with its folder, and Space opens on
 the thread shows (`Session::seed_history`: its messages, and its tool calls by title), so their first
 judgements have the same context as later ones.
 
+**Searching threads.** ⇧⌘F (or 🔍 left of the new-thread button) swaps the sidebar's threads for
+thread search; Settings stay at its foot. What's searched and how is `space_core::search`: the title,
+the project's name, your messages (with quotes and long pastes), replies, thinking and tool call titles
+and paths, side chats as their thread's; not tool output or pictures. Every word must appear somewhere
+in the thread, case aside. The server searches (`host.search_threads`): each
+thread's text is read from the store the first time a search needs it, kept current from its session
+events, and read again when its summary was saved since (`space-server/src/search.rs`); nothing is kept
+on disk. The app groups the results as the sidebar (`space_core::sidebar`), the inbox's before done ones
+(done ones only with Include Done, in settings as `searchDone`), each with the line it matched in; a
+result opens with its find bar showing the query. Whether search was shown, and its query, are in
+`drafts.json` (`search`), so Space opens on it again.
+
 **Sharing.** With a `share` provider (bundled: `plugins/share`), a thread that has started has a share
 button in the title bar. A click sends the thread as the app shows it (its transcript items, title, folder
 name and model) in `share/publish`; the plugin uploads it as a secret GitHub gist through the GitHub CLI,

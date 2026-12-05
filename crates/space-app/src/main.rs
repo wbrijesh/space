@@ -42,6 +42,7 @@ mod reload;
 mod rewind;
 #[cfg(feature = "dev")]
 mod scenarios;
+mod search;
 mod settings;
 mod share;
 mod side_chat;
