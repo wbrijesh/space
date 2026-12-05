@@ -21,6 +21,7 @@ pub mod process;
 pub mod remote;
 pub mod secrets;
 pub mod sections;
+pub mod sidebar;
 pub mod session;
 pub mod smoke;
 pub mod stub_script;

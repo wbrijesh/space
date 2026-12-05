@@ -311,7 +311,8 @@ pub fn section_header(label: impl Into<SharedString>, first: bool) -> Div {
 /// The header over a project's threads: its folder's name (and, dim, the folder it's in, when
 /// another project has the same name). A click collapses or expands it. On hover, a + starts a
 /// new thread in it and, collapsed, how many threads it holds shows; collapsed and not hovered,
-/// the most pressing indicator among its threads ([`RowIndicator::most_urgent`]).
+/// the most pressing indicator among its threads ([`RowIndicator::most_urgent`]), else a pin if
+/// it's pinned. Right-click to pin or unpin it.
 #[derive(IntoElement)]
 pub struct ProjectHeader {
     id: SharedString,
@@ -322,8 +323,10 @@ pub struct ProjectHeader {
     indicator: RowIndicator,
     first: bool,
     force_hover: bool,
+    pinned: bool,
     on_toggle: Option<ClickHandler>,
     on_new: Option<ClickHandler>,
+    on_pin: Option<ClickHandler>,
 }
 
 impl ProjectHeader {
@@ -338,8 +341,10 @@ impl ProjectHeader {
             indicator: RowIndicator::None,
             first: false,
             force_hover: false,
+            pinned: false,
             on_toggle: None,
             on_new: None,
+            on_pin: None,
         }
     }
 
@@ -376,6 +381,18 @@ impl ProjectHeader {
         self.on_new = Some(std::rc::Rc::new(f));
         self
     }
+
+    /// Pinned (it leads the list): a pin when nothing else shows.
+    pub fn pinned(mut self, pinned: bool) -> Self {
+        self.pinned = pinned;
+        self
+    }
+
+    /// Its right-click menu offers Pin Project (Unpin Project when pinned).
+    pub fn on_pin(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pin = Some(std::rc::Rc::new(f));
+        self
+    }
 }
 
 impl RenderOnce for ProjectHeader {
@@ -392,6 +409,9 @@ impl RenderOnce for ProjectHeader {
             RowIndicator::Unread => Some(status_dot(color::blue()).into_any_element()),
             RowIndicator::UnreadError => Some(status_dot(color::red()).into_any_element()),
         };
+        let indicator = indicator.or_else(|| {
+            (self.pinned && !hover).then(|| Icon::new(IconName::Pin).size(size::ICON_SM).text_color(color::text_3()).into_any_element())
+        });
         let new = self.on_new.filter(|_| hover).map(|f| {
             icon_button(SharedString::from(format!("project-new-{}", self.id)), IconName::Plus, true, false)
                 .size(px(20.))
@@ -428,6 +448,14 @@ impl RenderOnce for ProjectHeader {
             .children(indicator.map(|i| div().flex_none().flex().items_center().child(i)))
             .children(new)
             .when_some(self.on_toggle, |d, f| d.on_click(move |e, w, cx| f(e, w, cx)));
+        let header = match self.on_pin {
+            Some(f) => {
+                let label = if self.pinned { "Unpin Project" } else { "Pin Project" };
+                let item = ContextItem::new(label, move |w: &mut Window, cx: &mut App| f(&ClickEvent::default(), w, cx));
+                context_menu(header, format!("project-menu-{}", self.id), vec![item], window, cx).into_any_element()
+            }
+            None => header.into_any_element(),
+        };
         div().when(!self.first, |d| d.pt(size::SIDEBAR_SECTION_GAP)).child(header)
     }
 }
@@ -543,7 +571,7 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                 row("done, hover", |r| r.done(true).force_hover(true).on_reopen(|_, _, _| {})),
                 row("done, open to read", |r| r.done(true).selected(true)),
                 row("pinned, under its project", |r| r.pinned(true)),
-                Example::new("pinned, then by project, Done collapsed", |_, _| {
+                Example::new("pinned threads, a pinned project, then A to Z, Done collapsed", |_, _| {
                     let row = |title: &'static str| ThreadRow::new(SharedString::from(format!("list-{title}")), title);
                     let project = |name: &'static str| ProjectHeader::new(name, name).on_new(|_, _, _| {});
                     div()
@@ -552,12 +580,12 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                         .gap_0p5()
                         .child(section_header("Pinned", true))
                         .child(row("Release checklist"))
+                        .child(project("space").pinned(true))
+                        .child(row("Fix the failing smoke test in space-core"))
+                        .child(row("Release checklist").pinned(true))
                         .child(project("api").parent(Some("work")))
                         .child(row("Explain how plugin discovery works"))
                         .child(project("api").parent(Some("scratch")).collapsed(true, 4, RowIndicator::Unread))
-                        .child(project("space"))
-                        .child(row("Fix the failing smoke test in space-core"))
-                        .child(row("Release checklist").pinned(true))
                         .child(project("~").collapsed(true, 2, RowIndicator::None).force_hover(true))
                         .child(done_header(14, false, false))
                         .into_any_element()

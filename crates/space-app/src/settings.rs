@@ -36,9 +36,15 @@ pub struct Settings {
     pub pane_width: Option<f32>,
     /// The app "Open in" used last (a bundle id); Finder when unset or uninstalled.
     pub open_in: Option<String>,
-    /// Projects collapsed in the sidebar (their folders), kept until you expand them.
+    /// Projects collapsed in the inbox (their folders), kept until you expand them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub collapsed_projects: Vec<PathBuf>,
+    /// Projects collapsed under Done, apart from the inbox's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub collapsed_done_projects: Vec<PathBuf>,
+    /// Pinned projects, in the order they were pinned: they lead the inbox and Done.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pinned_projects: Vec<PathBuf>,
 }
 
 /// Applied when a new thread's session is created; `None` keeps the agent's default.

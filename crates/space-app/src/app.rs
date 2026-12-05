@@ -492,6 +492,8 @@ pub struct SpaceApp {
     pub(crate) done_threads: Vec<space_core::protocol::service::ThreadMeta>,
     /// The sidebar's Done list is expanded (collapsed at launch).
     pub(crate) done_open: bool,
+    /// Each folder's project, as worked out this launch ([`SpaceApp::project_of`]).
+    pub(crate) project_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, PathBuf>>,
     /// The pointer is on the Done list (it doesn't collapse under it).
     pub(crate) done_hovered: bool,
     /// Since when the Done list has been open and left alone (nothing in it read or hovered).
@@ -817,6 +819,7 @@ impl SpaceApp {
             update_closed: None,
             done_threads: Vec::new(),
             done_open: false,
+            project_cache: Default::default(),
             done_hovered: false,
             done_idle_since: std::time::Instant::now(),
             done_watch: false,
@@ -858,7 +861,6 @@ impl SpaceApp {
             restore_shown: None,
         };
         this.watch_agent_idle(cx);
-        this.watch_midnight(cx);
         this.refresh_open_in(cx);
         #[cfg(feature = "dev")]
         crate::reload::start(cx);

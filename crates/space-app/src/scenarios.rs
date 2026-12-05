@@ -61,10 +61,13 @@ pub struct SavedThread {
     pub created: f64,
     pub done: Option<f64>,
     pub pinned: bool,
+    /// A folder of the scenario's own to have worked in (as [`ScenarioThread::folder`]); else
+    /// the project.
+    pub folder: Option<&'static str>,
 }
 
 fn saved(title: &'static str, created: f64, done: Option<f64>) -> SavedThread {
-    SavedThread { title, created, done, pinned: false }
+    SavedThread { title, created, done, pinned: false, folder: None }
 }
 
 #[derive(Default)]
@@ -487,8 +490,8 @@ pub fn all() -> Vec<Scenario> {
         },
         Scenario {
             name: "done-threads",
-            description: "Saved threads, two pinned, and done ones under the sidebar's Done header, from today \
-                          back to last year (never deleted). Click a done thread to read it; its restore button (or a message) reopens it. Threads are saved \
+            description: "Saved threads, two pinned, and done ones under the sidebar's Done header, grouped by \
+                          project (some in folders of their own), from today back to last year (never deleted). Click a done thread to read it; its restore button (or a message) reopens it. Threads are saved \
                           in a temp folder, set back to this at each launch.",
             store: true,
             settings: Some(r#"{ "threads": { "keepDoneDays": null } }"#),
@@ -499,13 +502,14 @@ pub fn all() -> Vec<Scenario> {
                 saved("Bump the gpui-kit version", 1.2, None),
                 saved("Explain how plugin discovery works", 6., None),
                 saved("Add a context ring to the composer", 2., Some(0.05)),
-                saved("Fix the flaky stub test", 1.5, Some(1.)),
-                saved("Terminal plugin with alacritty", 9., Some(3.)),
+                SavedThread { folder: Some("work/api"), ..saved("Fix the flaky stub test", 1.5, Some(1.)) },
+                SavedThread { folder: Some("notes"), ..saved("Terminal plugin with alacritty", 9., Some(3.)) },
                 saved("Greeting exchange", 12., Some(5.)),
-                saved("Sketch the plugin manifest", 30., Some(15.)),
+                SavedThread { folder: Some("work/api"), ..saved("Sketch the plugin manifest", 30., Some(15.)) },
                 saved("Release 0.1.0", 70., Some(45.)),
                 saved("First prototype", 420., Some(400.)),
             ],
+            repos: &["work/api"],
             ..Default::default()
         },
         Scenario {
@@ -725,7 +729,7 @@ pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, 
     for repo in scenario.repos {
         std::fs::create_dir_all(folders.join(repo).join(".git"))?;
     }
-    for folder in scenario.threads.iter().filter_map(|t| t.folder) {
+    for folder in scenario.threads.iter().filter_map(|t| t.folder).chain(scenario.saved.iter().filter_map(|t| t.folder)) {
         std::fs::create_dir_all(folders.join(folder))?;
     }
     let settings_path = root.join("settings.json");
@@ -750,7 +754,7 @@ pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, 
         keeper: None,
     };
     if let Some(dir) = host.space_dir.as_ref().filter(|_| !scenario.saved.is_empty()) {
-        write_saved(&dir.join("threads"), &scenario.saved, project_dir)?;
+        write_saved(&dir.join("threads"), &scenario.saved, project_dir, &folders)?;
     }
     let repo = space_core::discovery::find_repo_root(&Path::new(env!("CARGO_MANIFEST_DIR")).join("x")).unwrap_or_default();
     let seed = scenario
@@ -790,7 +794,7 @@ pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, 
 }
 
 /// Put `threads` in the session store's folder `dir`, in place of what was there.
-fn write_saved(dir: &Path, threads: &[SavedThread], project_dir: &Path) -> Result<()> {
+fn write_saved(dir: &Path, threads: &[SavedThread], project_dir: &Path, folders: &Path) -> Result<()> {
     use space_core::SessionEvent;
     use space_core::protocol::service::ThreadMeta;
     let _ = std::fs::remove_dir_all(dir);
@@ -801,7 +805,7 @@ fn write_saved(dir: &Path, threads: &[SavedThread], project_dir: &Path) -> Resul
         let meta = ThreadMeta {
             id: id.clone(),
             title: t.title.into(),
-            project: project_dir.display().to_string(),
+            project: t.folder.map_or_else(|| project_dir.to_path_buf(), |f| folders.join(f)).display().to_string(),
             created_ms: ago(t.created),
             updated_ms: ago(t.done.unwrap_or(t.created)),
             titled: true,

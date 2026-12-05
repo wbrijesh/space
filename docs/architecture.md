@@ -245,14 +245,15 @@ short ends as cancelled, so no card waits). Writing in it loads its session agai
 that fails, it goes on in a new session (a divider says so). Marking a thread done (⇧⌘W, or
 the row's archive button) stops its turn and terminals at once and saves it with `doneMs` (read from
 the older `closedMs` too); the notice offers Undo (⌘Z) while the thread shown after it is. It's listed
-under the sidebar's Done header, by when it was done (a pin, `pinnedMs`, stays through marking done and
+under the sidebar's Done header, grouped by project as the inbox is, the last done first in each (a pin, `pinnedMs`, stays through marking done and
 reopening). Clicking it there opens it to read: a `Thread` built from its summary with `done_ms` set,
 not listed, saved (if at all) still done, and dropped when you leave it. The row's restore button, a
 message sent in it, or ⌘Z reopens it (`reopen_done`) in its place in the list: on the desktop, the inbox's threads are
 under their project (the nearest git repository above the thread's folder, a worktree's being its
-repository's; else the folder; worked out at launch, not saved), projects in alphabetical order with `~`
-last, and within one by when each first message went (`createdMs`); collapsed projects are kept in
-settings (`collapsedProjects`). The phone lists them under date headers by when you last sent a message
+repository's; else the folder; worked out at launch, not saved), pinned projects first in the order
+pinned, then alphabetical with `~` last, and within one by when each first message went (`createdMs`).
+The layout is `space_core::sidebar`. Pinned and collapsed projects are kept in settings
+(`pinnedProjects`, `collapsedProjects`, and Done's own `collapsedDoneProjects`). The phone lists them under date headers by when you last sent a message
 in each (`lastSentMs`, read once from the messages of threads saved before it was kept). It's deleted
 (`store/delete`, observers get `thread/deleted`) once older than Settings ▸ Threads allows, or sooner by
 hand (`delete_done`: its row's menu, or ⌘⌫ while reading it, after a native confirm; no undo), its side

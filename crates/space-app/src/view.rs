@@ -480,13 +480,15 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
             SidebarRow::PinnedHeader => Some(section_header("Pinned", ix == 0).into_any_element()),
             SidebarRow::Project(p) => {
                 let indicator = RowIndicator::most_urgent(p.keys.iter().filter_map(|k| app.thread(*k)).map(indicator_of));
-                let (toggle, new) = (p.root.clone(), p.root.clone());
+                let (toggle, new, pin) = (p.root.clone(), p.root.clone(), p.root.clone());
                 Some(
                     ProjectHeader::new(p.root.to_string_lossy().into_owned(), p.name.clone())
                         .parent(p.parent.clone())
                         .collapsed(p.collapsed, p.keys.len(), indicator)
+                        .pinned(p.pinned)
                         .first(ix == 0)
-                        .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, cx)))
+                        .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, false, cx)))
+                        .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
                         .on_new(cx.listener(move |this, _, w, cx| this.new_thread(Some(new.clone()), w, cx)))
                         .into_any_element(),
                 )
@@ -513,27 +515,44 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
         })
         .collect();
     // Done threads at the sidebar's bottom (above Settings, which marks them as the archive,
-    // not the work), under a header that expands and collapses them; grouped by when each was
-    // marked done. They're in the same list as the inbox, after it. A click opens one
-    // to read (it stays here, selected); its restore button reopens it. None (or threads not
-    // saved): no header.
-    let done = app.done_sections();
+    // not the work), under a header that expands and collapses them; grouped by project as the
+    // inbox is (`done_rows`), the last done first in each. They're in the same list as the inbox,
+    // after it. A click opens one to read (it stays here, selected); its restore button reopens
+    // it. None (or threads not saved): no header.
+    let done = app.done_rows();
     let reading = app.reading_done();
     let mut bottom = Vec::new();
     if !done.is_empty() {
-        bottom.push(done_header(done.len(), app.done_open, false).on_click(cx.listener(|this, _, _, cx| this.toggle_done_list(cx))).into_any_element());
+        let count: usize = done.iter().map(|r| if let space_core::sidebar::Row::Project(p) = r { p.keys.len() } else { 0 }).sum();
+        bottom.push(done_header(count, app.done_open, false).on_click(cx.listener(|this, _, _, cx| this.toggle_done_list(cx))).into_any_element());
         if app.done_open {
-            bottom.extend(done.into_iter().enumerate().map(|(ix, (meta, header))| {
-                let (id, reopen, delete) = (meta.id.clone(), meta.id.clone(), meta.id.clone());
-                let row = ThreadRow::new(SharedString::from(format!("done-{}", meta.id)), meta.title.clone())
-                    .done(true)
-                    .selected(reading.as_deref() == Some(meta.id.as_str()))
-                    .on_click(cx.listener(move |this, _, w, cx| this.view_done_thread(&id, w, cx)))
-                    .on_reopen(cx.listener(move |this, _, w, cx| this.reopen_thread(&reopen, w, cx)))
-                    .on_delete(cx.listener(move |this, _, w, cx| this.delete_done(delete.clone(), w, cx)));
-                match header {
-                    Some(label) => div().child(section_header(label, ix == 0)).child(row).into_any_element(),
-                    None => row.into_any_element(),
+            bottom.extend(done.into_iter().enumerate().filter_map(|(ix, row)| match row {
+                space_core::sidebar::Row::PinnedHeader => None,
+                space_core::sidebar::Row::Project(p) => {
+                    let (toggle, pin) = (p.root.clone(), p.root.clone());
+                    Some(
+                        ProjectHeader::new(format!("done-{}", p.root.display()), p.name.clone())
+                            .parent(p.parent.clone())
+                            .collapsed(p.collapsed, p.keys.len(), RowIndicator::None)
+                            .pinned(p.pinned)
+                            .first(ix == 0)
+                            .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, true, cx)))
+                            .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
+                            .into_any_element(),
+                    )
+                }
+                space_core::sidebar::Row::Thread { key: id, .. } => {
+                    let meta = app.done_threads.iter().find(|m| m.id == id)?;
+                    let (open, reopen, delete) = (id.clone(), id.clone(), id.clone());
+                    Some(
+                        ThreadRow::new(SharedString::from(format!("done-{id}")), meta.title.clone())
+                            .done(true)
+                            .selected(reading.as_deref() == Some(id.as_str()))
+                            .on_click(cx.listener(move |this, _, w, cx| this.view_done_thread(&open, w, cx)))
+                            .on_reopen(cx.listener(move |this, _, w, cx| this.reopen_thread(&reopen, w, cx)))
+                            .on_delete(cx.listener(move |this, _, w, cx| this.delete_done(delete.clone(), w, cx)))
+                            .into_any_element(),
+                    )
                 }
             }));
         }

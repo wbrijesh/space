@@ -124,14 +124,15 @@ impl SpaceApp {
 
     /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the sidebar, the inbox's
     /// (each once, as first listed; not those in collapsed projects) then the done ones (as
-    /// listed under Done). Past the inbox's last thread, ↓ goes on into Done,
+    /// listed under Done, not those in its collapsed projects). Past the inbox's last thread, ↓ goes on into Done,
     /// expanding it, and opens its first thread to read; from a done thread it steps through
     /// Done, and ↑ from the first goes back to the inbox. From a new thread (not listed), ↓
     /// goes to the first.
     pub(crate) fn step_thread(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         let listed = self.listed_threads();
         let row_count = self.sidebar_rows().len();
-        let done: Vec<String> = self.done_sections().into_iter().map(|(m, _)| m.id.clone()).collect();
+        let done_rows = self.done_rows();
+        let done = space_core::sidebar::shown_keys(&done_rows);
         let at = if self.show_settings {
             None
         } else if let Some(id) = self.reading_done() {
@@ -153,13 +154,15 @@ impl SpaceApp {
                 self.sidebar_scroll.scroll_to_item(row);
             }
         } else {
-            let ix = ix - listed.len();
+            let id = done[ix - listed.len()].clone();
             if !self.done_open {
                 self.open_done_list(cx);
             }
-            self.view_done_thread(&done[ix], window, cx);
+            self.view_done_thread(&id, window, cx);
             // After Done's header.
-            self.sidebar_scroll.scroll_to_item(space_ui::components::shell::sidebar_bottom_item(row_count, 1 + ix));
+            if let Some(row) = done_rows.iter().position(|r| matches!(r, space_core::sidebar::Row::Thread { key, .. } if *key == id)) {
+                self.sidebar_scroll.scroll_to_item(space_ui::components::shell::sidebar_bottom_item(row_count, 1 + row));
+            }
         }
     }
 }
