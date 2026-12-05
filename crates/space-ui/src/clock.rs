@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{App, Global, Window};
+use gpui::{App, Global};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnimationClock {
@@ -44,19 +44,6 @@ impl AnimationClock {
     pub fn update(cx: &mut App, f: impl FnOnce(&mut Self)) {
         f(cx.global_mut::<Self>());
         cx.refresh_windows();
-    }
-
-    /// Phase (0..1) of an animation with period `cycle` at the current animation time, and
-    /// request the next frame when the clock is running. Components call this in `render`.
-    pub fn phase_for(cycle: Duration, window: &mut Window, cx: &App) -> f32 {
-        if cx.reduce_motion() {
-            return 0.;
-        }
-        let clock = Self::global(cx);
-        if clock.is_running() {
-            window.request_animation_frame();
-        }
-        clock.phase(cycle)
     }
 
     pub fn now(&self) -> f64 {

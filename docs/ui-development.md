@@ -112,15 +112,14 @@ binary must be built (`cargo build --workspace` does it).
 
 ## 6. Animation clock — `crates/space-ui/src/clock.rs`
 
-`AnimationClock` is a GPUI global that every animation reads:
-
-```rust
-let phase = AnimationClock::phase_for(motion::SPINNER_CYCLE, window, cx); // 0..1
-```
+`AnimationClock` is a GPUI global that Space's own motion reads (springs, the stream reveal),
+and that the loaders check: while it's live they animate on GPUI's mechanisms (a GPU rotation,
+stepped animations; see docs/performance.md, Motion), and when it's paused or pinned they draw a
+still frame at `clock.phase(cycle)`. Nothing requests a frame per frame from a big view.
 
 It supports these modes: live (default), paused, speed multiplier, pinned phase (all animations
-show that phase), and single-frame step. Components request animation frames only while the
-clock is running, and render a still frame under the system's reduced-motion setting.
+show that phase), and single-frame step. Everything renders a still frame under the system's
+reduced-motion setting.
 
 * **Dev shortcuts:**
   * ⌥⌘P pause/resume

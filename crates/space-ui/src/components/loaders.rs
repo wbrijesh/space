@@ -1,12 +1,33 @@
-//! Activity indicators driven by the [`AnimationClock`]: a spoke spinner (thread view) and a
-//! three-dot pulse (sidebar rows).
+//! Activity indicators: a spoke spinner (thread view, tool calls) and a three-dot pulse (sidebar
+//! rows). Neither re-renders the view it's in on every frame (docs/performance.md, Motion):
+//!
+//! - The spinner is an SVG rotated on the GPU (`with_timed_transformation`): painted once, then
+//!   moved in the scene each frame and presented, with no render or layout.
+//! - The dots step (`Animation::with_steps`): the view re-renders only when a dot changes, all
+//!   dots on one shared clock.
+//!
+//! When the [`AnimationClock`] is paused or pinned (the dev controls, scenario screenshots), both
+//! draw a still frame at its phase, so captures are pixel-stable.
 
 use std::f32::consts::{PI, TAU};
+use std::fmt::Write as _;
 
 use gpui::*;
 
 use crate::clock::AnimationClock;
 use crate::theme::{color, motion, size};
+
+/// The spinner's frames per second at most: smooth, and nothing but a present each.
+const SPINNER_MAX_FPS: f32 = 60.;
+/// The dots' steps per cycle: ~12 re-renders a second.
+const DOTS_STEPS: usize = 16;
+
+/// Whether motion runs live, or is held still at the clock's phase (paused, pinned, or reduced
+/// motion).
+fn live(cx: &App) -> bool {
+    let clock = AnimationClock::global(cx);
+    clock.is_running() && clock.pinned().is_none() && !cx.reduce_motion()
+}
 
 /// Spoke spinner, rotating once per [`motion::SPINNER_CYCLE`] with ease-in-out.
 #[derive(IntoElement)]
@@ -27,31 +48,43 @@ impl Spinner {
     }
 }
 
+/// The spinner's spokes as an SVG `size` px square, drawn upright.
+fn spinner_svg(size: f32) -> String {
+    let c = size / 2.;
+    let r_out = size / 2. - motion::SPINNER_STROKE / 2.;
+    let r_in = r_out * motion::SPINNER_INNER;
+    let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}">"#);
+    for i in 0..motion::SPINNER_SPOKES {
+        let a = i as f32 * TAU / motion::SPINNER_SPOKES as f32 - PI / 2.;
+        let (sin, cos) = a.sin_cos();
+        let _ = write!(
+            svg,
+            r#"<line x1="{:.3}" y1="{:.3}" x2="{:.3}" y2="{:.3}" stroke="black" stroke-width="{}"/>"#,
+            c + r_in * cos,
+            c + r_in * sin,
+            c + r_out * cos,
+            c + r_out * sin,
+            motion::SPINNER_STROKE
+        );
+    }
+    svg.push_str("</svg>");
+    svg
+}
+
 impl RenderOnce for Spinner {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let phase = AnimationClock::phase_for(motion::SPINNER_CYCLE, window, cx);
-        let rotation = motion::ease_in_out(phase) * TAU;
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { size, color } = self;
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                let center = bounds.center();
-                let r_out = size / 2. - motion::SPINNER_STROKE / 2.;
-                let r_in = r_out * motion::SPINNER_INNER;
-                for i in 0..motion::SPINNER_SPOKES {
-                    let a = rotation + i as f32 * TAU / motion::SPINNER_SPOKES as f32 - PI / 2.;
-                    let (sin, cos) = a.sin_cos();
-                    let mut path = PathBuilder::stroke(px(motion::SPINNER_STROKE));
-                    path.move_to(point(center.x + px(r_in * cos), center.y + px(r_in * sin)));
-                    path.line_to(point(center.x + px(r_out * cos), center.y + px(r_out * sin)));
-                    if let Ok(path) = path.build() {
-                        window.paint_path(path, color);
-                    }
-                }
-            },
-        )
-        .size(px(size))
-        .flex_none()
+        let icon = svg().data(spinner_svg(size).as_bytes()).size(px(size)).flex_none().text_color(color);
+        if live(cx) {
+            icon.with_timed_transformation(
+                TimedTransformation::rotation(motion::SPINNER_CYCLE, Transformation::default())
+                    .with_rotation_easing(Easing::EaseInOut)
+                    .with_max_fps(SPINNER_MAX_FPS),
+            )
+        } else {
+            let phase = AnimationClock::global(cx).phase(motion::SPINNER_CYCLE);
+            icon.with_transformation(Transformation::rotate(radians(motion::ease_in_out(phase) * TAU)))
+        }
     }
 }
 
@@ -84,25 +117,41 @@ pub fn dot_pulse(i: usize, phase: f32) -> f32 {
     if t < motion::DOT_PULSE { motion::pulse(t / motion::DOT_PULSE) } else { 0. }
 }
 
+/// The dots at cycle phase `phase`.
+fn dots_at(color: Hsla, phase: f32) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(motion::DOT_GAP))
+        .h(px(motion::DOT_SIZE + 2. * motion::DOT_LIFT))
+        .flex_none()
+        .children((0..3).map(|i| {
+            let p = dot_pulse(i, phase);
+            div()
+                .size(px(motion::DOT_SIZE))
+                .rounded_full()
+                .bg(color)
+                .opacity(motion::DOT_REST_OPACITY + (1. - motion::DOT_REST_OPACITY) * p)
+                .relative()
+                .top(px(-motion::DOT_LIFT * p))
+        }))
+}
+
 impl RenderOnce for Dots {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let phase = AnimationClock::phase_for(motion::DOTS_CYCLE, window, cx);
-        div()
-            .flex()
-            .items_center()
-            .gap(px(motion::DOT_GAP))
-            .h(px(motion::DOT_SIZE + 2. * motion::DOT_LIFT))
-            .flex_none()
-            .children((0..3).map(|i| {
-                let p = dot_pulse(i, phase);
-                div()
-                    .size(px(motion::DOT_SIZE))
-                    .rounded_full()
-                    .bg(self.color)
-                    .opacity(motion::DOT_REST_OPACITY + (1. - motion::DOT_REST_OPACITY) * p)
-                    .relative()
-                    .top(px(-motion::DOT_LIFT * p))
-            }))
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let color = self.color;
+        if live(cx) {
+            div()
+                .flex_none()
+                .with_animation(
+                    "dots",
+                    Animation::new(motion::DOTS_CYCLE).repeat_synced().with_steps(DOTS_STEPS),
+                    move |d, phase| d.child(dots_at(color, phase)),
+                )
+                .into_any_element()
+        } else {
+            dots_at(color, AnimationClock::global(cx).phase(motion::DOTS_CYCLE)).into_any_element()
+        }
     }
 }
 
