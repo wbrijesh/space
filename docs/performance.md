@@ -1,0 +1,103 @@
+# Performance
+
+Space is smooth because of how it's built, not because of the machine it runs on. Every frame
+fits its budget on a weak machine, an idle window costs nothing, and a change that breaks either
+can't be committed.
+
+This file has the budgets, the rules that keep code inside them, and the review checklist. How
+to measure is in [Measuring](#measuring); the numbers live in `perf/`.
+
+## Budgets
+
+Checked two ways: **instructions** (foreground instructions retired per frame or operation; they
+don't depend on the machine or its load, so they gate commits) and **wall time** (on the
+constrained profile, which stands in for a weak machine).
+
+| Scenario | Budget |
+|---|---|
+| Idle window, nothing changing | 0 frames drawn, 0 renders |
+| Window hidden, minimized or on another workspace | 0 frames drawn |
+| Thread working, nothing streaming (spinner) | Only the spinner moves; no view re-renders more than ~10×/s |
+| Streaming into a 500-item thread | Frame p99 ≤ 8.33 ms (120 Hz), no frame over 16.7 ms |
+| Typing (composer, thread search) | Key → frame p99 ≤ 8.33 ms |
+| Sending a message | Your bubble on the next frame |
+| Switching to a 2,000-item thread | ≤ 50 ms to the first full frame |
+| Scrolling a long thread | p99 ≤ 8.33 ms |
+| Sidebar, Done, search with 2,000 threads | Cost doesn't grow with the number of threads |
+| Main thread | Never blocked > 50 ms |
+| Energy, idle | ≤ 0.1% of a core, ≤ 1 wakeup/s |
+| Energy, thread working (spinner) | ≤ 1% of a core |
+
+Budgets only get tighter.
+
+## Rules
+
+### Views and notify
+
+GPUI draws from the root every frame, but a view wrapped in `.cached(style)` reuses its last
+frame unless it (or a view inside it) was notified. Everything not behind a cached boundary
+re-renders with its parent.
+
+- **Notify the entity that changed, not the app.** State lives in the entity that owns it (a
+  thread, the sidebar, the composer); a change notifies that entity. `SpaceApp` is notified only
+  for app-wide changes (plugin status, update, settings).
+- **Heavy regions are cached views.** Sidebar, thread, composer, right pane, settings,
+  trajectory: each its own `Entity`, embedded with `.cached(StyleRefinement::default().size_full())`.
+- **Keep ancestors thin.** Notifying a view dirties every view above it, so views that hold
+  others only lay them out.
+- **Read only what you draw.** A view's render reads the entities it shows, nothing else: GPUI
+  re-renders the views that read a notified entity.
+
+### Motion
+
+- **Nothing requests a frame per frame from a big view.** `window.request_animation_frame()`
+  notifies the view being rendered: in a big view that's a full re-render 120 times a second.
+- **Rotation runs on the GPU.** Spinners and rotating icons use `with_timed_transformation`: painted
+  once, moved in the scene each frame, never re-rendered.
+- **Everything else is stepped.** Dots, pulses and other repeating animations use
+  `Animation::with_steps` / `repeat_synced` in a small leaf view, re-rendering only when what's
+  shown changes.
+- **Motion stops at rest, when the window isn't visible, and under reduced motion.**
+- **Timers notify the smallest view that shows what changed,** and only while it's on screen
+  (a "2 min ago" label, a stopwatch).
+
+### Lists
+
+- **Anything that can outgrow a screen is a `list()` or `uniform_list()`:** the transcript, the
+  sidebar, Done, search results, diffs, the file tree. Only visible rows render.
+- **Changing one row remeasures one row** (`ListState::remeasure_items(ix..ix + 1)`); new rows
+  are spliced (`splice`).
+- **Derived lists are computed when their inputs change,** not in render (the sidebar's rows from
+  threads, pins and collapsed projects).
+
+### Text
+
+- **Long strings are `SharedString`s held by the model.** Render passes them along; it never
+  copies a reply (`to_string()`, `format!`) to draw it.
+- **Element ids are stable** (a thread's id, an item's id), never built from a shifting index or
+  a changing value: GPUI reuses layout and text measurement by id.
+
+### Main thread
+
+- **No disk, subprocess or network work on the main thread, not even the first time.** Use
+  `cx.background_spawn` and apply the result on the foreground.
+- **No work in render that grows with the data:** no sorting, grouping, filtering or searching
+  all threads in render.
+- **Per-chunk side work is debounced** (search re-scans, draft saves).
+- **Foreground tasks are short.** A long loop yields; the hang monitor reports anything over 50 ms.
+
+## Review checklist
+
+For every change that touches UI or the event path:
+
+1. Who notifies whom? Does a change reach only the views that show it?
+2. Is it behind a cached boundary, or does it re-render a big view?
+3. Does anything animate? On the GPU or stepped, in a leaf view, stopping at rest and when hidden?
+4. Is render's work proportional to what's visible, not to all the data?
+5. Is any disk, subprocess or network call on the main thread?
+6. Does render allocate in proportion to content (copied strings, rebuilt vectors, `format!` ids)?
+7. Was it measured before and after?
+
+## Measuring
+
+The tools are being built (see the plan's order of work); this section lists each as it lands.

@@ -46,6 +46,23 @@ notice and the menu bar item: Relaunch, Restart, or Restart now / when idle). It
 itself: the user chooses when. Never kill its server or keeper (`~/.space/*.sock`), and test
 servers only in scratch folders (`SPACE_SERVER_DIR=<dir>`).
 
+## Performance
+
+Space must be smooth on a weak machine and cost nothing when idle: read
+[docs/performance.md](docs/performance.md) before touching UI or the event path. In short:
+
+- **Notify the entity that changed, never `SpaceApp` for a thread's change.** Heavy regions
+  (sidebar, thread, composer, pane) are their own entities behind `.cached(...)`.
+- **No per-frame frame requests from a big view.** Spinners rotate on the GPU
+  (`with_timed_transformation`); other repeating motion is stepped, in a leaf view, and stops at
+  rest and when the window isn't visible.
+- **Anything that can outgrow a screen is a `list()` / `uniform_list()`.** Derived lists (sidebar
+  rows) are computed on change, not in render.
+- **No disk, subprocess or network work on the main thread,** and nothing in render that grows
+  with the data. Long text is a `SharedString` held by the model, never copied per frame.
+- **Measure before and after** any change to UI or the event path, and say the result in the
+  commit message (docs/performance.md, Measuring).
+
 ## Disk use
 
 Build output grows fast here (GPUI is a large dependency graph), so:
