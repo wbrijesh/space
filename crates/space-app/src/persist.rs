@@ -216,8 +216,9 @@ impl SpaceApp {
 
     /// Threads saved before Space kept when you last sent a message in them (`lastSentMs`), and
     /// whose start was when they were made rather than when their first message went: both read
-    /// once from their messages and saved, so the sidebar groups and orders them by use. One at
-    /// a time, in the background.
+    /// once from their messages and saved: the start orders them in their project, and `lastSentMs`
+    /// orders a folder's threads (`folder_threads`). One at a time, in the background; once saved,
+    /// a thread isn't read again (unless none of its messages has a time).
     fn read_sent_times(&mut self, cx: &mut Context<Self>) {
         let unsure = |m: &ThreadMeta| m.last_sent_ms.is_none() && m.side_of.is_none();
         let ids: Vec<String> = (self.threads.iter().filter_map(|t| t.meta.as_ref()))
