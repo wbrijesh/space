@@ -9,12 +9,14 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 
-if ! just lint; then
+# Each stage's time is printed (and kept with the build times: `just build-times`), so a hook that
+# grows slow shows it.
+if ! scripts/timed.sh pre-commit-lint just lint; then
     echo "" >&2
     echo "pre-commit: \`just lint\` failed; commit not made. Fix the warnings above." >&2
     exit 1
 fi
-if ! just test; then
+if ! scripts/timed.sh pre-commit-test just test; then
     echo "" >&2
     echo "pre-commit: \`just test\` failed; commit not made. Fix the tests above." >&2
     exit 1

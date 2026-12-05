@@ -100,4 +100,14 @@ For every change that touches UI or the event path:
 
 ## Measuring
 
-The tools are being built (see the plan's order of work); this section lists each as it lands.
+| Command | What |
+|---|---|
+| `just build` | Prints how long the Rust build took (`build-rust: 11 s (incremental)`) and keeps it in `target/perf/build-times.jsonl`; warns when an incremental build passes 120 s |
+| `just build-times` | The last builds' times (and the pre-commit hook's stages) |
+
+### The build that's measured
+
+The daily build is the dev profile, optimized (`Cargo.toml`): dependencies at `opt-level = 3`
+without debug assertions, our crates at `opt-level = 2` with them. It's what `just build` makes,
+what Space self-hosts, and what's measured: never measure another build. An incremental build
+past 120 s is the signal to drop our UI crates to `opt-level = 1`.

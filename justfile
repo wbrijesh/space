@@ -80,7 +80,7 @@ apps-log:
 build: size-check build-rust build-ts
 
 build-rust:
-    cargo build --workspace
+    @scripts/timed.sh build-rust cargo build --workspace
 
 # Every bundled TypeScript plugin runs from one Bun executable, next to the Rust plugins. Bun writes
 # a temporary executable to the current folder (and leaves it there if the build fails), so it runs
@@ -92,6 +92,10 @@ build-ts:
     cd target && bun build --compile ../plugins/space-ts.ts --outfile debug/space-ts
     rm -f .*.bun-build
     codesign --force --sign - target/debug/space-ts
+
+# How long builds have taken lately (target/perf/build-times.jsonl; `just build` prints each one)
+build-times n="20":
+    @tail -n {{n}} target/perf/build-times.jsonl 2>/dev/null | sed -E 's/.*"when":"([^"]*)".*"label":"([^"]*)".*"kind":"([^"]*)".*"secs":([0-9]+).*"commit":"([^"]*)".*/\1  \5  \2 \3: \4 s/' || echo "no builds recorded yet"
 
 # Free disk space: build output, Bun's leftover temporary files, and records of removed worktrees
 clean:
