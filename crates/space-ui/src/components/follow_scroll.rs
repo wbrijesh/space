@@ -529,14 +529,6 @@ struct Tracked {
     child: AnyElement,
 }
 
-impl IntoElement for Tracked {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Tracked {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -621,14 +613,6 @@ impl Element for Tracked {
 struct Measured {
     state: FollowScroll,
     child: AnyElement,
-}
-
-impl IntoElement for Measured {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Measured {

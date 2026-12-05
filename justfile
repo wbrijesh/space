@@ -103,6 +103,16 @@ perf *args: build
 perf-baseline *args: build
     @python3 scripts/perf.py --save {{args}}
 
+# Is there a newer gpui-pre / gpui-kit on crates.io than the one Space builds with? (check weekly;
+# each upgrade is its own commit with its `just perf` comparison: docs/performance.md)
+gpui-outdated:
+    #!/usr/bin/env sh
+    for c in gpui-pre gpui-kit; do
+        have=$(sed -n "/^name = \"$c\"$/{n;s/version = \"\(.*\)\"/\1/p;}" Cargo.lock | head -1)
+        latest=$(curl -s -A "space-dev" "https://crates.io/api/v1/crates/$c" | sed -n 's/.*"max_version":"\([^"]*\)".*/\1/p')
+        if [ "$have" = "$latest" ]; then echo "$c $have (latest)"; else echo "$c $have → $latest available"; fi
+    done
+
 # How long builds have taken lately (target/perf/build-times.jsonl; `just build` prints each one)
 build-times n="20":
     @tail -n {{n}} target/perf/build-times.jsonl 2>/dev/null | sed -E 's/.*"when":"([^"]*)".*"label":"([^"]*)".*"kind":"([^"]*)".*"secs":([0-9]+).*"commit":"([^"]*)".*/\1  \5  \2 \3: \4 s/' || echo "no builds recorded yet"

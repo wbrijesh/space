@@ -25,7 +25,7 @@ dev = ["space-ui/dev", "dep:schemars", "dep:gpui-bench"]
 [dependencies]
 # GPUI's benchmark platform (offscreen windows, the headless Metal renderer, frame and allocation
 # metrics); dev builds only. Same version as gpui-kit's `gpui`, so one copy.
-gpui-bench = { package = "gpui-pre-platform", version = "=0.3.11", features = ["bench-support"], optional = true }
+gpui-bench = { package = "gpui-pre-platform", version = "=0.3.15", features = ["bench-support"], optional = true }
 space-media.workspace = true
 # QR codes for pairing a phone (Settings ▸ Mobile).
 qrcodegen = "1.8"
@@ -49,9 +49,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 # GPUI via gpui-kit 0.9.0: re-exports gpui-pre 0.3.11 (crates.io snapshot of Zed's GPUI),
 # its macOS platform, and gpui-component. Renamed to `gpui` so GPUI macro output resolves.
-gpui = { package = "gpui-kit", version = "0.9.0", features = ["syntect"] }
+gpui = { package = "gpui-kit", version = "0.12.0", features = ["syntect"] }
 # HTTP for images in replies (GPUI has no client by default). Same version as gpui-pre.
-reqwest_client = { package = "gpui-pre-reqwest-client", version = "=0.3.11" }
+reqwest_client = { package = "gpui-pre-reqwest-client", version = "=0.3.15" }
 # macOS: "agent finished" notifications, sounds, Dock icon (src/notify.rs). Same versions GPUI uses.
 objc2 = "0.6"
 block2 = "0.6"

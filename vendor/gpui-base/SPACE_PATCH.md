@@ -1,6 +1,6 @@
-# Space's patches to gpui-base 0.9.0
+# Space's patches to gpui-base 0.12.0
 
-This is gpui-base 0.9.0 from crates.io (Apache-2.0, https://github.com/longbridge/gpui-kit,
+This is gpui-base 0.12.0 from crates.io (Apache-2.0, https://github.com/longbridge/gpui-kit,
 `crates/base` at 7591a35e), used through `[patch.crates-io]` in the workspace `Cargo.toml`.
 
 One change, in `src/text/node.rs` (`CodeBlock::render`, marked "Space patch"): when a text
@@ -69,9 +69,11 @@ the border color (was 0.85).
 Read-only inputs, in `src/input/base/state.rs` (`show_cursor`) and `element.rs`: no caret and no
 current-line highlight, so the Files view's code reads as a document; selecting still works.
 
-Line labels and backgrounds, in `state.rs` and `element.rs`: `set_line_labels` replaces the line
-numbers with given labels (the diff's old and new numbers; the gutter is sized to the longest),
-and `set_line_backgrounds` tints given lines across the text and the gutter (added and removed).
+Line labels, in `state.rs` and `element.rs`: `set_line_labels` replaces the line numbers with
+given labels (the diff's old and new numbers; the gutter is sized to the longest), shaped in the
+gutter's font. (gpui-component's `Editor` always passes its own `GutterStyle` as the line-number
+renderer, so the upstream `EditorLineNumberRenderer` can't be used from the app.) Row
+backgrounds are upstream's now: the app supplies a `LineDecorationProvider`.
 
 Selection redraw, in `src/text_selection.rs` (`set_snapshot`): a participant whose selection
 changes notifies, so whatever painted it draws again. A plain `SelectableText` (the user's
@@ -85,3 +87,10 @@ a gesture over a file's long lines scrolls them first and only swipes at an edge
 (`space_ui::side_scroll`).
 
 To update gpui-base, copy the new version here and re-apply these changes.
+
+## Moving to a new gpui-base
+
+`diff -ruN <crates.io gpui-base-OLD>/src vendor/gpui-base/src` is the patch; apply it to the new
+version's sources with `patch -p0 -F3` and port the rejected hunks by hand, preferring an
+upstream API where one now exists (0.9.0 → 0.12.0: row backgrounds became
+`LineDecorationProvider`, `SelectableText::highlights` became upstream's).

@@ -775,14 +775,14 @@ pub(crate) fn diff_editor(d: &Diff, language: &str, wrap: bool, window: &mut Win
             Kind::Added => Some(green),
             Kind::Removed => Some(red),
             Kind::Skipped => {
-                backgrounds.insert(line, (color::surface(), color::surface()));
+                backgrounds.insert(line, color::surface());
                 quiet.push(TextDecoration::new(at..at + r.text.len(), HighlightStyle { color: Some(muted), ..Default::default() }));
                 None
             }
             Kind::Same => None,
         };
         if let Some(tint) = tint {
-            backgrounds.insert(line, (tint.opacity(0.10), tint.opacity(0.18)));
+            backgrounds.insert(line, tint.opacity(0.12));
             words.extend(r.words.iter().map(|w| RangeDecoration::new(at + w.start..at + w.end).with_style(RangeDecorationStyle::Fill).with_color(tint.opacity(0.30))));
         }
         at += r.text.len() + 1;
@@ -790,7 +790,7 @@ pub(crate) fn diff_editor(d: &Diff, language: &str, wrap: bool, window: &mut Win
     let editor = code_editor(text, language, wrap, window, cx);
     editor.update(cx, |e, cx| {
         e.set_line_labels(Some(labels), cx);
-        e.set_line_backgrounds(backgrounds, cx);
+        e.create_line_decorations_collection(std::rc::Rc::new(RowBackgrounds(backgrounds)), cx);
         if !words.is_empty() {
             e.create_range_decorations_collection(words, cx);
         }
@@ -818,5 +818,15 @@ pub(crate) fn editor_language(path: &Path) -> String {
         "dockerfile" => "dockerfile".into(),
         "justfile" => "make".into(),
         _ => path.extension().and_then(|e| e.to_str()).map_or_else(|| "text".into(), str::to_lowercase),
+    }
+}
+
+/// A diff's row colors (added, removed, the quiet skipped rows), as bands across the row and its
+/// gutter.
+struct RowBackgrounds(HashMap<usize, Hsla>);
+
+impl gpui::component::input::LineDecorationProvider for RowBackgrounds {
+    fn line_decorations(&self, rows: std::ops::Range<usize>, _: &App) -> Vec<gpui::component::input::LineDecoration> {
+        rows.filter_map(|row| self.0.get(&row).map(|bg| gpui::component::input::LineDecoration::new(row).with_background(*bg))).collect()
     }
 }

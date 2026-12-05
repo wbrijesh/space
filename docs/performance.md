@@ -106,6 +106,7 @@ For every change that touches UI or the event path:
 | `just build-times` | The last builds' times (and the pre-commit hook's stages) |
 | `just perf` | The quick set of window benchmarks (~75 s) compared with `perf/baseline.json`: per scenario the time per iteration, the frame's draw p99, foreground instructions and allocations, and the budget verdict (`perf/budgets.toml`). Fails if a scenario needs more than 2% more instructions than the baseline |
 | `just perf full` / `just perf <scenario>…` | Every scenario with more samples / just those |
+| `just gpui-outdated` | Whether a newer `gpui-pre` / `gpui-kit` is out. Space stays on the latest: each upgrade is its own commit with its `just perf` comparison |
 | `just perf-baseline` | Records the current numbers as the baseline and adds them to `perf/history.md`; refuses a regression unless `--accept-regression "why"` |
 
 ### The benchmarks
