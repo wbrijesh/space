@@ -360,6 +360,8 @@ impl SpaceApp {
     /// thread is kept, marked done, to be reopened (until it's older than the setting says).
     pub(crate) fn finish_thread(&mut self, key: u64, window: &mut Window, cx: &mut Context<Self>) {
         let keep = self.saving_threads() && self.thread(key).is_some_and(|t| !t.is_empty());
+        // While it's still listed: the row to show next.
+        let next = self.next_after(key);
         let Some(thread) = self.drop_thread(key, cx) else { return };
         if keep {
             // A thread whose events haven't been read keeps the summary it was saved with.
@@ -375,12 +377,28 @@ impl SpaceApp {
             }
         }
         if self.selected.is_none() {
-            match self.threads.last().map(|t| t.key) {
+            match next.or_else(|| self.first_listed()) {
                 Some(next) => self.select_inner(next, false, window, cx),
                 None => self.new_thread(None, window, cx),
             }
         }
         cx.notify();
+    }
+
+    /// The thread to show once `key` leaves the sidebar, as Mail does: the row below it, else
+    /// the one above (rows in collapsed projects aren't shown, so they're passed over). `None`
+    /// when it isn't shown, or nothing else is.
+    pub(crate) fn next_after(&self, key: u64) -> Option<u64> {
+        let keys = space_core::sidebar::shown_keys(&self.sidebar_rows());
+        let ix = keys.iter().position(|k| *k == key)?;
+        keys.get(ix + 1).or_else(|| ix.checked_sub(1).and_then(|i| keys.get(i))).copied()
+    }
+
+    /// The thread to show when nothing nearer will do: the top row, else a new thread not yet
+    /// listed (an empty one), else none.
+    pub(crate) fn first_listed(&self) -> Option<u64> {
+        let top = space_core::sidebar::shown_keys(&self.sidebar_rows()).into_iter().next();
+        top.or_else(|| self.threads.iter().rev().find(|t| t.done_ms.is_none()).map(|t| t.key))
     }
 
     /// Take a thread off the list: stop its turn (answering any open permission card) and its
@@ -492,7 +510,7 @@ impl SpaceApp {
 
     /// Delete done thread `id`: off the Done list, its saved files (and its side chat's) gone.
     /// Read when it went, it's left as any thread being read is, for the thread you came from
-    /// (or the last one listed, or a new one).
+    /// (or the top row, or a new one).
     pub(crate) fn delete_done_now(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.done_threads.iter().position(|m| m.id == id) else { return };
         self.done_threads.remove(ix);
@@ -513,7 +531,7 @@ impl SpaceApp {
                         break;
                     }
                 }
-                match back.or_else(|| self.threads.last().map(|t| t.key)) {
+                match back.or_else(|| self.first_listed()) {
                     Some(next) => self.select_inner(next, false, window, cx),
                     None => self.new_thread(None, window, cx),
                 }

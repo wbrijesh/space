@@ -245,7 +245,8 @@ saved threads; opening one reads its events and replays them through `SessionSta
 short ends as cancelled, so no card waits). Writing in it loads its session again (`session/load`); if
 that fails, it goes on in a new session (a divider says so). Marking a thread done (⇧⌘W, or
 the row's archive button) stops its turn and terminals at once and saves it with `doneMs` (read from
-the older `closedMs` too); the notice offers Undo (⌘Z) while the thread shown after it is. It's listed
+the older `closedMs` too); the notice offers Undo (⌘Z) while the thread shown after it is. The thread
+shown after it is the row below it in the sidebar, else the one above (`next_after`), as Mail does. It's listed
 under the sidebar's Done header, grouped by project as the inbox is, the last done first in each (a pin, `pinnedMs`, stays through marking done and
 reopening). Clicking it there opens it to read: a `Thread` built from its summary with `done_ms` set,
 not listed, saved (if at all) still done, and dropped when you leave it. The row's restore button, a
