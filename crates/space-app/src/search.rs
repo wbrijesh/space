@@ -201,7 +201,7 @@ impl SpaceApp {
         };
         search.cursor = Some(ids[next].clone());
         if let Some(row) = self.search_rows().iter().position(|r| matches!(r, Row::Thread { key, .. } if *key == ids[next])) {
-            self.sidebar_scroll.scroll_to_item(row);
+            self.sidebar_list.scroll_to_reveal_item(row);
         }
         cx.notify();
     }

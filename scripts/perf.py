@@ -7,7 +7,9 @@ with the committed baseline (perf/baseline.json) and the budgets (perf/budgets.t
   just perf <scenario>…         those scenarios
   just perf-baseline [--accept-regression "why"]   record the current numbers as the baseline
 
-The gate is foreground instructions per iteration: they don't depend on the machine's load or
+The baseline is recorded with the quick set's settings, as the gate runs (GPUI's reports count
+warm-up iterations, so runs with other settings aren't comparable). The gate is foreground
+instructions per iteration: they don't depend on the machine's load or
 heat (Zed measures their noise at about ±0.01%), so a change past TOLERANCE is real. Wall times
 are shown and judged against the budgets on this machine. Results: target/perf/latest.json.
 """
@@ -169,8 +171,10 @@ def main(argv):
         argv = argv[:i] + argv[i + 2:]
     mode = "full" if argv[:1] == ["full"] else "quick"
     names = [] if mode == "full" else (argv or QUICK)
+    # The baseline is recorded as the gate measures (quick): GPUI's reports count warm-up
+    # iterations, so runs with other settings aren't comparable.
     if save:
-        names, mode = QUICK, "full"
+        names, mode = QUICK, "quick"
 
     stdout, took = run_benches(names, mode)
     results = parse(stdout)

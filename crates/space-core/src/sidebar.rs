@@ -6,6 +6,7 @@
 //! collapsed project shows its header only.
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::format;
@@ -32,7 +33,7 @@ pub struct Layout<'a> {
     pub pinned_section: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum Row<K> {
     /// "Pinned", over the pinned threads.
     PinnedHeader,
@@ -42,7 +43,7 @@ pub enum Row<K> {
 }
 
 /// A project's header.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub struct Header<K> {
     pub root: PathBuf,
     /// The folder's name (`~` for home).
@@ -64,21 +65,36 @@ pub fn rows<K: Clone + Ord>(items: &[Item<K>], layout: &Layout) -> Vec<Row<K>> {
         rows.push(Row::PinnedHeader);
         rows.extend(newest.iter().filter(|t| t.pinned).map(|t| Row::Thread { key: t.key.clone(), pinned: true, in_pinned: true }));
     }
+    // Each project's threads, newest first, in one pass. Paths are compared as bytes (they all
+    // come from `format::project_of`): `Path`'s own equality parses components, and this runs
+    // on every render of a sidebar that may hold thousands of threads.
     let mut projects: Vec<&Path> = Vec::new();
+    let mut threads_of: HashMap<&std::ffi::OsStr, Vec<&Item<K>>> = HashMap::new();
     for t in &newest {
-        if !projects.contains(&t.project) {
-            projects.push(t.project);
-        }
+        threads_of
+            .entry(t.project.as_os_str())
+            .or_insert_with(|| {
+                projects.push(t.project);
+                Vec::new()
+            })
+            .push(t);
     }
-    let name = |p: &Path| if Some(p) == layout.home { "~".to_string() } else { format::dir_name(p) };
-    let pin_rank = |p: &Path| layout.pinned_projects.iter().position(|q| q == p).unwrap_or(usize::MAX);
-    projects.sort_by_cached_key(|p| (pin_rank(p), Some(*p) == layout.home, name(p).to_lowercase(), p.to_path_buf()));
+    let is_home = |p: &Path| layout.home.is_some_and(|h| h.as_os_str() == p.as_os_str());
+    let name = |p: &Path| if is_home(p) { "~".to_string() } else { format::dir_name(p) };
+    let pin_rank = |p: &Path| layout.pinned_projects.iter().position(|q| q.as_os_str() == p.as_os_str()).unwrap_or(usize::MAX);
+    let names: HashMap<&std::ffi::OsStr, String> = projects.iter().map(|p| (p.as_os_str(), name(p))).collect();
+    // How many projects (home aside) go by each name: those that share one show their parent.
+    let mut named: HashMap<&str, usize> = HashMap::new();
+    for p in projects.iter().filter(|p| !is_home(p)) {
+        *named.entry(names[p.as_os_str()].as_str()).or_default() += 1;
+    }
+    projects.sort_by_cached_key(|p| (pin_rank(p), is_home(p), names[p.as_os_str()].to_lowercase(), p.to_path_buf()));
     for project in &projects {
-        let label = name(project);
-        let shared = Some(*project) != layout.home && projects.iter().any(|q| q != project && Some(*q) != layout.home && name(q) == label);
+        let label = names[project.as_os_str()].clone();
+        let shared = !is_home(project) && named.get(label.as_str()).is_some_and(|n| *n > 1);
         let parent = shared.then(|| project.parent().map(format::dir_name)).flatten();
-        let mine: Vec<&&Item<K>> = newest.iter().filter(|t| t.project == *project).collect();
-        let collapsed = layout.collapsed.iter().any(|c| c == project);
+        let mine = &threads_of[project.as_os_str()];
+        let collapsed = layout.collapsed.iter().any(|c| c.as_os_str() == project.as_os_str());
         rows.push(Row::Project(Header {
             root: project.to_path_buf(),
             name: label,

@@ -43,12 +43,12 @@ impl SpaceApp {
     /// The listed rows in view (as last laid out); all of them before the first layout. A row
     /// counts when its middle is in view.
     fn rows_in_view(&self, count: usize) -> Range<usize> {
-        let view = self.sidebar_scroll.bounds();
+        let view = self.sidebar_list.viewport_bounds();
         if view.size.height <= px(0.) {
             return 0..count;
         }
         let (top, bottom) = (view.top(), view.bottom());
-        let shown = |ix: usize| self.sidebar_scroll.bounds_for_item(ix).is_some_and(|b| (top..=bottom).contains(&b.center().y));
+        let shown = |ix: usize| self.sidebar_list.bounds_for_item(ix).is_some_and(|b| (top..=bottom).contains(&b.center().y));
         match (0..count).find(|ix| shown(*ix)) {
             Some(first) => first..(first..count).take_while(|ix| shown(*ix)).last().map_or(first, |l| l + 1),
             None => 0..0,
@@ -90,8 +90,8 @@ impl SpaceApp {
 
     /// While ⌘ alone has been held a while (and the sidebar is open): each sidebar row's number,
     /// if it has one, and whether the digits typed so far lead to it.
-    pub(crate) fn row_shortcuts(&self) -> Vec<Option<(SharedString, bool)>> {
-        let rows = self.numbered();
+    /// `rows`: which of the sidebar's rows (as worked out for this render) are threads.
+    pub(crate) fn row_shortcuts_for(&self, rows: Vec<bool>) -> Vec<Option<(SharedString, bool)>> {
         if !self.cmd_numbers || self.cmd_other || !self.sidebar_open {
             return vec![None; rows.len()];
         }
@@ -172,7 +172,7 @@ impl SpaceApp {
                 self.view_done_thread(&id, window, cx);
             }
             if let Some(row) = rows.iter().position(|r| matches!(r, Row::Thread { key, .. } if *key == id)) {
-                self.sidebar_scroll.scroll_to_item(row);
+                self.sidebar_list.scroll_to_reveal_item(row);
             }
             return;
         }
@@ -186,7 +186,7 @@ impl SpaceApp {
         let Some(key) = next.map(|n| listed[n]) else { return };
         self.select_thread(key, window, cx);
         if let Some(row) = self.row_of(key) {
-            self.sidebar_scroll.scroll_to_item(row);
+            self.sidebar_list.scroll_to_reveal_item(row);
         }
     }
 }

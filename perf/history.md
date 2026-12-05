@@ -29,3 +29,15 @@ per iteration before → after, and the frame's draw p99 on the machine it was r
 | 2026-12-05 | c862488 | switch_thread | 2.1 G → 452.7 M (-78.1%) | 15.46 ms |
 | 2026-12-05 | c862488 | scroll | 194.7 M → 11.5 M (-94.1%) | 0.68 ms |
 | 2026-12-05 | c862488 | sidebar_2000 | 382.0 M → 393.9 M (+3.1%) | 24.53 ms · accepted: spinner: its fixture now shows a running command (it showed a reply revealing); with the split the sidebar's stepped dots re-render the sidebar, which is next. sidebar_2000: the regions observing the app add a render on a full refresh; the sidebar's list is next |
+| 2026-12-05 | 667581a | spinner | 233.6 K → 6.4 M (+2643.3%) | 0.39 ms · accepted: the baseline is now recorded with the gate's quick settings (GPUI's reports count warm-up iterations, so the full-run baseline read lower) |
+| 2026-12-05 | 667581a | stream_long | 15.7 M → 17.2 M (+9.9%) | 3.03 ms · accepted: the baseline is now recorded with the gate's quick settings (GPUI's reports count warm-up iterations, so the full-run baseline read lower) |
+| 2026-12-05 | 667581a | type_in_composer | 14.9 M → 15.4 M (+3.8%) | 0.55 ms · accepted: the baseline is now recorded with the gate's quick settings (GPUI's reports count warm-up iterations, so the full-run baseline read lower) |
+| 2026-12-05 | 667581a | switch_thread | 452.7 M → 427.0 M (-5.7%) | 15.79 ms |
+| 2026-12-05 | 667581a | scroll | 11.5 M → 10.3 M (-10.5%) | 0.58 ms |
+| 2026-12-05 | 667581a | sidebar_2000 | 393.9 M → 192.5 M (-51.1%) | 8.65 ms |
+| 2026-12-05 | bf26276 | spinner | 6.4 M → 6.4 M (-0.1%) | 0.39 ms |
+| 2026-12-05 | bf26276 | stream_long | 17.2 M → 17.5 M (+1.3%) | 2.96 ms |
+| 2026-12-05 | bf26276 | type_in_composer | 15.4 M → 15.4 M (+0.1%) | 0.44 ms |
+| 2026-12-05 | bf26276 | switch_thread | 427.0 M → 423.4 M (-0.8%) | 15.52 ms |
+| 2026-12-05 | bf26276 | scroll | 10.3 M → 10.0 M (-2.7%) | 0.61 ms |
+| 2026-12-05 | bf26276 | sidebar_2000 | 192.5 M → 37.1 M (-80.7%) | 1.65 ms |

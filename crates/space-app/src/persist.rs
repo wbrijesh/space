@@ -177,7 +177,7 @@ impl SpaceApp {
         if let Some(key) = self.threads.iter().find(|t| t.id == id && t.done_ms.is_none()).map(|t| t.key) {
             self.select_inner(key, false, window, cx);
             if let Some(row) = self.row_of(key) {
-                self.sidebar_scroll.scroll_to_item(row);
+                self.sidebar_list.scroll_to_reveal_item(row);
             }
         } else if self.done_threads.iter().any(|m| m.id == id) {
             // Its row selected under Done, if the Done view is shown.
@@ -476,7 +476,7 @@ impl SpaceApp {
             }
         };
         if let Some(row) = self.row_of(key) {
-            self.sidebar_scroll.scroll_to_item(row);
+            self.sidebar_list.scroll_to_reveal_item(row);
         }
         cx.notify();
         Some(key)

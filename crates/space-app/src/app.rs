@@ -520,7 +520,10 @@ pub struct SpaceApp {
     /// The shown thread's replies' text views (see [`crate::find`]).
     pub(crate) replies: crate::find::Replies,
     /// The sidebar's thread list (which rows are in view, for ⌘ numbers).
-    pub(crate) sidebar_scroll: ScrollHandle,
+    /// The sidebar's rows, as a list (only those on screen are built).
+    pub(crate) sidebar_list: ListState,
+    /// What the sidebar's list was last given: its mode and its rows' ids (`sync_sidebar_list`).
+    pub(crate) sidebar_ids: std::cell::RefCell<(Option<crate::view::SidebarMode>, Vec<u64>)>,
     /// ⌘ alone is held: ⌘ and digits go to a sidebar row.
     pub(crate) cmd_alone: bool,
     /// ⌘ alone has been held a while: the sidebar shows the rows' numbers (see `jump`).
@@ -607,6 +610,19 @@ impl SpaceApp {
             list.splice(common..seen.1.len(), ids.len() - common);
         }
         *seen = (Some(key), ids);
+    }
+
+    /// Give the sidebar's list its rows: another mode's (inbox, Done, search, Settings) resets
+    /// it; otherwise only the rows from the first that changed are replaced.
+    pub(crate) fn sync_sidebar_list(&self, mode: crate::view::SidebarMode, ids: Vec<u64>) {
+        let mut seen = self.sidebar_ids.borrow_mut();
+        if seen.0 != Some(mode) {
+            self.sidebar_list.reset(ids.len());
+        } else if seen.1 != ids {
+            let common = seen.1.iter().zip(&ids).take_while(|(a, b)| a == b).count();
+            self.sidebar_list.splice(common..seen.1.len(), ids.len() - common);
+        }
+        *seen = (Some(mode), ids);
     }
 
     /// The window's regions (`regions`).
@@ -887,7 +903,8 @@ impl SpaceApp {
             marks: Default::default(),
             project_cache: Default::default(),
             composer_reopens: false,
-            sidebar_scroll: ScrollHandle::new(),
+            sidebar_list: ListState::new(0, ListAlignment::Top, px(400.)),
+            sidebar_ids: Default::default(),
             cmd_alone: false,
             cmd_numbers: false,
             cmd_press: 0,

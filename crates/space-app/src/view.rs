@@ -24,7 +24,7 @@ use space_ui::components::images::{Pic, ViewerHandlers, viewer};
 use space_ui::components::message_actions::ActionHandlers;
 use space_ui::components::trajectory::{TrajectoryHandlers, TrajectoryView};
 use space_ui::components::shell::{
-    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_column, sidebar_foot,
+    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_foot,
 };
 use space_ui::components::thread_row::{ProjectHeader, RowIndicator, ThreadRow, done_header, section_header};
 
@@ -463,23 +463,69 @@ fn queued_pic(p: &crate::images::Prepared) -> Pic {
 }
 
 /// The sidebar's box: Settings' pages while it's open, else the threads; Settings at its foot.
+/// Which list the sidebar shows (its rows are spliced within one; switching resets it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum SidebarMode {
+    Settings,
+    Inbox,
+    Done,
+    Search,
+}
+
+/// A row's identity in the sidebar's list: what it shows, not where (`SpaceApp::sync_sidebar_list`).
+fn row_id(row: &impl std::hash::Hash) -> u64 {
+    use std::hash::Hasher as _;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    row.hash(&mut h);
+    h.finish()
+}
+
+/// The sidebar's rows as a list (docs/performance.md, Lists): only the rows on screen are built
+/// (`build`, by index), then what's `after` them (a hint when there are none) and the foot.
+fn sidebar_list(
+    app: &SpaceApp,
+    mode: SidebarMode,
+    ids: Vec<u64>,
+    build: impl Fn(&SpaceApp, usize, &mut Window, &mut Context<SpaceApp>) -> Option<AnyElement> + 'static,
+    after: Option<AnyElement>,
+    foot: Div,
+    cx: &mut Context<SpaceApp>,
+) -> AnyElement {
+    let n = ids.len();
+    app.sync_sidebar_list(mode, ids);
+    let this = cx.entity().downgrade();
+    let rows = list(app.sidebar_list.clone(), move |ix, window, cx| {
+        let row = this.update(cx, |app, cx| build(app, ix, window, cx)).ok().flatten().unwrap_or_else(|| div().into_any_element());
+        // Spaced and padded as the column of rows was.
+        div().px_1p5().pb_0p5().when(ix == 0, |d| d.pt_1()).when(ix + 1 == n, |d| d.pb_4()).child(row).into_any_element()
+    })
+    .flex_1()
+    .min_h_0();
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(rows)
+        .children(after.map(|a| div().px_1p5().child(a)))
+        .child(foot)
+        .into_any_element()
+}
+
 fn sidebar(app: &SpaceApp, window: &Window, cx: &mut Context<SpaceApp>) -> AnyElement {
     let foot = sidebar_foot(app.show_settings, click(cx, |this, w, cx| this.toggle_settings(w, cx)));
     if app.show_settings {
-        let current = app.current_settings_tab();
-        let rows = app
-            .settings_tabs()
-            .into_iter()
-            .enumerate()
-            .map(|(ix, tab)| {
-                let selected = tab == current;
+        let tabs = Rc::new(app.settings_tabs());
+        let ids = tabs.iter().map(|t| row_id(&t.label())).collect();
+        let build = move |app: &SpaceApp, ix: usize, _: &mut Window, cx: &mut Context<SpaceApp>| {
+            let tab = *tabs.get(ix)?;
+            Some(
                 ThreadRow::new(("settings-tab", ix), tab.label())
-                    .selected(selected)
+                    .selected(tab == app.current_settings_tab())
                     .on_click(cx.listener(move |this, _, _, cx| this.pick_settings_tab(tab, cx)))
-                    .into_any_element()
-            })
-            .collect();
-        return sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot).into_any_element();
+                    .into_any_element(),
+            )
+        };
+        return sidebar_list(app, SidebarMode::Settings, ids, build, None, foot, cx);
     }
     if app.searching() {
         return search_sidebar(app, foot, window, cx);
@@ -491,72 +537,74 @@ fn sidebar(app: &SpaceApp, window: &Window, cx: &mut Context<SpaceApp>) -> AnyEl
     // (`sidebar_rows`); a new thread isn't listed until its first message is sent (the new-thread
     // button shows it's the current one). Headers are rows of their own; ⌘-numbers count only
     // the threads'.
-    let listed = app.sidebar_rows();
-    let shortcuts = app.row_shortcuts();
-    // A thread row's indicator. On the Settings page no thread is shown, so none is selected.
-    let indicator_of = |t: &Thread| {
-        let selected = app.selected == Some(t.key) && !app.show_settings;
-        let failed = matches!(format::thread_preview(&t.state), Preview::Error(_)) || t.error.is_some();
-        // Paused: a tool call waits for the guardrail, or the model request for the network.
-        RowIndicator::resolve_paused(
-            t.state.held().is_some() || (t.state.running && t.state.retry.is_some()),
-            selected,
-            t.state.running || (t.queued.is_some() && t.error.is_none()),
-            t.state.pending_permission().is_some(),
-            t.unread > 0,
-            failed,
-        )
-    };
-    let rows: Vec<AnyElement> = listed
-        .iter()
-        .enumerate()
-        .zip(shortcuts)
-        .filter_map(|((ix, row), shortcut)| match row {
-            SidebarRow::PinnedHeader => Some(section_header("Pinned", ix == 0).into_any_element()),
-            SidebarRow::Project(p) => {
-                let indicator = RowIndicator::most_urgent(p.keys.iter().filter_map(|k| app.thread(*k)).map(indicator_of));
-                let (toggle, new, pin) = (p.root.clone(), p.root.clone(), p.root.clone());
-                Some(
-                    ProjectHeader::new(p.root.to_string_lossy().into_owned(), p.name.clone())
-                        .parent(p.parent.clone())
-                        .collapsed(p.collapsed, p.keys.len(), indicator)
-                        .pinned(p.pinned)
-                        .first(ix == 0)
-                        .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, false, cx)))
-                        .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
-                        .on_new(cx.listener(move |this, _, w, cx| this.new_thread(Some(new.clone()), w, cx)))
-                        .into_any_element(),
-                )
-            }
-            SidebarRow::Thread { key, pinned, in_pinned } => {
-                let (key, t) = (*key, app.thread(*key)?);
-                let selected = app.selected == Some(key) && !app.show_settings;
-                let marked = app.marked(&t.id);
-                // Two rows can show one thread (a pinned one), so each has its own id.
-                let id = SharedString::from(format!("thread-{key}{}", if *in_pinned { "-pinned" } else { "" }));
-                let tid = t.id.clone();
-                Some(
-                    ThreadRow::new(id, t.title())
-                        .selected(selected || marked)
-                        .indicator(indicator_of(t))
-                        .terminal(!selected && app.terminals.active(key))
-                        .pinned(*pinned && !*in_pinned)
-                        .shortcut(shortcut)
-                        .count(app.menu_count(&t.id, false))
-                        .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
-                            if !this.click_row(&tid, e, cx) {
-                                this.select_thread(key, w, cx);
-                            }
-                        }))
-                        .on_pin(app.menu_pinned(key), !t.is_empty(), cx.listener(move |this, _, _, cx| this.row_pin(key, cx)))
-                        .on_rename(cx.listener(move |this, _, w, cx| this.rename_thread(key, w, cx)))
-                        .on_done(cx.listener(move |this, _, w, cx| this.row_done(key, w, cx)))
-                        .into_any_element(),
-                )
-            }
-        })
-        .collect();
-    sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot).into_any_element()
+    let listed = Rc::new(app.sidebar_rows());
+    let shortcuts = Rc::new(app.row_shortcuts_for(listed.iter().map(|r| matches!(r, SidebarRow::Thread { .. })).collect()));
+    let ids = listed.iter().map(row_id).collect();
+    let build = move |app: &SpaceApp, ix: usize, _: &mut Window, cx: &mut Context<SpaceApp>| inbox_row(app, listed.get(ix)?, ix, shortcuts.get(ix).cloned().flatten(), cx);
+    sidebar_list(app, SidebarMode::Inbox, ids, build, None, foot, cx)
+}
+
+/// A thread row's indicator. On the Settings page no thread is shown, so none is selected.
+fn row_indicator(app: &SpaceApp, t: &Thread) -> RowIndicator {
+    let selected = app.selected == Some(t.key) && !app.show_settings;
+    let failed = matches!(format::thread_preview(&t.state), Preview::Error(_)) || t.error.is_some();
+    // Paused: a tool call waits for the guardrail, or the model request for the network.
+    RowIndicator::resolve_paused(
+        t.state.held().is_some() || (t.state.running && t.state.retry.is_some()),
+        selected,
+        t.state.running || (t.queued.is_some() && t.error.is_none()),
+        t.state.pending_permission().is_some(),
+        t.unread > 0,
+        failed,
+    )
+}
+
+/// Row `ix` of the inbox.
+fn inbox_row(app: &SpaceApp, row: &SidebarRow, ix: usize, shortcut: Option<(SharedString, bool)>, cx: &mut Context<SpaceApp>) -> Option<AnyElement> {
+    match row {
+        SidebarRow::PinnedHeader => Some(section_header("Pinned", ix == 0).into_any_element()),
+        SidebarRow::Project(p) => {
+            let indicator = RowIndicator::most_urgent(p.keys.iter().filter_map(|k| app.thread(*k)).map(|t| row_indicator(app, t)));
+            let (toggle, new, pin) = (p.root.clone(), p.root.clone(), p.root.clone());
+            Some(
+                ProjectHeader::new(p.root.to_string_lossy().into_owned(), p.name.clone())
+                    .parent(p.parent.clone())
+                    .collapsed(p.collapsed, p.keys.len(), indicator)
+                    .pinned(p.pinned)
+                    .first(ix == 0)
+                    .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, false, cx)))
+                    .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
+                    .on_new(cx.listener(move |this, _, w, cx| this.new_thread(Some(new.clone()), w, cx)))
+                    .into_any_element(),
+            )
+        }
+        SidebarRow::Thread { key, pinned, in_pinned } => {
+            let (key, t) = (*key, app.thread(*key)?);
+            let selected = app.selected == Some(key) && !app.show_settings;
+            let marked = app.marked(&t.id);
+            // Two rows can show one thread (a pinned one), so each has its own id.
+            let id = SharedString::from(format!("thread-{key}{}", if *in_pinned { "-pinned" } else { "" }));
+            let tid = t.id.clone();
+            Some(
+                ThreadRow::new(id, t.title())
+                    .selected(selected || marked)
+                    .indicator(row_indicator(app, t))
+                    .terminal(!selected && app.terminals.active(key))
+                    .pinned(*pinned && !*in_pinned)
+                    .shortcut(shortcut)
+                    .count(app.menu_count(&t.id, false))
+                    .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
+                        if !this.click_row(&tid, e, cx) {
+                            this.select_thread(key, w, cx);
+                        }
+                    }))
+                    .on_pin(app.menu_pinned(key), !t.is_empty(), cx.listener(move |this, _, _, cx| this.row_pin(key, cx)))
+                    .on_rename(cx.listener(move |this, _, w, cx| this.rename_thread(key, w, cx)))
+                    .on_done(cx.listener(move |this, _, w, cx| this.row_done(key, w, cx)))
+                    .into_any_element(),
+            )
+        }
+    }
 }
 
 /// The sidebar's Done view (⇧⌘D, or the title bar's Done button): "Done" and how many, then the
@@ -564,110 +612,71 @@ fn sidebar(app: &SpaceApp, window: &Window, cx: &mut Context<SpaceApp>) -> AnyEl
 /// A click opens one to read (its row selected); its restore button reopens it, and the view
 /// stays.
 fn done_sidebar(app: &SpaceApp, foot: Div, cx: &mut Context<SpaceApp>) -> AnyElement {
-    let done = app.done_rows();
-    let shortcuts = app.row_shortcuts();
-    let reading = app.reading_done();
+    let done = Rc::new(app.done_rows());
+    let shortcuts = Rc::new(app.row_shortcuts_for(done.iter().map(|r| matches!(r, space_core::sidebar::Row::Thread { .. })).collect()));
     let count: usize = done.iter().map(|r| if let space_core::sidebar::Row::Project(p) = r { p.keys.len() } else { 0 }).sum();
-    let rows: Vec<AnyElement> = done
-        .into_iter()
-        .enumerate()
-        .zip(shortcuts)
-        .filter_map(|((ix, row), shortcut)| match row {
-            space_core::sidebar::Row::PinnedHeader => None,
-            space_core::sidebar::Row::Project(p) => {
-                let (toggle, pin) = (p.root.clone(), p.root.clone());
-                Some(
-                    ProjectHeader::new(format!("done-{}", p.root.display()), p.name.clone())
-                        .parent(p.parent.clone())
-                        .collapsed(p.collapsed, p.keys.len(), RowIndicator::None)
-                        .pinned(p.pinned)
-                        .first(ix == 0)
-                        .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, true, cx)))
-                        .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
-                        .into_any_element(),
-                )
-            }
-            space_core::sidebar::Row::Thread { key: id, .. } => {
-                let meta = app.done_threads.iter().find(|m| m.id == id)?;
-                let (open, reopen, delete) = (id.clone(), id.clone(), id.clone());
-                Some(
-                    ThreadRow::new(SharedString::from(format!("done-{id}")), meta.title.clone())
-                        .done(true)
-                        .selected(reading.as_deref() == Some(id.as_str()) || app.marked(&id))
-                        .shortcut(shortcut)
-                        .count(app.menu_count(&id, true))
-                        .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
-                            if !this.click_row(&open, e, cx) {
-                                this.view_done_thread(&open, w, cx);
-                            }
-                        }))
-                        .on_reopen(cx.listener(move |this, _, w, cx| this.row_reopen(&reopen, w, cx)))
-                        .on_delete(cx.listener(move |this, _, w, cx| this.row_delete(delete.clone(), w, cx)))
-                        .into_any_element(),
-                )
-            }
-        })
-        .collect();
-    let hint = rows.is_empty().then(|| {
-        div().px_2p5().py_2().text_size(text::SM).text_color(color::text_3()).child("No done threads").into_any_element()
-    });
+    let hint = (count == 0).then(|| div().px_2p5().py_2().text_size(text::SM).text_color(color::text_3()).child("No done threads").into_any_element());
+    let ids = done.iter().map(row_id).collect();
+    let build = move |app: &SpaceApp, ix: usize, _: &mut Window, cx: &mut Context<SpaceApp>| done_row(app, done.get(ix)?, ix, shortcuts.get(ix).cloned().flatten(), cx);
     div()
         .size_full()
         .flex()
         .flex_col()
         .child(done_header(count))
-        .child(div().flex_1().min_h_0().child(sidebar_column(rows, &app.sidebar_scroll, hint.into_iter().collect(), foot)))
+        .child(div().flex_1().min_h_0().child(sidebar_list(app, SidebarMode::Done, ids, build, hint, foot, cx)))
         .into_any_element()
+}
+
+/// Row `ix` of the Done view.
+fn done_row(app: &SpaceApp, row: &space_core::sidebar::Row<String>, ix: usize, shortcut: Option<(SharedString, bool)>, cx: &mut Context<SpaceApp>) -> Option<AnyElement> {
+    match row {
+        space_core::sidebar::Row::PinnedHeader => None,
+        space_core::sidebar::Row::Project(p) => {
+            let (toggle, pin) = (p.root.clone(), p.root.clone());
+            Some(
+                ProjectHeader::new(format!("done-{}", p.root.display()), p.name.clone())
+                    .parent(p.parent.clone())
+                    .collapsed(p.collapsed, p.keys.len(), RowIndicator::None)
+                    .pinned(p.pinned)
+                    .first(ix == 0)
+                    .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, true, cx)))
+                    .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
+                    .into_any_element(),
+            )
+        }
+        space_core::sidebar::Row::Thread { key: id, .. } => {
+            let meta = app.done_threads.iter().find(|m| &m.id == id)?;
+            let reading = app.reading_done();
+            let (open, reopen, delete) = (id.clone(), id.clone(), id.clone());
+            Some(
+                ThreadRow::new(SharedString::from(format!("done-{id}")), meta.title.clone())
+                    .done(true)
+                    .selected(reading.as_deref() == Some(id.as_str()) || app.marked(id))
+                    .shortcut(shortcut)
+                    .count(app.menu_count(id, true))
+                    .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
+                        if !this.click_row(&open, e, cx) {
+                            this.view_done_thread(&open, w, cx);
+                        }
+                    }))
+                    .on_reopen(cx.listener(move |this, _, w, cx| this.row_reopen(&reopen, w, cx)))
+                    .on_delete(cx.listener(move |this, _, w, cx| this.row_delete(delete.clone(), w, cx)))
+                    .into_any_element(),
+            )
+        }
+    }
 }
 
 /// The sidebar while searching threads (`search`): the field and Include Done, then the threads
 /// that match, grouped by project, each with the line it matched in.
 fn search_sidebar(app: &SpaceApp, foot: Div, window: &Window, cx: &mut Context<SpaceApp>) -> AnyElement {
     let Some(search) = app.search.as_ref() else { return div().into_any_element() };
-    let rows = app.search_rows();
-    let shortcuts = app.row_shortcuts();
-    let shown = app.current().filter(|_| !app.show_settings).map(|t| t.id.clone());
-    let elements: Vec<AnyElement> = rows
-        .iter()
-        .enumerate()
-        .zip(shortcuts)
-        .map(|((ix, row), shortcut)| match row {
-            space_core::sidebar::Row::PinnedHeader => div().into_any_element(),
-            space_core::sidebar::Row::Project(p) => ProjectHeader::new(format!("search-{}", p.root.display()), p.name.clone())
-                .parent(p.parent.clone())
-                .pinned(p.pinned)
-                .first(ix == 0)
-                .into_any_element(),
-            space_core::sidebar::Row::Thread { key: id, .. } => {
-                let (title, done, snippet) = app.search_result(id).unwrap_or_default();
-                let open = id.clone();
-                let row = ThreadRow::new(SharedString::from(format!("search-{id}")), title)
-                    .done(done)
-                    .snippet(snippet)
-                    .selected(shown.as_deref() == Some(id.as_str()) || app.marked(id))
-                    .force_hover(search.cursor.as_deref() == Some(id.as_str()) && shown.as_deref() != Some(id.as_str()))
-                    .shortcut(shortcut)
-                    .count(app.menu_count(id, done))
-                    .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
-                        if !this.click_row(&open, e, cx) {
-                            this.open_search_result(&open, w, cx);
-                        }
-                    }));
-                // Mark as Done, or Reopen, as fits the result.
-                let inbox_key = app.threads.iter().find(|t| t.id == *id && t.done_ms.is_none()).map(|t| t.key);
-                match inbox_key {
-                    Some(key) => row.on_done(cx.listener(move |this, _, w, cx| this.row_done(key, w, cx))),
-                    None => {
-                        let reopen = id.clone();
-                        row.on_reopen(cx.listener(move |this, _, w, cx| this.row_reopen(&reopen, w, cx)))
-                    }
-                }
-                .into_any_element()
-            }
-        })
-        .collect();
+    let rows = Rc::new(app.search_rows());
+    let shortcuts = Rc::new(app.row_shortcuts_for(rows.iter().map(|r| matches!(r, space_core::sidebar::Row::Thread { .. })).collect()));
+    let ids: Vec<u64> = rows.iter().map(row_id).collect();
+    let empty = ids.is_empty();
     let query = search.input.read(cx).value().to_string();
-    let hint = elements.is_empty().then(|| space_ui::components::thread_search::search_hint(&query, search.busy).into_any_element());
+    let hint = empty.then(|| space_ui::components::thread_search::search_hint(&query, search.busy).into_any_element());
     let include = cx.listener(|this, on: &bool, _, cx| this.set_search_done(*on, cx));
     let header = space_ui::components::thread_search::search_header(
         &search.input,
@@ -675,13 +684,54 @@ fn search_sidebar(app: &SpaceApp, foot: Div, window: &Window, cx: &mut Context<S
         std::rc::Rc::new(move |on, w, cx| include(&on, w, cx)),
         window,
     );
+    let build = move |app: &SpaceApp, ix: usize, _: &mut Window, cx: &mut Context<SpaceApp>| search_row(app, rows.get(ix)?, ix, shortcuts.get(ix).cloned().flatten(), cx);
     div()
         .size_full()
         .flex()
         .flex_col()
         .child(header)
-        .child(div().flex_1().min_h_0().child(sidebar_column(elements, &app.sidebar_scroll, hint.into_iter().collect(), foot)))
+        .child(div().flex_1().min_h_0().child(sidebar_list(app, SidebarMode::Search, ids, build, hint, foot, cx)))
         .into_any_element()
+}
+
+/// Row `ix` of the search results.
+fn search_row(app: &SpaceApp, row: &space_core::sidebar::Row<String>, ix: usize, shortcut: Option<(SharedString, bool)>, cx: &mut Context<SpaceApp>) -> Option<AnyElement> {
+    let search = app.search.as_ref()?;
+    let shown = app.current().filter(|_| !app.show_settings).map(|t| t.id.clone());
+    Some(match row {
+        space_core::sidebar::Row::PinnedHeader => div().into_any_element(),
+        space_core::sidebar::Row::Project(p) => ProjectHeader::new(format!("search-{}", p.root.display()), p.name.clone())
+            .parent(p.parent.clone())
+            .pinned(p.pinned)
+            .first(ix == 0)
+            .into_any_element(),
+        space_core::sidebar::Row::Thread { key: id, .. } => {
+            let (title, done, snippet) = app.search_result(id).unwrap_or_default();
+            let open = id.clone();
+            let row = ThreadRow::new(SharedString::from(format!("search-{id}")), title)
+                .done(done)
+                .snippet(snippet)
+                .selected(shown.as_deref() == Some(id.as_str()) || app.marked(id))
+                .force_hover(search.cursor.as_deref() == Some(id.as_str()) && shown.as_deref() != Some(id.as_str()))
+                .shortcut(shortcut)
+                .count(app.menu_count(id, done))
+                .on_click(cx.listener(move |this, e: &ClickEvent, w, cx| {
+                    if !this.click_row(&open, e, cx) {
+                        this.open_search_result(&open, w, cx);
+                    }
+                }));
+            // Mark as Done, or Reopen, as fits the result.
+            let inbox_key = app.threads.iter().find(|t| t.id == *id && t.done_ms.is_none()).map(|t| t.key);
+            match inbox_key {
+                Some(key) => row.on_done(cx.listener(move |this, _, w, cx| this.row_done(key, w, cx))),
+                None => {
+                    let reopen = id.clone();
+                    row.on_reopen(cx.listener(move |this, _, w, cx| this.row_reopen(&reopen, w, cx)))
+                }
+            }
+            .into_any_element()
+        }
+    })
 }
 
 /// The thread's body with the terminal pane beside it (or instead of it, maximized). `shown`:
