@@ -13,7 +13,9 @@ judged against its budget.
 AeroSpace parks a window on a workspace that isn't showing, so each case puts its own window (only
 it, found by its process id) where it needs it: the focused workspace to be seen, workspace 9 to
 be parked. Wakeup budgets allow 2/s when idle: the scenario's server runs inside the process (the
-real one is a process of its own).
+real one is a process of its own). A working thread's indicators step 4 times a second in an
+inactive window (motion::INACTIVE_STEP), and each step redraws and presents the whole window,
+about 4 ms of CPU across the process: hence 1.2 CPU-s/min and 60 wakeups/s there.
 """
 
 import ctypes
@@ -32,7 +34,8 @@ APP = ROOT / "target" / "debug" / "Space.app" / "Contents" / "MacOS" / "Space"
 # (name, scenario, devscript lines after settling, what it is, budget CPU-s/min, wakeups/s)
 CASES = [
     ("idle", "long-transcript", ["@workspace focused"], "a finished thread, window shown", 0.06, 2.0),
-    ("working", "thread-working", ["@workspace focused"], "a thread working, nothing streaming, window shown", 0.6, 20.0),
+    ("working", "thread-working", ["@workspace focused"], "a thread working, nothing streaming, window shown", 1.2, 60.0),
+    ("background", "thread-working", ["key cmd-n", "@workspace focused"], "a new thread shown, another working in the sidebar", 1.2, 60.0),
     ("working-minimized", "thread-working", ["minimize"], "the same, window minimized", 0.06, 2.0),
     ("working-hidden", "thread-working", ["hide"], "the same, app hidden (⌘H)", 0.06, 2.0),
     ("working-elsewhere", "thread-working", ["@workspace 9"], "the same, window on another AeroSpace workspace", 0.06, 2.0),
@@ -93,11 +96,16 @@ def move_to_workspace(pid, workspace):
         sys.exit(f"perf-idle: no AeroSpace window for pid {pid}")
     for wid in ids:
         subprocess.run(["aerospace", "move-node-to-workspace", "--window-id", wid, workspace], check=True)
+        # Floating, so it keeps its size: tiled beside other windows it can be narrow enough
+        # that Space closes its sidebar (and the dots go with it).
+        subprocess.run(["aerospace", "layout", "--window-id", wid, "floating"], check=True)
 
 
 def measure(case, secs):
     name, scenario, setup, _, _, _ = case
-    script = ["wait 1500"] + [c for c in setup if not c.startswith("@")] + [f"wait {int((SETTLE + secs + 30) * 1000)}", "quit"]
+    # The window is sized after AeroSpace has placed it (a tiled window can be too narrow for
+    # the sidebar).
+    script = ["wait 4000", "resize 1280 820"] + [c for c in setup if not c.startswith("@")] + [f"wait {int((SETTLE + secs + 30) * 1000)}", "quit"]
     with tempfile.NamedTemporaryFile("w", suffix=".script", delete=False) as f:
         f.write("\n".join(script) + "\n")
     env = {k: v for k, v in os.environ.items() if k != "SPACE_SERVER_DIR"}

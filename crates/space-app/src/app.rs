@@ -143,9 +143,6 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
 }
 
 /// What every Space app sets up before a window: GPUI and Space's UI, key bindings.
-/// The longest a frame waits while the window isn't active (see `launch_app`).
-const INACTIVE_FRAME_INTERVAL: Duration = Duration::from_millis(100);
-
 pub(crate) fn init(cx: &mut App) {
         gpui::init(cx);
         space_ui::init(cx);
@@ -397,7 +394,7 @@ fn launch_app(host: Host, events: EventReceiver, launch: Launch, cx: &mut App) {
             // While another app is in front (the agent works while you're elsewhere), what moves
             // here draws at 10 fps, not GPUI's default 30: a working thread's spinner and dots
             // cost a third (docs/performance.md, Energy). Input still draws at once.
-            inactive_frame_interval: Some(INACTIVE_FRAME_INTERVAL),
+            inactive_frame_interval: Some(space_ui::theme::motion::INACTIVE_FRAME_INTERVAL),
             ..Default::default()
         };
         let (handle, space) = open_main_window(window_options, host, events, options, clicks, cx);

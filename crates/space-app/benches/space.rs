@@ -38,6 +38,14 @@ fn spinner(cx: &mut BenchAppContext) {
     never("spinner", "transcript", r.transcript);
 }
 
+/// A dot step: the sidebar redraws (a working thread's dots), a 500-item thread open.
+#[gpui::bench(fps = 120)]
+fn dots_step(cx: &mut BenchAppContext) {
+    let space = bench::open(cx, &Fixture { items: 500, ..Default::default() });
+    let r = measure(cx, &space, bench::step_sidebar_tick);
+    never("dots_step", "transcript", r.transcript);
+}
+
 /// A word streamed into a 500-item thread's reply.
 #[gpui::bench(fps = 120)]
 fn stream_long(cx: &mut BenchAppContext) {
@@ -80,5 +88,5 @@ fn sidebar_2000(cx: &mut BenchAppContext) {
 }
 
 
-gpui::bench_group!(benches, idle, spinner, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000);
+gpui::bench_group!(benches, idle, spinner, dots_step, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000);
 gpui::bench_main!(benches);

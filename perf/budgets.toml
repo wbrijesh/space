@@ -7,6 +7,10 @@
 # Nothing renders (the benchmark fails if anything does); a frame that ran anyway would show here.
 draw_p99_ms = 0.5
 
+[dots_step]
+# A working thread's dots step ~10 times a second: each step must be cheap.
+draw_p99_ms = 2.0
+
 [spinner]
 # A spinner rotates on the GPU: frames present without drawing anything.
 draw_p99_ms = 0.5

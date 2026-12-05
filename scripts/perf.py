@@ -32,7 +32,7 @@ HISTORY = ROOT / "perf" / "history.md"
 # More foreground instructions than the baseline by more than this fails.
 TOLERANCE = 0.02
 
-QUICK = ["idle", "spinner", "stream_long", "type_in_composer", "switch_thread", "scroll", "sidebar_2000"]
+QUICK = ["idle", "spinner", "dots_step", "stream_long", "type_in_composer", "switch_thread", "scroll", "sidebar_2000"]
 # Criterion settings: instructions are stable, so a few samples are enough for the gate.
 SETTINGS = {
     "quick": ["--warm-up-time", "0.3", "--measurement-time", "1", "--sample-size", "10"],

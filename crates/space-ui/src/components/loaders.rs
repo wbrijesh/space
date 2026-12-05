@@ -2,13 +2,18 @@
 //! rows). Neither re-renders the view it's in on every frame (docs/performance.md, Motion):
 //!
 //! - The spinner is an SVG rotated on the GPU (`with_timed_transformation`): painted once, then
-//!   moved in the scene each frame and presented, with no render or layout.
-//! - The dots step (`Animation::with_steps`): the view re-renders only when a dot changes, all
-//!   dots on one shared clock.
+//!   moved in the scene each frame and presented, with no render or layout. That keeps GPUI's
+//!   display link ticking at the display's rate, so in an inactive window it steps on the
+//!   [`Ticker`] instead, a frame every 130 ms and nothing in between.
+//! - The dots step on a timer ([`Ticker`]): the views showing dots re-render only when a dot
+//!   changes, all dots on one shared clock, and nothing asks for frames in between (an animation
+//!   would keep the display link ticking at the display's rate for 12 changes a second). In an
+//!   inactive window they step every 130 ms.
 //!
 //! When the [`AnimationClock`] is paused or pinned (the dev controls, scenario screenshots), both
 //! draw a still frame at its phase, so captures are pixel-stable.
 
+use std::collections::HashSet;
 use std::f32::consts::{PI, TAU};
 use std::fmt::Write as _;
 
@@ -19,7 +24,7 @@ use crate::theme::{color, motion, size};
 
 /// The spinner's frames per second at most: smooth, and nothing but a present each.
 const SPINNER_MAX_FPS: f32 = 60.;
-/// The dots' steps per cycle: ~12 re-renders a second.
+/// The dots' steps per cycle: ~12 redraws a second, by [`Ticker`].
 const DOTS_STEPS: usize = 16;
 
 /// Whether motion runs live, or is held still at the clock's phase (paused, pinned, or reduced
@@ -72,16 +77,20 @@ fn spinner_svg(size: f32) -> String {
 }
 
 impl RenderOnce for Spinner {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { size, color } = self;
         let icon = svg().data(spinner_svg(size).as_bytes()).size(px(size)).flex_none().text_color(color);
-        if live(cx) {
+        if live(cx) && window.is_window_active() {
             icon.with_timed_transformation(
                 TimedTransformation::rotation(motion::SPINNER_CYCLE, Transformation::default())
                     .with_rotation_easing(Easing::EaseInOut)
                     .with_max_fps(SPINNER_MAX_FPS),
             )
         } else {
+            if live(cx) {
+                // Inactive: stepped, so the display link rests between steps.
+                Ticker::redraw_at_next_step(window.current_view(), false, cx);
+            }
             let phase = AnimationClock::global(cx).phase(motion::SPINNER_CYCLE);
             icon.with_transformation(Transformation::rotate(radians(motion::ease_in_out(phase) * TAU)))
         }
@@ -138,20 +147,71 @@ fn dots_at(color: Hsla, phase: f32) -> Div {
 }
 
 impl RenderOnce for Dots {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let color = self.color;
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let phase = AnimationClock::global(cx).phase(motion::DOTS_CYCLE);
         if live(cx) {
-            div()
-                .flex_none()
-                .with_animation(
-                    "dots",
-                    Animation::new(motion::DOTS_CYCLE).repeat_synced().with_steps(DOTS_STEPS),
-                    move |d, phase| d.child(dots_at(color, phase)),
-                )
-                .into_any_element()
+            // Drawn at the current step; the ticker redraws this view at the next.
+            Ticker::redraw_at_next_step(window.current_view(), window.is_window_active(), cx);
+            let steps = DOTS_STEPS as f32;
+            dots_at(self.color, (phase * steps).floor() / steps)
         } else {
-            dots_at(color, AnimationClock::global(cx).phase(motion::DOTS_CYCLE)).into_any_element()
+            dots_at(self.color, phase)
         }
+    }
+}
+
+/// One timer for every stepped indicator in the app (the dots; the spinner in an inactive window):
+/// each step it redraws the views that showed one since the last, and it stops when none have for
+/// a few steps (a redraw can wait longer than a step: an inactive window draws at most every
+/// 100 ms). The timer's task lives in this global, so it ends with the app.
+#[derive(Default)]
+struct Ticker {
+    views: HashSet<EntityId>,
+    /// Some view showing dots is in the active window: step at the dots' full rate.
+    active: bool,
+    task: Option<Task<()>>,
+}
+
+/// Steps in a row with nothing stepped drawn before the ticker stops.
+const IDLE_STEPS: u32 = 4;
+
+impl Global for Ticker {}
+
+impl Ticker {
+    fn redraw_at_next_step(view: EntityId, window_active: bool, cx: &mut App) {
+        let ticker = cx.default_global::<Ticker>();
+        ticker.views.insert(view);
+        ticker.active |= window_active;
+        if ticker.task.is_some() {
+            return;
+        }
+        let task = cx.spawn(async move |cx| {
+            let mut idle = 0;
+            let mut active = window_active;
+            loop {
+                // In an inactive window, a slower step (motion::INACTIVE_STEP), longer than its
+                // frame interval: each step's frame is drawn when asked for, and nothing ticks in
+                // between.
+                let step = if active { motion::DOTS_CYCLE / DOTS_STEPS as u32 } else { motion::INACTIVE_STEP };
+                cx.background_executor().timer(step).await;
+                let stop = cx.update(|cx| {
+                    let ticker = cx.default_global::<Ticker>();
+                    active = std::mem::take(&mut ticker.active);
+                    let views = std::mem::take(&mut ticker.views);
+                    idle = if views.is_empty() { idle + 1 } else { 0 };
+                    let stop = idle >= IDLE_STEPS;
+                    if stop {
+                        ticker.task = None;
+                    }
+                    views.into_iter().for_each(|view| cx.notify(view));
+                    stop
+                });
+                if stop {
+                    break;
+                }
+            }
+        });
+        cx.default_global::<Ticker>().task = Some(task);
     }
 }
 

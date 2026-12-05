@@ -139,7 +139,7 @@ measures the frames it asks for.
 - **Not measured:** icon rasterization (GPUI's benchmark app has no asset source).
 - **Invariants:** a scenario also fails if a part of the window renders that its change doesn't
   touch (`never(...)` in `space.rs`): an idle window renders nothing; a spinner frame never the
-  transcript; a streamed word never the sidebar; a key never the transcript or the sidebar; a
+  transcript; a dot step never the transcript; a streamed word never the sidebar; a key never the transcript or the sidebar; a
   scroll never the sidebar. They count renders (`bench::renders`), so they hold on any machine.
 - **Settled first:** a fixture runs its frames and tasks for 300 ms after opening (markdown
   parses land), so nothing from opening is measured.
@@ -157,13 +157,19 @@ on another AeroSpace workspace. `just perf-idle` measures those cases; what keep
   stream reveal shows its text at once. Minimized and hidden windows draw nothing (GPUI).
 - **Inactive, 10 fps.** While another app is in front, frames wait at least 100 ms
   (`inactive_frame_interval`); input still draws at once.
+- **Activity indicators step on one timer.** The dots step on `loaders::Ticker`, which redraws
+  the views showing them and asks for nothing in between (an animation keeps GPUI's display link
+  ticking at the display's rate). The spinner turns on the GPU while the window is active and
+  steps on the same timer when it isn't. In an inactive window they step every 250 ms
+  (`motion::INACTIVE_STEP`): each step redraws and presents the whole window, about 4 ms of CPU
+  across the process with Metal and Core Animation, so the step rate is the cost.
 - **The caret stops.** It stops blinking when the window isn't active (hidden, as in AppKit) and
   10 s after the last key or click (as GTK's does): each blink redraws the window.
 
-Measured (M5 Pro, `just perf-idle`): idle 0.02 CPU-s/min; a working thread, shown but inactive,
-1.6 CPU-s/min (was 4.5); parked, minimized or hidden 0.03 (parked was 2.9). Still over: a working
-thread's wakeups (about 250/s), from GPUI's display link ticking at the display's rate between
-throttled frames.
+Measured (M5 Pro, `just perf-idle`): idle 0.02 CPU-s/min, 1.2 wakeups/s; a working thread, shown
+but inactive, 0.97 (54 wakeups/s; it was 4.5 and 311); another thread working in the sidebar 0.96;
+parked, minimized or hidden 0.02 to 0.03. An active window animates at full rate (GPU spinner at
+60 fps, dots 12 steps a second): the cost of being looked at.
 
 ### In the app
 

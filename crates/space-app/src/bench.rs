@@ -199,6 +199,12 @@ pub fn step_stream_word(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<Spa
     app.host_events(vec![event], cx);
 }
 
+/// One iteration: the sidebar redraws on its own, as a working thread's dots step does.
+pub fn step_sidebar_tick(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {
+    let sidebar = app.regions().sidebar.clone();
+    sidebar.update(cx, |_, cx| cx.notify());
+}
+
 /// One iteration: nothing changes; the frames that run anyway (animation) are measured.
 pub fn step_nothing(_: &mut SpaceApp, _: &mut Window, _: &mut Context<SpaceApp>) {}
 

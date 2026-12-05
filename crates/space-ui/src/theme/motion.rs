@@ -14,6 +14,13 @@ pub const SPINNER_INNER: f32 = 0.6;
 
 /// Three-dot pulse: each dot brightens and lifts in turn.
 pub const DOTS_CYCLE: Duration = Duration::from_millis(1300);
+/// The longest a frame waits while the window isn't active (GPUI's `inactive_frame_interval`;
+/// docs/performance.md, Energy). Stepped motion in an inactive window steps a little slower, so
+/// each step's frame is drawn at once instead of waiting with the display link ticking.
+pub const INACTIVE_FRAME_INTERVAL: Duration = Duration::from_millis(100);
+/// How often stepped activity indicators (the dots, the spinner) step in an inactive window: each
+/// step redraws and presents the whole window, a few milliseconds of CPU.
+pub const INACTIVE_STEP: Duration = Duration::from_millis(250);
 pub const DOT_SIZE: f32 = 4.;
 pub const DOT_GAP: f32 = 3.5;
 /// Fraction of the cycle between consecutive dots starting their pulse.
