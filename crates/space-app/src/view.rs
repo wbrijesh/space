@@ -70,6 +70,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     let (now, pinned, clock_running) = (clock.now(), clock.pinned(), clock.is_running());
     let (shown, moving) = app.sidebar_shown.at(now, pinned);
     if moving && clock_running {
+        #[allow(clippy::disallowed_methods, reason = "the sidebar slide: a bounded transition that stops at rest")]
         window.request_animation_frame();
     }
     let nav = TitleBarNav {
@@ -99,6 +100,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     let (terminal_shown, terminal_moving) = app.terminal_shown.at(now, pinned);
     let (_, maximize_moving) = app.pane_max.at(now, pinned);
     if (terminal_moving || maximize_moving) && clock_running {
+        #[allow(clippy::disallowed_methods, reason = "the terminal and pane slides: bounded transitions that stop at rest")]
         window.request_animation_frame();
     }
     // Drawn while open, and while it slides away after hiding.
@@ -1105,9 +1107,10 @@ fn transcript_view<'a>(app: &'a SpaceApp, thread: &'a Thread, streaming: Option<
         }),
         on_reveal: {
             let scroll = app.transcript_scroll.clone();
-            Some(Rc::new(move |bounds, window, _| {
+            let transcript = app.regions().transcript.entity_id();
+            Some(Rc::new(move |bounds, _, cx| {
                 scroll.reveal(bounds);
-                window.refresh();
+                cx.notify(transcript);
             }))
         },
         rewind: RewindMarks {
@@ -1134,6 +1137,7 @@ pub(crate) fn streaming_reply(app: &SpaceApp, thread: &Thread, window: &mut Wind
     let instant = cx.reduce_motion() || clock.pinned().is_some();
     let (shown, more) = reveal.advance(thread.key, last?, text, clock.now(), instant);
     if more {
+        #[allow(clippy::disallowed_methods, reason = "the stream reveal, in the transcript region only, while text is still to show")]
         window.request_animation_frame();
     }
     Some((last?, shown))

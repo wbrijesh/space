@@ -278,7 +278,7 @@ impl Render for TerminalView {
         let focused = self.focus.is_focused(window);
         let on_layout = {
             let (layout, session, host) = (self.layout.clone(), session.clone(), self.host.clone());
-            Rc::new(move |l: GridLayout, window: &mut Window, _: &mut App| {
+            Rc::new(move |l: GridLayout, _: &mut Window, _: &mut App| {
                 layout.set(Some(l));
                 let mut screen = session.screen.lock().unwrap();
                 let size = TermSize { cols: l.cols, rows: l.rows, cell_width: f32::from(l.cell.width), cell_height: f32::from(l.cell.height) };
@@ -287,9 +287,8 @@ impl Render for TerminalView {
                     screen.resize(size);
                     drop(screen);
                     session.last_size.store(((l.cols as u32) << 16) | l.rows as u32, Ordering::SeqCst);
+                    // The shell redraws for the new size, and its output brings the next frame.
                     host.terminal_resize(&session.id, l.cols, l.rows);
-                    // This frame was laid out for the old size.
-                    window.refresh();
                 } else {
                     screen.resize(size);
                 }

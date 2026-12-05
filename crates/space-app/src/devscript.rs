@@ -60,6 +60,7 @@
 //! quit                quit the app
 //! ```
 
+#![allow(clippy::disallowed_methods, reason = "dev-only input replay: it redraws the whole window after each synthetic event, as a screenshot needs")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 

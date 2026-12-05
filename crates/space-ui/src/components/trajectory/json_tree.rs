@@ -72,13 +72,13 @@ fn node(
                     .child(div().w(px(12.)).flex_none().text_color(color::text_3()).child(if len == 0 { " " } else if open { "▾" } else { "▸" }))
                     .children(key_el(&key))
                     .child(div().text_color(color::text_2()).child(summary))
-                    .on_click(move |_, window, cx| {
+                    .on_click(move |_, _, cx| {
                         st.update(cx, |s, _| {
                             if !s.toggled.remove(&p) {
                                 s.toggled.insert(p.clone());
                             }
                         });
-                        window.refresh();
+                        st.update(cx, |_, cx| cx.notify());
                     })
                     .into_any_element(),
             );
@@ -126,13 +126,13 @@ fn node(
                                         .text_color(color::accent_hover())
                                         .cursor_pointer()
                                         .child(if full { "Show less".to_string() } else { format!("Show all {} lines", lines.len()) })
-                                        .on_click(move |_, window, cx| {
+                                        .on_click(move |_, _, cx| {
                                             st.update(cx, |s, _| {
                                                 if !s.expanded.remove(&p) {
                                                     s.expanded.insert(p.clone());
                                                 }
                                             });
-                                            window.refresh();
+                                            st.update(cx, |_, cx| cx.notify());
                                         }),
                                 )
                             }),

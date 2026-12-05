@@ -43,6 +43,14 @@ re-renders with its parent.
   for app-wide changes (plugin status, update, settings).
 - **Heavy regions are cached views.** Sidebar, thread, composer, right pane, settings,
   trajectory: each its own `Entity`, embedded with `.cached(StyleRefinement::default().size_full())`.
+- **Never `window.refresh()`.** It re-renders every view in the window, cached or not. A listener
+  redraws the view its element is in: take `window.current_view()` when it renders, call
+  `cx.notify(id)` in the listener (or notify the keyed state it changed, which notifies its view).
+  `refresh()` while drawing does nothing at all.
+- **Enforced:** clippy refuses `Window::refresh`, `App::refresh_windows`,
+  `Window::request_animation_frame` and `std::thread::sleep` in space-ui and space-app
+  (`crates/space-ui/clippy.toml`). A use that's right anyway carries
+  `#[allow(clippy::disallowed_methods, reason = "...")]`, which review reads.
 - **Keep ancestors thin.** Notifying a view dirties every view above it, so views that hold
   others only lay them out.
 - **Read only what you draw.** A view's render reads the entities it shows, nothing else: GPUI

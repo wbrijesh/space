@@ -43,6 +43,7 @@ impl AnimationClock {
     /// Change the clock and repaint every window.
     pub fn update(cx: &mut App, f: impl FnOnce(&mut Self)) {
         f(cx.global_mut::<Self>());
+        #[allow(clippy::disallowed_methods, reason = "the clock changes from the dev tools (pause, step, speed) and at launch; every animated view reads it")]
         cx.refresh_windows();
     }
 

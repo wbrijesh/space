@@ -321,12 +321,13 @@ fn bubble_with(
         };
     }
     // 82% of the column, right-aligned; the bubble fits its text within that and the cap. The
-    // canvas keeps the room up to date for measuring folds (redrawn when it changes).
+    // canvas keeps the room up to date for measuring folds.
     let room = canvas(
-        |bounds, window, _| {
+        |bounds, _, _| {
+            // Read by the next render (asking for a frame here would ping-pong between bubbles).
             let width = bounds.size.width;
-            if width > px(0.) && BUBBLE_ROOM.with(|r| r.replace(width)) != width {
-                window.refresh();
+            if width > px(0.) {
+                BUBBLE_ROOM.with(|r| r.set(width));
             }
         },
         |_, _, _, _| {},
@@ -339,11 +340,11 @@ fn bubble_with(
             let key = quote_key;
             let width = QUOTED_WIDTHS.with(|w| w.borrow().get(&key).copied());
             let measure = canvas(
-                move |bounds, window, _| {
+                move |bounds, _, _| {
+                    // Read by the next render, like the bubble's room above.
                     let width = bounds.size.width;
-                    let changed = QUOTED_WIDTHS.with(|w| w.borrow_mut().insert(key.clone(), width)) != Some(width);
-                    if width > px(0.) && changed {
-                        window.refresh();
+                    if width > px(0.) {
+                        QUOTED_WIDTHS.with(|w| w.borrow_mut().insert(key.clone(), width));
                     }
                 },
                 |_, _, _, _| {},
@@ -493,10 +494,12 @@ pub fn code_block_header(block: &gpui::base::text::CodeBlock, window: &mut Windo
                 *at = Some(std::time::Instant::now());
                 cx.notify();
             });
+            // Back to the copy icon: the keyed state notifies the view it's shown in.
+            let copied_at = copied_at.clone();
             window
                 .spawn(cx, async move |cx| {
                     cx.background_executor().timer(COPIED_FOR).await;
-                    let _ = cx.update(|window, _| window.refresh());
+                    copied_at.update(cx, |_, cx| cx.notify());
                 })
                 .detach();
         });

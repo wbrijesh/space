@@ -1,0 +1,9 @@
+# What makes a window slow without anyone noticing (docs/performance.md, Rules), for the crates
+# that run on the app's main thread (crates/space-app/clippy.toml links here). A use that's right
+# anyway says why: #[allow(clippy::disallowed_methods, reason = "...")].
+disallowed-methods = [
+    { path = "gpui::Window::refresh", reason = "re-renders every view in the window, cached or not; notify the view that changed (window.current_view() when it renders, cx.notify(id) in the listener)" },
+    { path = "gpui::App::refresh_windows", reason = "re-renders every view in every window; notify the views that changed" },
+    { path = "gpui::Window::request_animation_frame", reason = "a frame per frame from the view that asks; motion goes on the GPU (with_timed_transformation) or steps (with_animation), and a bounded transition stops at rest" },
+    { path = "std::thread::sleep", reason = "blocks the thread; on the main thread that's a hang. Use a timer (cx.background_executor().timer)" },
+]

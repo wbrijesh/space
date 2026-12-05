@@ -164,6 +164,7 @@ pub(crate) fn run(mut c: Command, timeout: Duration) -> Result<String, String> {
                 let _ = child.wait();
                 return Err(format!("{} took too long, and was stopped", c.get_program().to_string_lossy()));
             }
+            #[allow(clippy::disallowed_methods, reason = "callers run it off the main thread (background_spawn)")]
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => return Err(e.to_string()),
         }

@@ -65,6 +65,8 @@ fn tabs_for(subject: Subject, detail: Option<&TrajectoryDetail>) -> Vec<&'static
 }
 
 pub(super) fn inspector(data: InspectorData<'_>, h: InspectorHandlers, window: &mut Window, cx: &mut App) -> Div {
+    // Listeners below redraw the view this renders in, not the whole window (docs/performance.md).
+    let here = window.current_view();
     let subject = if data.selected.starts_with("request:") {
         Subject::Request
     } else {
@@ -138,9 +140,9 @@ pub(super) fn inspector(data: InspectorData<'_>, h: InspectorHandlers, window: &
                 .border_b_2()
                 .map(|d| if i == tab { d.border_color(color::accent()).text_color(color::text()) } else { d.border_color(transparent_black()).text_color(color::text_2()).hover(|s| s.text_color(color::text())) })
                 .child(*name)
-                .on_click(move |_, window, cx| {
+                .on_click(move |_, _, cx| {
                     st.update(cx, |t, _| *t = i);
-                    window.refresh();
+                    cx.notify(here);
                 })
         }));
 
@@ -465,6 +467,8 @@ fn options_view(opts: Option<(u32, space_core::protocol::trace::RequestOptions)>
 
 /// Started (click: Unix ms), total, TTFT, generation, throughput, and when chunks arrived.
 fn timing_view(id: &SharedString, r: Option<&RequestSummary>, chunks: &[ChunkRun], now_ms: u64, window: &mut Window, cx: &mut App) -> Div {
+    // Listeners below redraw the view this renders in, not the whole window (docs/performance.md).
+    let here = window.current_view();
     let Some(r) = r else { return note("—") };
     let unix = window.use_keyed_state(ElementId::Name(format!("{id}-unix").into()), cx, |_, _| false);
     let show_unix = *unix.read(cx);
@@ -489,9 +493,9 @@ fn timing_view(id: &SharedString, r: Option<&RequestSummary>, chunks: &[ChunkRun
         .cursor_pointer()
         .hover(|s| s.text_color(color::accent_hover()))
         .child(if show_unix { r.started_ms.to_string() } else { full_time(r.started_ms) })
-        .on_click(move |_, window, cx| {
+        .on_click(move |_, _, cx| {
             st.update(cx, |v, _| *v = !*v);
-            window.refresh();
+            cx.notify(here);
         });
     let f = fields()
         .child(field_el("Started", started))
@@ -541,6 +545,8 @@ fn sparkline(start: u64, end: u64, chunks: &[ChunkRun]) -> Div {
 }
 
 fn thinking(id: &SharedString, t: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+    // Listeners below redraw the view this renders in, not the whole window (docs/performance.md).
+    let here = window.current_view();
     let open = window.use_keyed_state(ElementId::Name(format!("{id}-thinking").into()), cx, |_, _| false);
     let is_open = *open.read(cx);
     let st = open.clone();
@@ -560,9 +566,9 @@ fn thinking(id: &SharedString, t: &str, window: &mut Window, cx: &mut App) -> An
                 .hover(|s| s.text_color(color::text()))
                 .child(Icon::new(if is_open { IconName::ChevronDown } else { IconName::ChevronRight }).size(size::ICON_SM))
                 .child("Thinking")
-                .on_click(move |_, window, cx| {
+                .on_click(move |_, _, cx| {
                     st.update(cx, |v, _| *v = !*v);
-                    window.refresh();
+                    cx.notify(here);
                 }),
         )
         .when(is_open, |d| d.child(div().text_color(color::text_2()).child(markdown(format!("{id}-thinking-md"), t))))
@@ -571,6 +577,8 @@ fn thinking(id: &SharedString, t: &str, window: &mut Window, cx: &mut App) -> An
 
 /// Each tool: name and description, opening to its parameters.
 fn tools_list(id: &SharedString, header: &HeaderDetail, window: &mut Window, cx: &mut App) -> Div {
+    // Listeners below redraw the view this renders in, not the whole window (docs/performance.md).
+    let here = window.current_view();
     let open = window.use_keyed_state(ElementId::Name(format!("{id}-tools-open").into()), cx, |_, _| std::collections::HashSet::<usize>::new());
     let opened = open.read(cx).clone();
     let mut list = div().flex().flex_col().gap_1().child(note(&format!("{} tools", header.tools.len())));
@@ -590,13 +598,13 @@ fn tools_list(id: &SharedString, header: &HeaderDetail, window: &mut Window, cx:
                 .child(Icon::new(if is_open { IconName::ChevronDown } else { IconName::ChevronRight }).size(size::ICON_SM).text_color(color::text_3()))
                 .child(div().font_family(text::MONO_FONT).text_size(text::CODE).text_color(color::text()).child(tool.name.clone()))
                 .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_size(text::XS).text_color(color::text_3()).child(format::one_line(&tool.description)))
-                .on_click(move |_, window, cx| {
+                .on_click(move |_, _, cx| {
                     st.update(cx, |s, _| {
                         if !s.remove(&i) {
                             s.insert(i);
                         }
                     });
-                    window.refresh();
+                    cx.notify(here);
                 }),
         );
         if is_open {

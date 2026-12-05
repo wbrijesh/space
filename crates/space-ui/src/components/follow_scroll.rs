@@ -369,6 +369,7 @@ impl FollowScroll {
         }
         let (opacity, moving) = inner.pop.at(now, pinned);
         if moving && clock.is_running() {
+            #[allow(clippy::disallowed_methods, reason = "the scroll button fade: a bounded transition that stops at rest")]
             window.request_animation_frame();
         } else if !moving && pinned.is_none() {
             inner.pop.since = None;
@@ -452,9 +453,10 @@ impl RenderOnce for FollowScrollArea {
         let button = (opacity > 0.).then(|| {
             let clickable = !state.is_following() && !state.is_gliding();
             let to_bottom = state.clone();
-            scroll_button(opacity, clickable, force_hover, move |window| {
+            let here = window.current_view();
+            scroll_button(opacity, clickable, force_hover, move |cx| {
                 to_bottom.glide_to_bottom();
-                window.refresh();
+                cx.notify(here);
             })
         });
         div()
@@ -472,7 +474,7 @@ impl RenderOnce for FollowScrollArea {
 /// The round button, centered over the area just above its bottom edge. Its row has no
 /// hitbox, so the wheel still scrolls the content around it; the mouse-down stops at the
 /// button, so the composer keeps its focus.
-fn scroll_button(opacity: f32, clickable: bool, force_hover: bool, on_click: impl Fn(&mut Window) + 'static) -> Div {
+fn scroll_button(opacity: f32, clickable: bool, force_hover: bool, on_click: impl Fn(&mut App) + 'static) -> Div {
     let scale = motion::POP_SCALE + (1. - motion::POP_SCALE) * opacity;
     let diameter = size::ROUND_BUTTON * scale;
     let circle = div()
@@ -495,7 +497,7 @@ fn scroll_button(opacity: f32, clickable: bool, force_hover: bool, on_click: imp
                 .hover(|s| s.text_color(color::text()))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .tip_action("Scroll to bottom", &ScrollToBottom)
-                .on_click(move |_, window, _| on_click(window))
+                .on_click(move |_, _, cx| on_click(cx))
         });
     div()
         .absolute()
@@ -643,6 +645,7 @@ impl FollowList {
         }
         let (opacity, moving) = inner.pop.at(now, pinned);
         if moving && clock.is_running() {
+            #[allow(clippy::disallowed_methods, reason = "the scroll button fade: a bounded transition that stops at rest")]
             window.request_animation_frame();
         } else if !moving && pinned.is_none() {
             inner.pop.since = None;
@@ -690,9 +693,10 @@ impl RenderOnce for FollowListArea {
         let opacity = if button { state.pop(window, cx) } else { 0. };
         let button = (opacity > 0.).then(|| {
             let to_bottom = state.clone();
-            scroll_button(opacity, !state.is_following(), false, move |window| {
+            let here = window.current_view();
+            scroll_button(opacity, !state.is_following(), false, move |cx| {
                 to_bottom.glide_to_bottom();
-                window.refresh();
+                cx.notify(here);
             })
         });
         div()
@@ -779,6 +783,7 @@ impl Element for Tracked {
             drop(inner);
             // Another frame for the glide, a pending hold, and the button's fade.
             if (animating && running) || held || now != was {
+                #[allow(clippy::disallowed_methods, reason = "the glide to the bottom, a pending hold and the button fade: bounded, they stop at rest")]
                 window.request_animation_frame();
             }
             if now.0 != was.0

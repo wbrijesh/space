@@ -343,6 +343,8 @@ pub fn timeline(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    // Listeners below redraw the view this renders in, not the whole window (docs/performance.md).
+    let here = window.current_view();
     let id: SharedString = id.into();
     let layout = Rc::new(layout(rows, mode, now_ms));
     let state = window.use_keyed_state(ElementId::Name(format!("{id}-state").into()), cx, |_, _| State::default());
@@ -373,6 +375,7 @@ pub fn timeline(
             return None;
         }
         if since.elapsed() < HOVER_DELAY {
+            #[allow(clippy::disallowed_methods, reason = "until the hover delay has passed (a few frames), then it stops")]
             window.request_animation_frame();
             return None;
         }
@@ -442,10 +445,10 @@ pub fn timeline(
         .child(labels)
         .child(plot_canvas)
         .children(tooltip)
-        .on_hover(move |hovered, window, cx| {
+        .on_hover(move |hovered, _, cx| {
             if !hovered {
                 s_hover.update(cx, |s, _| s.hover = None);
-                window.refresh();
+                cx.notify(here);
             }
         })
         .on_mouse_down(MouseButton::Left, move |e, window, cx| {
@@ -455,14 +458,14 @@ pub fn timeline(
             }
             let x = f32::from(e.position.x);
             s_down.update(cx, |s, _| s.drag = Some(Drag { kind: DragKind::Select, from_x: x, to_x: x, view, moved: false }));
-            window.refresh();
+            cx.notify(here);
         })
-        .on_mouse_down(MouseButton::Right, move |e, window, cx| {
+        .on_mouse_down(MouseButton::Right, move |e, _, cx| {
             let x = f32::from(e.position.x);
             s_rdown.update(cx, |s, _| s.drag = Some(Drag { kind: DragKind::Pan, from_x: x, to_x: x, view, moved: false }));
-            window.refresh();
+            cx.notify(here);
         })
-        .on_mouse_move(move |e, window, cx| {
+        .on_mouse_move(move |e, _, cx| {
             let x = f32::from(e.position.x);
             s_move.update(cx, |s, _| {
                 if let Some(d) = &mut s.drag {
@@ -481,7 +484,7 @@ pub fn timeline(
                     s.hover = Some((e.position, Instant::now()));
                 }
             });
-            window.refresh();
+            cx.notify(here);
         })
         .on_mouse_up(MouseButton::Left, move |e, window, cx| {
             let Some(d) = s_up.update(cx, |s, _| s.drag.take()) else { return };
@@ -495,7 +498,7 @@ pub fn timeline(
                     on_select(span.id.clone(), window, cx);
                 }
             }
-            window.refresh();
+            cx.notify(here);
         })
         .on_mouse_up(MouseButton::Right, move |_, window, cx| {
             let Some(d) = s_rup.update(cx, |s, _| s.drag.take()) else { return };
@@ -504,13 +507,13 @@ pub fn timeline(
                 let _ = &l_rup;
                 on_range_r(None, window, cx);
             }
-            window.refresh();
+            cx.notify(here);
         })
-        .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
+        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
             s_up_out.update(cx, |s, _| s.drag = None);
-            window.refresh();
+            cx.notify(here);
         })
-        .on_scroll(move |e, window, cx| {
+        .on_scroll(move |e, _, cx| {
             let dy = f32::from(e.delta.pixel_delta(px(16.)).y) as f64;
             if dy.abs() < f64::EPSILON {
                 return;
@@ -521,7 +524,7 @@ pub fn timeline(
                 s.view = Some(zoom(view, anchor, (dy * 0.0015).exp(), l_wheel.total.max(1.), min_span.min(total)));
                 s.total = l_wheel.total;
             });
-            window.refresh();
+            cx.notify(here);
         })
 }
 

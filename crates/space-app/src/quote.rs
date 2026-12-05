@@ -24,8 +24,10 @@ impl SpaceApp {
     /// Settle what's offered once the press, release or scroll has been handled and painted.
     pub(crate) fn refresh_quote_offer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity().downgrade();
-        window.on_next_frame(move |window, _| {
-            window.refresh();
+        // The transcript's text projects the selection as it paints: paint it again (only it).
+        let transcript = self.regions().transcript.clone();
+        window.on_next_frame(move |window, cx| {
+            transcript.update(cx, |_, cx| cx.notify());
             window.on_next_frame(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.settle_quote_offer(window, cx));
             });
