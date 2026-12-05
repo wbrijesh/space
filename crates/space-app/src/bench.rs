@@ -153,20 +153,28 @@ pub fn open(cx: &mut BenchAppContext, fixture: &Fixture) -> BenchSpace {
 }
 
 /// Let what opening started finish before anything is measured: the replies' markdown parses in
-/// the background and lands a frame or two later. Frames and tasks run for a while; a working
-/// thread's animations never stop, so it's a time, not "until idle".
+/// the background and lands a frame or two later (later on a slower or busier machine). Frames
+/// and tasks run in rounds of 300 ms until one passes without the transcript rendering, up to
+/// 3 s. A working thread's animations never stop (the sidebar's dots step), so it's quiet in the
+/// transcript, not "until idle".
 fn settle(cx: &mut BenchAppContext) {
-    const SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
-    let done = std::rc::Rc::new(std::cell::Cell::new(false));
-    let timer = cx.background_executor().timer(SETTLE);
-    let flag = done.clone();
-    cx.foreground_executor()
-        .spawn(async move {
-            timer.await;
-            flag.set(true);
-        })
-        .detach();
-    cx.run_until(|| done.get().then_some(()));
+    const ROUND: std::time::Duration = std::time::Duration::from_millis(300);
+    for _ in 0..10 {
+        let before = renders().transcript;
+        let done = std::rc::Rc::new(std::cell::Cell::new(false));
+        let timer = cx.background_executor().timer(ROUND);
+        let flag = done.clone();
+        cx.foreground_executor()
+            .spawn(async move {
+                timer.await;
+                flag.set(true);
+            })
+            .detach();
+        cx.run_until(|| done.get().then_some(()));
+        if renders().transcript == before {
+            break;
+        }
+    }
 }
 
 /// A session event into thread `key`, as the event pump applies it.
@@ -280,11 +288,28 @@ pub fn step_switch(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     app.select_thread(next, window, cx);
 }
 
+/// Scroll once through what [`step_scroll`] covers, frame by frame, so every reply it shows has been
+/// laid out (and its markdown parsed) before measuring: a first sight costs more, and a run with
+/// fewer iterations (a slower or busier machine) would otherwise count more of them.
+pub fn prepare_scroll(cx: &mut BenchAppContext, space: &BenchSpace) {
+    let mut turn = 0;
+    for _ in 0..SCROLL_CYCLE {
+        let entity = space.space.clone();
+        cx.update(|cx| {
+            let _ = space.window.update(cx, |_, window, cx| entity.update(cx, |app, cx| step_scroll(app, window, cx, &mut turn)));
+        });
+        settle(cx);
+    }
+}
+
+/// Steps up before [`step_scroll`] goes back to the bottom.
+const SCROLL_CYCLE: u32 = 20;
+
 /// One iteration: the wheel scrolls the transcript up a step (back to the bottom every 20), as
 /// GPUI's list does it: it moves and notifies the view it's in, the transcript region.
 pub fn step_scroll(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>, turn: &mut u32) {
     *turn += 1;
-    if (*turn).is_multiple_of(20) {
+    if (*turn).is_multiple_of(SCROLL_CYCLE) {
         app.transcript_scroll.jump_to_bottom();
     } else {
         app.transcript_scroll.state().scroll_by(px(-60.));

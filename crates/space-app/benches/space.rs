@@ -76,6 +76,7 @@ fn switch_thread(cx: &mut BenchAppContext) {
 #[gpui::bench(fps = 120)]
 fn scroll(cx: &mut BenchAppContext) {
     let space = bench::open(cx, &Fixture { items: 500, ..Default::default() });
+    bench::prepare_scroll(cx, &space);
     let mut turn = 0;
     let r = measure(cx, &space, move |app, window, cx| bench::step_scroll(app, window, cx, &mut turn));
     never("scroll", "sidebar", r.sidebar);

@@ -113,6 +113,7 @@ For every change that touches UI or the event path:
 | `just build` | Prints how long the Rust build took (`build-rust: 11 s (incremental)`) and keeps it in `target/perf/build-times.jsonl`; warns when an incremental build passes 120 s |
 | `just build-times` | The last builds' times (and the pre-commit hook's stages) |
 | `just perf` | The quick set of window benchmarks (~60 s) compared with `perf/baseline.json`: per scenario the time per iteration, the frame's draw p99, foreground instructions and allocations, and the budget verdict (`perf/budgets.toml`). Fails if a scenario needs more than 2% more instructions than the baseline |
+| `just perf --constrained` | The benchmarks on the efficiency cores at background priority (`taskpolicy -c background`): a weak machine's wall times against the same budgets. Not a gate (instructions don't change) |
 | `just perf full` / `just perf <scenario>…` | Every scenario with more samples / just those |
 | `just gpui-outdated` | Whether a newer `gpui-pre` / `gpui-kit` is out. Space stays on the latest: each upgrade is its own commit with its `just perf` comparison |
 | `just perf-idle` | What Space costs left alone, per case (idle, a thread working, minimized, hidden, on another AeroSpace workspace): CPU-seconds per minute, wakeups per second and the kernel's energy estimate (`proc_pid_rusage`), against the energy budgets. About 3 minutes |
@@ -137,8 +138,11 @@ measures the frames it asks for.
 - **Deterministic:** a scenario measures the same work every run (within about 1.5%). Anything
   timed follows the animation clock, and a scenario where that matters steps it (the stream steps
   one 120 Hz frame per iteration), never the wall clock. Nothing grows with the iteration count
-  either (the streamed reply starts over every 64 words, after a tool call): Criterion picks the
+  either (the streamed reply starts over every 64 words, after a tool call; scrolling passes once
+  over its range before measuring, so no reply is first seen while measured): Criterion picks the
   count from timings. The gate and the baseline use the same settings, so they compare alike.
+  Still sensitive: `stream_long`'s samples cover part of a 64-word reply each, so a much slower
+  run (`--constrained`, a heavily loaded machine) reads fewer instructions.
 - **Not in the gate:** `search_type` (a key in thread search, 2,000 threads) runs in
   `just perf full`, which keeps the pre-commit gate under 90 s.
 - **Not measured:** icon rasterization (GPUI's benchmark app has no asset source).
@@ -146,8 +150,9 @@ measures the frames it asks for.
   touch (`never(...)` in `space.rs`): an idle window renders nothing; a spinner frame never the
   transcript; a dot step never the transcript; a streamed word never the sidebar; a key never the transcript or the sidebar; a
   scroll never the sidebar; a key in thread search never the transcript. They count renders (`bench::renders`), so they hold on any machine.
-- **Settled first:** a fixture runs its frames and tasks for 300 ms after opening (markdown
-  parses land), so nothing from opening is measured.
+- **Settled first:** a fixture runs its frames and tasks in 300 ms rounds after opening until
+  one passes with the transcript quiet (markdown parses land later on a slower machine), so
+  nothing from opening is measured.
 - **Adding a scenario:** a `step_*` function in `bench.rs`, a `#[gpui::bench]` in `space.rs`, a
   budget in `perf/budgets.toml`, then `just perf-baseline`.
 

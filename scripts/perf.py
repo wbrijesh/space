@@ -5,6 +5,7 @@ with the committed baseline (perf/baseline.json) and the budgets (perf/budgets.t
   just perf                     the quick set, compared with the baseline
   just perf full                every scenario, with more samples
   just perf <scenario>…         those scenarios
+  just perf --constrained …     on the efficiency cores at background priority (a weak machine)
   just perf-baseline [--accept-regression "why"]   record the current numbers as the baseline
 
 The baseline is recorded with the quick set's settings, as the gate runs (GPUI's reports count
@@ -53,9 +54,13 @@ def color(s, code):
     return f"\033[{code}m{s}\033[0m" if sys.stdout.isatty() else s
 
 
-def run_benches(names, mode):
+def run_benches(names, mode, constrained=False):
     filt = "^(" + "|".join(re.escape(n) for n in names) + ")$" if names else "."
     cmd = ["cargo", "bench", "-p", "space-app", "--bench", "space", "--profile", "dev", "--", filt, "--noplot"] + SETTINGS[mode]
+    if constrained:
+        # Build at full speed, then run confined: efficiency cores, background QoS.
+        subprocess.run(cmd[:8] + ["--no-run"], cwd=ROOT, capture_output=True)
+        cmd = ["taskpolicy", "-c", "background"] + cmd
     print(bold("perf: ") + " ".join(cmd[:8]) + f"  ({mode})", file=sys.stderr)
     started = time.time()
     out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
@@ -171,6 +176,10 @@ def main(argv):
         i = argv.index("--accept-regression")
         accept = argv[i + 1] if i + 1 < len(argv) else sys.exit("perf: --accept-regression needs a reason")
         argv = argv[:i] + argv[i + 2:]
+    constrained = "--constrained" in argv
+    argv = [a for a in argv if a != "--constrained"]
+    if save and constrained:
+        sys.exit("perf: the baseline is recorded unconstrained")
     mode = "full" if argv[:1] == ["full"] else "quick"
     names = [] if mode == "full" else (argv or QUICK)
     # The baseline is recorded as the gate measures (quick): GPUI's reports count warm-up
@@ -178,12 +187,14 @@ def main(argv):
     if save:
         names, mode = QUICK, "quick"
 
-    stdout, took = run_benches(names, mode)
+    stdout, took = run_benches(names, mode, constrained)
     results = parse(stdout)
     if not results:
         sys.exit("perf: no benchmark reports in the output")
     LATEST.parent.mkdir(parents=True, exist_ok=True)
-    LATEST.write_text(json.dumps({"commit": commit(), "machine": machine(), "mode": mode, "scenarios": results}, indent=2))
+    LATEST.write_text(json.dumps({"commit": commit(), "machine": machine(), "mode": mode, "constrained": constrained, "scenarios": results}, indent=2))
+    if constrained:
+        print(bold("perf: constrained") + " (efficiency cores, background priority): wall times are this weak machine's; instructions as ever", file=sys.stderr)
     baseline = load_json(BASELINE)
     budgets = tomllib.loads(BUDGETS.read_text()) if BUDGETS.exists() else {}
     regressions = report(results, baseline, budgets)
