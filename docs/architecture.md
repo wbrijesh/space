@@ -248,7 +248,7 @@ the older `closedMs` too); the notice offers Undo (⌘Z) while the thread shown 
 under the sidebar's Done header, by when it was done (a pin, `pinnedMs`, stays through marking done and
 reopening). Clicking it there opens it to read: a `Thread` built from its summary with `done_ms` set,
 not listed, saved (if at all) still done, and dropped when you leave it. The row's restore button, a
-message sent in it, or ⌘Z reopens it (`reopen_done`) in its place in the list: on the desktop, open threads are
+message sent in it, or ⌘Z reopens it (`reopen_done`) in its place in the list: on the desktop, the inbox's threads are
 under their project (the nearest git repository above the thread's folder, a worktree's being its
 repository's; else the folder; worked out at launch, not saved), projects in alphabetical order with `~`
 last, and within one by when each first message went (`createdMs`); collapsed projects are kept in

@@ -707,7 +707,7 @@ impl SpaceApp {
             && self.reopen_done(&id, cx).is_none()
             && let Some(thread) = self.thread_mut(key)
         {
-            // No longer kept as done (deleted meanwhile): it's an open thread from here on.
+            // No longer kept as done (deleted meanwhile): it's in the inbox from here on.
             thread.done_ms = None;
         }
         // The agent is working: the message waits (for the turn, or for the current step).

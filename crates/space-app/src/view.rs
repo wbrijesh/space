@@ -514,7 +514,7 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
         .collect();
     // Done threads at the sidebar's bottom (above Settings, which marks them as the archive,
     // not the work), under a header that expands and collapses them; grouped by when each was
-    // marked done. They're in the same list as the open threads, after them. A click opens one
+    // marked done. They're in the same list as the inbox, after it. A click opens one
     // to read (it stays here, selected); its restore button reopens it. None (or threads not
     // saved): no header.
     let done = app.done_sections();

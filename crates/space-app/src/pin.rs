@@ -1,5 +1,5 @@
-//! Pinned threads and the sidebar's order. Pinned threads are at the top, under "Pinned"; then
-//! every thread under its project ([`space_ui::format::project_of`] its folder), projects in
+//! Pinned threads and the sidebar's order. The inbox (threads not done) comes first: pinned
+//! threads at the top, under "Pinned"; then every thread under its project ([`space_ui::format::project_of`] its folder), projects in
 //! alphabetical order with home (`~`) last, the thread whose first message went last first within
 //! each. A pinned thread is listed in both places. Nothing moves when you send, open a thread or
 //! a day passes, so positions (and ⌘-numbers) stay put. A project's header collapses it,

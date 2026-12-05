@@ -327,7 +327,7 @@ pub fn local_day(at_ms: u64, offset_secs: i32) -> i64 {
     (at_ms as i64 / 1000 + offset_secs as i64).div_euclid(86_400)
 }
 
-/// The sidebar's date section for a thread made (open threads) or marked done (Done) at
+/// The sidebar's date section for a thread made (the inbox) or marked done (Done) at
 /// `at_ms`, coarser with age, as Finder and Mail group by date: "Today", "Yesterday", "Previous 7 Days", "Previous 30
 /// Days", then the month ("October") while it's this year, else the year ("2025"). The windows
 /// roll back from today rather than following the calendar week, so none is empty on a Monday.
@@ -386,19 +386,19 @@ pub fn date_section_start(at_ms: u64, now_ms: u64, offset_secs: i32) -> i64 {
     }
 }
 
-/// Where an open thread goes in the sidebar (sort ascending): pinned ones first, then the rest by
+/// Where a thread in the inbox goes in the sidebar (sort ascending): pinned ones first, then the rest by
 /// the date section of the last message you sent in it, so a thread you write in today is under
 /// Today; within a section (and among the pinned), the thread whose first message went last comes
 /// first. Sending never moves a thread within its section, so ⌘-numbers stay put.
-pub fn open_order(pinned: bool, started_ms: u64, last_sent_ms: u64, now_ms: u64, offset_secs: i32) -> (bool, std::cmp::Reverse<i64>, std::cmp::Reverse<u64>) {
+pub fn inbox_order(pinned: bool, started_ms: u64, last_sent_ms: u64, now_ms: u64, offset_secs: i32) -> (bool, std::cmp::Reverse<i64>, std::cmp::Reverse<u64>) {
     let section = if pinned { 0 } else { date_section_start(last_sent_ms, now_ms, offset_secs) };
     (!pinned, std::cmp::Reverse(section), std::cmp::Reverse(started_ms))
 }
 
-/// The headers over the sidebar's open threads, one per row, in [`open_order`]: "Pinned" over
+/// The headers over the inbox's threads, one per row, in [`inbox_order`]: "Pinned" over
 /// the first pinned one, then the date sections of the rest by when you last sent a message in
 /// each ([`date_headers`]).
-pub fn open_list_headers(pinned: usize, last_sent_ms: &[u64], now_ms: u64, offset_secs: i32) -> Vec<Option<String>> {
+pub fn inbox_headers(pinned: usize, last_sent_ms: &[u64], now_ms: u64, offset_secs: i32) -> Vec<Option<String>> {
     let pinned = pinned.min(last_sent_ms.len());
     let dates = date_headers(&last_sent_ms[pinned..], |t| **t, now_ms, offset_secs);
     (0..pinned).map(|ix| (ix == 0).then(|| "Pinned".to_string())).chain(dates.into_iter().map(|(_, h)| h)).collect()
@@ -541,14 +541,14 @@ mod tests {
             ("untouched for weeks", false, now - 12 * day, now - 12 * day),
         ];
         let mut order = threads.to_vec();
-        order.sort_by_key(|(_, pinned, first, last)| open_order(*pinned, *first, *last, now, 0));
+        order.sort_by_key(|(_, pinned, first, last)| inbox_order(*pinned, *first, *last, now, 0));
         let names: Vec<_> = order.iter().map(|t| t.0).collect();
         assert_eq!(
             names,
             ["pinned, new", "pinned, old", "started an hour ago", "started this morning", "old, used today", "used yesterday", "untouched for weeks"]
         );
         let last: Vec<u64> = order.iter().map(|t| t.3).collect();
-        let headers = open_list_headers(2, &last, now, 0);
+        let headers = inbox_headers(2, &last, now, 0);
         assert_eq!(
             headers,
             [Some("Pinned".into()), None, Some("Today".into()), None, None, Some("Yesterday".into()), Some("Previous 30 Days".into())]

@@ -205,17 +205,17 @@ impl Hub {
                 needs_you: sessions.iter().any(|s| self.waiting_in(s.id())),
             }
         };
-        let (mut done, mut open): (Vec<_>, Vec<_>) = metas.into_iter().partition(|m| m.done_ms.is_some());
+        let (mut done, mut inbox): (Vec<_>, Vec<_>) = metas.into_iter().partition(|m| m.done_ms.is_some());
         // As the Mac's sidebar: by when you last sent a message in each, then when each started.
         let used = |m: &ThreadMeta| m.last_sent_ms.unwrap_or(m.created_ms);
-        open.sort_by_key(|m| format::open_order(m.pinned_ms.is_some(), m.created_ms, used(m), now, offset_secs));
-        let pinned = open.iter().take_while(|m| m.pinned_ms.is_some()).count();
-        let used: Vec<u64> = open.iter().map(used).collect();
-        let headers = format::open_list_headers(pinned, &used, now, offset_secs);
+        inbox.sort_by_key(|m| format::inbox_order(m.pinned_ms.is_some(), m.created_ms, used(m), now, offset_secs));
+        let pinned = inbox.iter().take_while(|m| m.pinned_ms.is_some()).count();
+        let used: Vec<u64> = inbox.iter().map(used).collect();
+        let headers = format::inbox_headers(pinned, &used, now, offset_secs);
         done.sort_by_key(|m| std::cmp::Reverse(m.done_ms));
         let done_headers = format::date_headers(&done, |m| m.done_ms.unwrap_or(now), now, offset_secs);
         p::ThreadList {
-            open: open.iter().zip(headers).map(|(m, h)| row(m, h)).collect(),
+            open: inbox.iter().zip(headers).map(|(m, h)| row(m, h)).collect(),
             done: done_headers.into_iter().map(|(m, h)| row(m, h)).collect(),
         }
     }

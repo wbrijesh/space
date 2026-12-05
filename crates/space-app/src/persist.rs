@@ -143,11 +143,11 @@ impl SpaceApp {
                         this.saved_sides.entry(main).or_default().push(m);
                     }
                 }
-                let (done, open): (Vec<_>, Vec<_>) = saved.into_iter().partition(|m| m.done_ms.is_some());
+                let (done, inbox): (Vec<_>, Vec<_>) = saved.into_iter().partition(|m| m.done_ms.is_some());
                 this.done_threads = done;
                 this.purge_done_threads(cx);
                 // Oldest first, like `threads`; before the ones opened at launch.
-                for (ix, meta) in open.into_iter().rev().enumerate() {
+                for (ix, meta) in inbox.into_iter().rev().enumerate() {
                     let thread = this.saved_thread(meta);
                     this.threads.insert(ix, thread);
                 }
@@ -661,7 +661,7 @@ mod tests {
         let cutoff = 100 * DAY_MS;
         assert!(expired(&closed(Some(cutoff - 1)), cutoff));
         assert!(!expired(&closed(Some(cutoff)), cutoff));
-        assert!(!expired(&closed(None), cutoff), "open threads never expire");
+        assert!(!expired(&closed(None), cutoff), "inbox threads never expire");
     }
 
 

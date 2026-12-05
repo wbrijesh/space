@@ -71,7 +71,7 @@ pub struct ThreadRow {
     id: ElementId,
     title: SharedString,
     selected: bool,
-    /// A done thread, listed under Done: its title dimmer than open ones'.
+    /// A done thread, listed under Done: its title dimmer than the inbox's.
     done: bool,
     indicator: RowIndicator,
     /// Preview only: paint the hover state without a pointer.

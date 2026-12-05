@@ -518,7 +518,7 @@ impl Server {
         }
     }
 
-    /// The saved threads working in folder `dir`: the open ones by when you last used them, then
+    /// The saved threads working in folder `dir`: the inbox's by when you last used them, then
     /// the done ones.
     async fn folder_threads(&self, dir: &Path) -> Result<Vec<FolderThread>> {
         let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());

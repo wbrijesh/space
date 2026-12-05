@@ -55,7 +55,7 @@ pub struct Scenario {
 }
 
 /// A thread saved before the scenario starts: made `created` days ago, marked done `done` days
-/// ago (or still open), maybe pinned. One exchange: its title, and a short reply.
+/// ago (or still in the inbox), maybe pinned. One exchange: its title, and a short reply.
 pub struct SavedThread {
     pub title: &'static str,
     pub created: f64,

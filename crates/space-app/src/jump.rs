@@ -122,11 +122,11 @@ impl SpaceApp {
         self.select_thread(key, window, cx);
     }
 
-    /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the sidebar, the open ones
+    /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the sidebar, the inbox's
     /// (each once, as first listed; not those in collapsed projects) then the done ones (as
-    /// listed under Done). Past the last open thread, ↓ goes on into Done,
+    /// listed under Done). Past the inbox's last thread, ↓ goes on into Done,
     /// expanding it, and opens its first thread to read; from a done thread it steps through
-    /// Done, and ↑ from the first goes back to the open ones. From a new thread (not listed), ↓
+    /// Done, and ↑ from the first goes back to the inbox. From a new thread (not listed), ↓
     /// goes to the first.
     pub(crate) fn step_thread(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         let listed = self.listed_threads();
