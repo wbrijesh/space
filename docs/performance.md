@@ -112,7 +112,7 @@ For every change that touches UI or the event path:
 |---|---|
 | `just build` | Prints how long the Rust build took (`build-rust: 11 s (incremental)`) and keeps it in `target/perf/build-times.jsonl`; warns when an incremental build passes 120 s |
 | `just build-times` | The last builds' times (and the pre-commit hook's stages) |
-| `just perf` | The quick set of window benchmarks (~75 s) compared with `perf/baseline.json`: per scenario the time per iteration, the frame's draw p99, foreground instructions and allocations, and the budget verdict (`perf/budgets.toml`). Fails if a scenario needs more than 2% more instructions than the baseline |
+| `just perf` | The quick set of window benchmarks (~60 s) compared with `perf/baseline.json`: per scenario the time per iteration, the frame's draw p99, foreground instructions and allocations, and the budget verdict (`perf/budgets.toml`). Fails if a scenario needs more than 2% more instructions than the baseline |
 | `just perf full` / `just perf <scenario>…` | Every scenario with more samples / just those |
 | `just gpui-outdated` | Whether a newer `gpui-pre` / `gpui-kit` is out. Space stays on the latest: each upgrade is its own commit with its `just perf` comparison |
 | `just perf-baseline` | Records the current numbers as the baseline and adds them to `perf/history.md`; refuses a regression unless `--accept-regression "why"` |
@@ -128,6 +128,13 @@ measures the frames it asks for.
 
 - **Instructions are the gate:** foreground instructions per iteration don't depend on load or
   heat, so a change past 2% is real. Wall times are for the budgets, on this machine.
+- **In the pre-commit hook:** after lint and test, `just perf` runs for every commit that
+  changes Rust code, dependencies or the gate itself (about a minute). A regression stops the
+  commit; an intended one is recorded with `just perf-baseline --accept-regression "why"` and
+  committed with the change.
+- **Deterministic:** a scenario measures the same work every run (within about 0.2%). Anything
+  timed follows the animation clock, and a scenario where that matters steps it (the stream steps
+  one 120 Hz frame per iteration), never the wall clock.
 - **Not measured:** icon rasterization (GPUI's benchmark app has no asset source).
 - **Invariants:** a scenario also fails if a part of the window renders that its change doesn't
   touch (`never(...)` in `space.rs`): an idle window renders nothing; a spinner frame never the

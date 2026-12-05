@@ -21,3 +21,14 @@ if ! scripts/timed.sh pre-commit-test just test; then
     echo "pre-commit: \`just test\` failed; commit not made. Fix the tests above." >&2
     exit 1
 fi
+# The performance gate (docs/performance.md): the quick benchmarks against perf/baseline.json.
+# More instructions than the baseline by over 2%, or a part of the window re-rendering that a
+# change doesn't touch, fails. Only for commits that change code, dependencies or the gate.
+if git diff --cached --name-only | grep -qE '\.rs$|(^|/)Cargo\.(toml|lock)$|^perf/|^scripts/perf\.py$|clippy\.toml$'; then
+    if ! scripts/timed.sh pre-commit-perf python3 scripts/perf.py; then
+        echo "" >&2
+        echo "pre-commit: \`just perf\` failed; commit not made. Profile the scenario above, or if" >&2
+        echo "the cost is intended: just perf-baseline --accept-regression \"why\"" >&2
+        exit 1
+    fi
+fi
