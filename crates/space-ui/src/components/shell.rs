@@ -23,14 +23,11 @@ pub fn side_panel() -> Div {
 }
 
 /// The sidebar's view, the left panel's content: one scrolling list (the threads, or Settings'
-/// pages), then its foot. `bottom` (the Done list) comes after the rows, pushed to the list's
-/// bottom by a spacer while there's room, scrolling with the rest when there isn't. Rows keep
-/// their height however short the sidebar is (they never shrink to fit), and each is one of the
-/// list's direct children, so `scroll` can tell which are in view: `rows` are the first ones,
-/// then the spacer, then `bottom`'s (see [`sidebar_bottom_item`]).
-pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, bottom: Vec<AnyElement>, foot: impl IntoElement) -> Div {
+/// pages), then its foot. `after` (a hint) comes after the rows. Rows keep their height however
+/// short the sidebar is (they never shrink to fit), and each is one of the list's direct
+/// children, so `scroll` can tell which are in view.
+pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, after: Vec<AnyElement>, foot: impl IntoElement) -> Div {
     let keep = |row: AnyElement| div().flex_none().child(row).into_any_element();
-    let spacer = (!bottom.is_empty()).then(|| div().flex_1().into_any_element());
     div()
         .flex()
         .flex_col()
@@ -49,15 +46,9 @@ pub fn sidebar_column(rows: Vec<AnyElement>, scroll: &ScrollHandle, bottom: Vec<
                 .pt_1()
                 .pb_4()
                 .children(rows.into_iter().map(keep))
-                .children(spacer)
-                .children(bottom.into_iter().map(keep)),
+                .children(after.into_iter().map(keep)),
         )
         .child(foot)
-}
-
-/// The list item index of `bottom`'s `ix`th element in a [`sidebar_column`] of `rows` rows.
-pub fn sidebar_bottom_item(rows: usize, ix: usize) -> usize {
-    rows + 1 + ix
 }
 
 /// The sidebar's foot: Settings, in its bottom-left corner, a gear and the word. It opens and

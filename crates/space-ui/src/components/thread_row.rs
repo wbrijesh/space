@@ -478,28 +478,22 @@ impl RenderOnce for ProjectHeader {
     }
 }
 
-/// The header of the Done list, anchored at the sidebar's bottom above Settings: "Done" (a step brighter than
-/// the date headers inside it), how many, and a chevron that says whether it's expanded; a
-/// click expands or collapses it. `first`: nothing
-/// above it.
-pub fn done_header(count: usize, open: bool, first: bool) -> Stateful<Div> {
-    div().id("done-header").when(!first, |d| d.pt(size::SIDEBAR_SECTION_GAP)).child(
-        div()
-            .h(size::SIDEBAR_SECTION_H)
-            .px_2p5()
-            .flex()
-            .items_center()
-            .gap_1p5()
-            .cursor_pointer()
-            .text_size(text::XS)
-            // A step brighter than the section headers under it: their parent, and a control.
-            .text_color(color::text_2())
-            .hover(|s| s.text_color(color::text()))
-            .child("Done")
-            .child(div().text_color(color::text_3()).child(count.to_string()))
-            .child(div().flex_1())
-            .child(Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight }).size(size::ICON_SM).text_color(color::text_3())),
-    )
+/// The top of the Done view (it takes the sidebar's place over the threads): "Done" and how
+/// many, a step brighter than the project headers under it.
+pub fn done_header(count: usize) -> Div {
+    div()
+        .flex_none()
+        .h(size::SIDEBAR_SECTION_H)
+        .mx_1p5()
+        .mt_1()
+        .px_2p5()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .text_size(text::XS)
+        .text_color(color::text_2())
+        .child("Done")
+        .child(div().text_color(color::text_3()).child(count.to_string()))
 }
 
 /// A row's right-click menu: Pin (or Unpin) Thread, Rename Thread… and Mark as Done, with the
@@ -606,28 +600,25 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                         .child(row("Explain how plugin discovery works"))
                         .child(project("api").parent(Some("scratch")).collapsed(true, 4, RowIndicator::Unread))
                         .child(project("~").collapsed(true, 2, RowIndicator::None).force_hover(true))
-                        .child(done_header(14, false, false))
                         .into_any_element()
                 })
                 .width(size::SIDEBAR_W - px(20.)),
-                Example::new("Done expanded", |_, _| {
+                Example::new("Done view", |_, _| {
                     let row = |title: &'static str| ThreadRow::new(SharedString::from(format!("done-{title}")), title).done(true).into_any_element();
-                    let section = |label: &'static str, first: bool, titles: &[&'static str]| {
-                        let mut rows = titles.iter().map(|t| row(t));
-                        let head = rows.next().map(|r| div().child(section_header(label, first)).child(r).into_any_element());
-                        head.into_iter().chain(rows).collect::<Vec<_>>()
-                    };
+                    let project = |name: &'static str, first: bool| ProjectHeader::new(format!("done-{name}"), name).first(first).into_any_element();
                     div()
                         .flex()
                         .flex_col()
                         .gap_0p5()
-                        .child(ThreadRow::new("open-row", "Fix the failing smoke test in space-core"))
-                        .child(done_header(6, true, false))
-                        .children(section("Today", true, &["Add a context ring to the composer"]))
-                        .children(section("Previous 7 Days", false, &["Terminal plugin with alacritty", "Greeting exchange"]))
-                        .children(section("Previous 30 Days", false, &["Sketch the plugin manifest"]))
-                        .children(section("September", false, &["Release 0.1.0"]))
-                        .children(section("2025", false, &["First prototype"]))
+                        .child(done_header(5))
+                        .child(project("space", true))
+                        .child(row("Add a context ring to the composer"))
+                        .child(row("Release 0.1.0"))
+                        .child(project("notes", false))
+                        .child(row("Terminal plugin with alacritty"))
+                        .child(project("~", false))
+                        .child(row("Greeting exchange"))
+                        .child(row("First prototype"))
                         .into_any_element()
                 })
                 .width(size::SIDEBAR_W - px(20.)),

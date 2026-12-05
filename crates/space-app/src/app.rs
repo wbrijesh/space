@@ -31,7 +31,7 @@ pub use space_ui::actions::{
     ToggleSidebar,
     ToggleTrajectory, OpenInLastApp,
     ClosePaneTab, MaximizePane, NewPaneTab, NextPaneTab, PreviousPaneTab, TerminalClear, TerminalCopy, TerminalPaste,
-    ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, OpenFind, FindNext, FindPrevious, CloseFind, ToggleSearch, CloseSearch, SearchUp, SearchDown, RenameThread, TogglePinThread,
+    ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, OpenFind, FindNext, FindPrevious, CloseFind, ToggleSearch, ToggleDoneView, CloseSearch, SearchUp, SearchDown, RenameThread, TogglePinThread,
 };
 use space_ui::assets::SpaceAssets;
 use space_ui::components::composer;
@@ -249,6 +249,7 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
             // Thread search, from anywhere; in its field ↑/↓ move through the results and Esc
             // clears it, then closes it.
             KeyBinding::new("cmd-shift-f", ToggleSearch, None),
+            KeyBinding::new("cmd-shift-d", ToggleDoneView, None),
             KeyBinding::new("escape", CloseSearch, Some("ThreadSearch > Input")),
             KeyBinding::new("up", SearchUp, Some("ThreadSearch > Input")),
             KeyBinding::new("down", SearchDown, Some("ThreadSearch > Input")),
@@ -306,6 +307,7 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
                 name: "View".into(),
                 items: vec![
                     MenuItem::action("Toggle Sidebar", ToggleSidebar),
+                    MenuItem::action("Done Threads", ToggleDoneView),
                     MenuItem::separator(),
                     MenuItem::action("Back", GoBack),
                     MenuItem::action("Forward", GoForward),
@@ -499,16 +501,10 @@ pub struct SpaceApp {
     pub(crate) cmd_other: bool,
     /// Done threads kept to be reopened (their saved summaries).
     pub(crate) done_threads: Vec<space_core::protocol::service::ThreadMeta>,
-    /// The sidebar's Done list is expanded (collapsed at launch).
-    pub(crate) done_open: bool,
+    /// The sidebar shows the Done view (only done threads) instead of the inbox.
+    pub(crate) done_view: bool,
     /// Each folder's project, as worked out this launch ([`SpaceApp::project_of`]).
     pub(crate) project_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, PathBuf>>,
-    /// The pointer is on the Done list (it doesn't collapse under it).
-    pub(crate) done_hovered: bool,
-    /// Since when the Done list has been open and left alone (nothing in it read or hovered).
-    pub(crate) done_idle_since: std::time::Instant,
-    /// The check that collapses the Done list when left alone is running.
-    pub(crate) done_watch: bool,
     /// The composer says sending reopens the thread (a done thread is open to read).
     pub(crate) composer_reopens: bool,
     pub(crate) settings: SettingsStore,
@@ -827,11 +823,8 @@ impl SpaceApp {
             banner,
             update_closed: None,
             done_threads: Vec::new(),
-            done_open: false,
+            done_view: false,
             project_cache: Default::default(),
-            done_hovered: false,
-            done_idle_since: std::time::Instant::now(),
-            done_watch: false,
             composer_reopens: false,
             sidebar_scroll: ScrollHandle::new(),
             cmd_alone: false,
@@ -886,6 +879,10 @@ impl SpaceApp {
         // Searching when Space last quit: the same search, run again.
         if let Some(query) = this.drafts.take_search() {
             this.open_search(Some(query), window, cx);
+        }
+        // And the Done view, if it was shown.
+        if this.drafts.take_done_view() {
+            this.open_done_view(window, cx);
         }
         this.load_shares(cx);
         this.ensure_agent(cx);

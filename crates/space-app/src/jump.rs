@@ -77,10 +77,12 @@ impl SpaceApp {
     }
 
     /// Which of the sidebar's rows are threads, what ⌘-numbers count: the search results'
-    /// while searching, else the inbox's (headers aren't).
+    /// while searching, the Done view's while it's shown, else the inbox's (headers aren't).
     fn numbered(&self) -> Vec<bool> {
         if self.searching() {
             self.search_rows().iter().map(|r| matches!(r, Row::Thread { .. })).collect()
+        } else if self.showing_done() {
+            self.done_rows().iter().map(|r| matches!(r, Row::Thread { .. })).collect()
         } else {
             self.sidebar_rows().iter().map(|r| matches!(r, SidebarRow::Thread { .. })).collect()
         }
@@ -134,69 +136,57 @@ impl SpaceApp {
                 let id = key.clone();
                 self.open_search_result(&id, window, cx);
             }
+        } else if self.showing_done() {
+            if let Some(Row::Thread { key, .. }) = self.done_rows().get(ix) {
+                let id = key.clone();
+                self.view_done_thread(&id, window, cx);
+            }
         } else if let Some(SidebarRow::Thread { key, .. }) = self.sidebar_rows().get(ix) {
             let key = *key;
             self.select_thread(key, window, cx);
         }
     }
 
-    /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the sidebar, the inbox's
-    /// (each once, as first listed; not those in collapsed projects) then the done ones (as
-    /// listed under Done, not those in its collapsed projects). Past the inbox's last thread, ↓ goes on into Done,
-    /// expanding it, and opens its first thread to read; from a done thread it steps through
-    /// Done, and ↑ from the first goes back to the inbox. From a new thread (not listed), ↓
-    /// goes to the first. While searching, it steps through the results instead.
+    /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the list the sidebar shows:
+    /// the inbox's (each once, as first listed; not those in collapsed projects), the Done
+    /// view's (opened to read), or the search results. From a thread not in it, ↓ goes to the
+    /// first.
     pub(crate) fn step_thread(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.searching() {
-            let ids = space_core::sidebar::shown_keys(&self.search_rows());
-            let at = self.current().and_then(|t| ids.iter().position(|i| *i == t.id));
-            let next = match at {
+        let step = |ids: &[String], at: Option<String>| {
+            let at = at.and_then(|a| ids.iter().position(|i| *i == a));
+            match at {
                 Some(ix) => ix.checked_add_signed(delta).filter(|n| *n < ids.len()),
                 None if delta > 0 => (!ids.is_empty()).then_some(0),
                 None => None,
-            };
-            if let Some(id) = next.map(|n| ids[n].clone()) {
+            }
+            .map(|n| ids[n].clone())
+        };
+        if self.searching() || self.showing_done() {
+            let searching = self.searching();
+            let rows = if searching { self.search_rows() } else { self.done_rows() };
+            let ids = space_core::sidebar::shown_keys(&rows);
+            let Some(id) = step(&ids, self.current().map(|t| t.id.clone())) else { return };
+            if searching {
                 self.open_search_result(&id, window, cx);
-                if let Some(row) = self.search_rows().iter().position(|r| matches!(r, Row::Thread { key, .. } if *key == id)) {
-                    self.sidebar_scroll.scroll_to_item(row);
-                }
+            } else {
+                self.view_done_thread(&id, window, cx);
+            }
+            if let Some(row) = rows.iter().position(|r| matches!(r, Row::Thread { key, .. } if *key == id)) {
+                self.sidebar_scroll.scroll_to_item(row);
             }
             return;
         }
         let listed = self.listed_threads();
-        let row_count = self.sidebar_rows().len();
-        let done_rows = self.done_rows();
-        let done = space_core::sidebar::shown_keys(&done_rows);
-        let at = if self.show_settings {
-            None
-        } else if let Some(id) = self.reading_done() {
-            done.iter().position(|d| *d == id).map(|ix| listed.len() + ix)
-        } else {
-            self.selected.and_then(|k| listed.iter().position(|l| *l == k))
-        };
-        let count = listed.len() + done.len();
+        let at = self.selected.filter(|_| !self.show_settings).and_then(|k| listed.iter().position(|l| *l == k));
         let next = match at {
-            Some(ix) => ix.checked_add_signed(delta).filter(|n| *n < count),
-            None if delta > 0 => (count > 0).then_some(0),
+            Some(ix) => ix.checked_add_signed(delta).filter(|n| *n < listed.len()),
+            None if delta > 0 => (!listed.is_empty()).then_some(0),
             None => None,
         };
-        let Some(ix) = next else { return };
-        if let Some(key) = listed.get(ix) {
-            let key = *key;
-            self.select_thread(key, window, cx);
-            if let Some(row) = self.row_of(key) {
-                self.sidebar_scroll.scroll_to_item(row);
-            }
-        } else {
-            let id = done[ix - listed.len()].clone();
-            if !self.done_open {
-                self.open_done_list(cx);
-            }
-            self.view_done_thread(&id, window, cx);
-            // After Done's header.
-            if let Some(row) = done_rows.iter().position(|r| matches!(r, space_core::sidebar::Row::Thread { key, .. } if *key == id)) {
-                self.sidebar_scroll.scroll_to_item(space_ui::components::shell::sidebar_bottom_item(row_count, 1 + row));
-            }
+        let Some(key) = next.map(|n| listed[n]) else { return };
+        self.select_thread(key, window, cx);
+        if let Some(row) = self.row_of(key) {
+            self.sidebar_scroll.scroll_to_item(row);
         }
     }
 }

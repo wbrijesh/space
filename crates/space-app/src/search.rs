@@ -58,6 +58,7 @@ impl SpaceApp {
             });
             self.search = Some(Search { open: false, input, hits: Vec::new(), searched: None, busy: false, generation: 0, cursor: None, _sub: sub });
         }
+        self.done_view = false;
         let Some(search) = self.search.as_mut() else { return };
         search.open = true;
         if let Some(q) = query {

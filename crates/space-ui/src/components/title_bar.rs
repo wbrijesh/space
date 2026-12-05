@@ -13,7 +13,7 @@ use gpui::*;
 use super::tip::TipExt as _;
 use super::widgets::icon_button;
 use crate::ClickHandler;
-use crate::actions::{GoBack, GoForward, NewThread, ToggleRightPane, ToggleSearch, ToggleSidebar, ToggleTrajectory};
+use crate::actions::{GoBack, GoForward, NewThread, ToggleDoneView, ToggleRightPane, ToggleSearch, ToggleSidebar, ToggleTrajectory};
 use crate::theme::{color, size, text};
 
 /// Makes `el` a window drag region: dragging moves the window, a double click zooms or
@@ -41,7 +41,7 @@ pub fn drag_region(el: Stateful<Div>, key: &'static str, window: &mut Window, cx
 }
 
 /// The sidebar toggle, back and forward through the threads you've been to (and from Settings
-/// back to the thread), thread search, and a new thread.
+/// back to the thread), Done, thread search, and a new thread.
 #[derive(Clone)]
 pub struct TitleBarNav {
     pub sidebar_open: bool,
@@ -56,6 +56,9 @@ pub struct TitleBarNav {
     pub on_search: ClickHandler,
     /// The sidebar shows thread search: its button is filled.
     pub search_active: bool,
+    pub on_done: ClickHandler,
+    /// The sidebar shows the Done view: its button is filled.
+    pub done_active: bool,
 }
 
 impl TitleBarNav {
@@ -71,8 +74,10 @@ impl TitleBarNav {
             on_forward: noop.clone(),
             on_new_thread: noop.clone(),
             new_thread_active: false,
-            on_search: noop,
+            on_search: noop.clone(),
             search_active: false,
+            on_done: noop,
+            done_active: false,
         }
     }
 
@@ -99,13 +104,18 @@ impl TitleBarNav {
             )
     }
 
-    /// Thread search, then a new thread.
+    /// Done, thread search, then a new thread.
     fn new_thread(&self) -> Div {
-        let (new, search) = (self.on_new_thread.clone(), self.on_search.clone());
+        let (new, search, done) = (self.on_new_thread.clone(), self.on_search.clone(), self.on_done.clone());
         div()
             .flex()
             .items_center()
             .gap_0p5()
+            .child(
+                icon_button("done-threads", Lucide::Archive, true, self.done_active)
+                    .tip_action("Done threads", &ToggleDoneView)
+                    .on_click(move |e, w, cx| done(e, w, cx)),
+            )
             .child(
                 icon_button("search-threads", Lucide::Search, true, self.search_active)
                     .tip_action("Search threads", &ToggleSearch)
@@ -192,8 +202,8 @@ impl RenderOnce for TitleBar {
         // before the title glides over its place.
         let fade = ((self.sidebar - 0.7) / 0.3).clamp(0., 1.);
         let new_thread = (fade > 0.).then(|| {
-            // Search and new thread: two buttons and the gap between them.
-            let x = size::PANEL_INSET + size::SIDEBAR_W - size::ICON_BUTTON * 2. - px(2.) - px(4.);
+            // Done, search and new thread: three buttons and the gaps between them.
+            let x = size::PANEL_INSET + size::SIDEBAR_W - size::ICON_BUTTON * 3. - px(2.) * 2. - px(4.);
             div()
                 .absolute()
                 .top_0()

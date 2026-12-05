@@ -247,7 +247,9 @@ that fails, it goes on in a new session (a divider says so). Marking a thread do
 the row's archive button) stops its turn and terminals at once and saves it with `doneMs` (read from
 the older `closedMs` too); the notice offers Undo (⌘Z) while the thread shown after it is. The thread
 shown after it is the row below it in the sidebar, else the one above (`next_after`), as Mail does. It's listed
-under the sidebar's Done header, grouped by project as the inbox is, the last done first in each (a pin, `pinnedMs`, stays through marking done and
+in the Done view (⇧⌘D, the title bar's Done button or View ▸ Done Threads: it takes the sidebar's place
+over the inbox as search does, and Esc, the button or ⇧⌘D goes back; whether it's shown is in
+`drafts.json`), grouped by project as the inbox is, the last done first in each (a pin, `pinnedMs`, stays through marking done and
 reopening). Clicking it there opens it to read: a `Thread` built from its summary with `done_ms` set,
 not listed, saved (if at all) still done, and dropped when you leave it. The row's restore button, a
 message sent in it, or ⌘Z reopens it (`reopen_done`) in its place in the list: on the desktop, the inbox's threads are
@@ -257,7 +259,7 @@ pinned, then alphabetical with `~` last, and within one by when each first messa
 The layout is `space_core::sidebar`. Pinned and collapsed projects are kept in settings
 (`pinnedProjects`, `collapsedProjects`, and Done's own `collapsedDoneProjects`). The phone gets the same layout from
 the server (`ThreadList`: the pinned threads, then the inbox and Done as project groups), keeping its
-own pinned and collapsed projects in localStorage; its rows show the Mac's icons, what's new being since
+own pinned and collapsed projects, and whether it shows its Done view (the header's Done button), in localStorage; its rows show the Mac's icons, what's new being since
 that phone last had the thread open (`mobile::activity`, followed from session events while the server
 runs). It's deleted
 (`store/delete`, observers get `thread/deleted`, the agent `_space/sessions/delete` for its sessions: its own and those it went back from) once older than Settings ▸ Threads allows, or sooner by

@@ -24,7 +24,7 @@ use space_ui::components::images::{Pic, ViewerHandlers, viewer};
 use space_ui::components::message_actions::ActionHandlers;
 use space_ui::components::trajectory::{TrajectoryHandlers, TrajectoryView};
 use space_ui::components::shell::{
-    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_bottom_item, sidebar_column, sidebar_foot,
+    banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_column, sidebar_foot,
 };
 use space_ui::components::thread_row::{ProjectHeader, RowIndicator, ThreadRow, done_header, section_header};
 
@@ -41,7 +41,7 @@ use space_ui::ClickHandler;
 use crate::app::{
     CloseSettings, ClosePaneTab, CloseThread, DeleteThread, InstallCli, MarkDone, CyclePermissionMode, NextThread, PreviousThread, FocusComposer, GoBack, GoForward, MaximizePane, NewPaneTab, NewThread,
     NextPaneTab, OpenSettings, PreviousPaneTab, Quit, ScrollToBottom, SpaceApp, ToggleSidebar, ToggleRightPane, ShowTerminal, ShowFiles, ShowSideChat, ShowChanges, ToggleTrajectory,
-    OpenFind, FindNext, FindPrevious, CloseFind, ToggleSearch, CloseSearch, SearchUp, SearchDown, RenameThread, TogglePinThread, UndoRewind,
+    OpenFind, FindNext, FindPrevious, CloseFind, ToggleSearch, ToggleDoneView, CloseSearch, SearchUp, SearchDown, RenameThread, TogglePinThread, UndoRewind,
 };
 use crate::settings::SaveKind;
 use crate::threads::Thread;
@@ -82,6 +82,8 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         new_thread_active: !app.show_settings && app.current().is_some_and(Thread::is_empty),
         on_search: click(cx, |this, w, cx| this.toggle_search(w, cx)),
         search_active: app.searching(),
+        on_done: click(cx, |this, w, cx| this.toggle_done_view(w, cx)),
+        done_active: app.showing_done(),
     };
 
     // The terminal pane, when the current thread has it open (and a terminal plugin runs).
@@ -204,6 +206,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
         .on_action(cx.listener(|this, _: &FindPrevious, window, cx| this.find_step(false, window, cx)))
         .on_action(cx.listener(|this, _: &CloseFind, window, cx| this.close_find(true, window, cx)))
         .on_action(cx.listener(|this, _: &ToggleSearch, window, cx| this.toggle_search(window, cx)))
+        .on_action(cx.listener(|this, _: &ToggleDoneView, window, cx| this.toggle_done_view(window, cx)))
         .on_action(cx.listener(|this, _: &CloseSearch, window, cx| this.escape_search(window, cx)))
         .on_action(cx.listener(|this, _: &SearchUp, _, cx| this.move_search_cursor(-1, cx)))
         .on_action(cx.listener(|this, _: &SearchDown, _, cx| this.move_search_cursor(1, cx)))
@@ -255,7 +258,7 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
             .size_0()
         })
         // Esc in the composer leaves rewind mode, closes the `/` menu, stops the agent while
-        // it works, and twice in a moment with nothing in it picks a message to go back to
+        // it works, leaves the Done view, and twice in a moment with nothing in it picks a message to go back to
         // (open panels and menus close first). In a message being edited, it leaves it as it was.
         .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
             if e.keystroke.key != "escape" || e.keystroke.modifiers.modified() || this.usage_open.is_some() {
@@ -276,6 +279,9 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
                 cx.stop_propagation();
             } else if this.current().is_some_and(|t| t.state.running) {
                 this.cancel(cx);
+                cx.stop_propagation();
+            } else if this.showing_done() {
+                this.close_done_view(cx);
                 cx.stop_propagation();
             } else if this.esc_for_rewind(cx) {
                 cx.stop_propagation();
@@ -350,10 +356,11 @@ pub fn render_root(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
                 }
             }))
         })
-        // Only while the page is open, so Esc is free otherwise.
+        // Only while the page (or the Done view) is open, so Esc is free otherwise.
         .when(app.show_settings, |d| {
             d.on_action(cx.listener(|this, _: &CloseSettings, window, cx| this.close_settings(window, cx)))
         })
+        .when(app.showing_done(), |d| d.on_action(cx.listener(|this, _: &CloseSettings, _, cx| this.close_done_view(cx))))
         .size_full()
         .flex()
         .flex_col()
@@ -461,6 +468,9 @@ fn sidebar(app: &SpaceApp, window: &Window, cx: &mut Context<SpaceApp>) -> AnyEl
     if app.searching() {
         return search_sidebar(app, foot, window, cx);
     }
+    if app.showing_done() {
+        return done_sidebar(app, foot, cx);
+    }
     // Pinned threads first, under "Pinned", then every thread under its project's header
     // (`sidebar_rows`); a new thread isn't listed until its first message is sent (the new-thread
     // button shows it's the current one). Headers are rows of their own; ⌘-numbers count only
@@ -523,84 +533,63 @@ fn sidebar(app: &SpaceApp, window: &Window, cx: &mut Context<SpaceApp>) -> AnyEl
             }
         })
         .collect();
-    // Done threads at the sidebar's bottom (above Settings, which marks them as the archive,
-    // not the work), under a header that expands and collapses them; grouped by project as the
-    // inbox is (`done_rows`), the last done first in each. They're in the same list as the inbox,
-    // after it. A click opens one to read (it stays here, selected); its restore button reopens
-    // it. None (or threads not saved): no header.
+    sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot).into_any_element()
+}
+
+/// The sidebar's Done view (⇧⌘D, or the title bar's Done button): "Done" and how many, then the
+/// done threads grouped by project as the inbox is (`done_rows`), the last done first in each.
+/// A click opens one to read (its row selected); its restore button reopens it, and the view
+/// stays.
+fn done_sidebar(app: &SpaceApp, foot: Div, cx: &mut Context<SpaceApp>) -> AnyElement {
     let done = app.done_rows();
+    let shortcuts = app.row_shortcuts();
     let reading = app.reading_done();
-    let mut bottom = Vec::new();
-    if !done.is_empty() {
-        let count: usize = done.iter().map(|r| if let space_core::sidebar::Row::Project(p) = r { p.keys.len() } else { 0 }).sum();
-        bottom.push(done_header(count, app.done_open, false).on_click(cx.listener(|this, _, _, cx| this.toggle_done_list(cx))).into_any_element());
-        if app.done_open {
-            bottom.extend(done.into_iter().enumerate().filter_map(|(ix, row)| match row {
-                space_core::sidebar::Row::PinnedHeader => None,
-                space_core::sidebar::Row::Project(p) => {
-                    let (toggle, pin) = (p.root.clone(), p.root.clone());
-                    Some(
-                        ProjectHeader::new(format!("done-{}", p.root.display()), p.name.clone())
-                            .parent(p.parent.clone())
-                            .collapsed(p.collapsed, p.keys.len(), RowIndicator::None)
-                            .pinned(p.pinned)
-                            .first(ix == 0)
-                            .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, true, cx)))
-                            .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
-                            .into_any_element(),
-                    )
-                }
-                space_core::sidebar::Row::Thread { key: id, .. } => {
-                    let meta = app.done_threads.iter().find(|m| m.id == id)?;
-                    let (open, reopen, delete) = (id.clone(), id.clone(), id.clone());
-                    Some(
-                        ThreadRow::new(SharedString::from(format!("done-{id}")), meta.title.clone())
-                            .done(true)
-                            .selected(reading.as_deref() == Some(id.as_str()))
-                            .on_click(cx.listener(move |this, _, w, cx| this.view_done_thread(&open, w, cx)))
-                            .on_reopen(cx.listener(move |this, _, w, cx| this.reopen_thread(&reopen, w, cx)))
-                            .on_delete(cx.listener(move |this, _, w, cx| this.delete_done(delete.clone(), w, cx)))
-                            .into_any_element(),
-                    )
-                }
-            }));
-        }
-    }
-    // Whether the pointer is on the Done list (its header to its last row, as far as it's in
-    // view), by where it is: rows hide hover from what holds them, so hover wouldn't do.
-    let pointer = (!bottom.is_empty()).then(|| {
-        let this = cx.entity().downgrade();
-        let scroll = app.sidebar_scroll.clone();
-        let (first, last) = (sidebar_bottom_item(rows.len(), 0), sidebar_bottom_item(rows.len(), bottom.len() - 1));
-        canvas(
-            |_, _, _| {},
-            move |_, _, window, _| {
-                let (on_move, on_exit) = (this.clone(), this.clone());
-                window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
-                    if phase != DispatchPhase::Capture {
-                        return;
-                    }
-                    let list = scroll.bounds();
-                    let on = match (scroll.bounds_for_item(first), scroll.bounds_for_item(last)) {
-                        (Some(top), Some(end)) => {
-                            let (y, x) = (e.position.y, e.position.x);
-                            y >= top.top().max(list.top()) && y <= end.bottom().min(list.bottom()) && x >= list.left() && x <= list.right()
-                        }
-                        _ => false,
-                    };
-                    let _ = on_move.update(cx, |this, _| this.done_hover(on));
-                });
-                window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let _ = on_exit.update(cx, |this, _| this.done_hover(false));
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_0()
+    let count: usize = done.iter().map(|r| if let space_core::sidebar::Row::Project(p) = r { p.keys.len() } else { 0 }).sum();
+    let rows: Vec<AnyElement> = done
+        .into_iter()
+        .enumerate()
+        .zip(shortcuts)
+        .filter_map(|((ix, row), shortcut)| match row {
+            space_core::sidebar::Row::PinnedHeader => None,
+            space_core::sidebar::Row::Project(p) => {
+                let (toggle, pin) = (p.root.clone(), p.root.clone());
+                Some(
+                    ProjectHeader::new(format!("done-{}", p.root.display()), p.name.clone())
+                        .parent(p.parent.clone())
+                        .collapsed(p.collapsed, p.keys.len(), RowIndicator::None)
+                        .pinned(p.pinned)
+                        .first(ix == 0)
+                        .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, true, cx)))
+                        .on_pin(cx.listener(move |this, _, _, cx| this.toggle_pin_project(&pin, cx)))
+                        .into_any_element(),
+                )
+            }
+            space_core::sidebar::Row::Thread { key: id, .. } => {
+                let meta = app.done_threads.iter().find(|m| m.id == id)?;
+                let (open, reopen, delete) = (id.clone(), id.clone(), id.clone());
+                Some(
+                    ThreadRow::new(SharedString::from(format!("done-{id}")), meta.title.clone())
+                        .done(true)
+                        .selected(reading.as_deref() == Some(id.as_str()))
+                        .shortcut(shortcut)
+                        .on_click(cx.listener(move |this, _, w, cx| this.view_done_thread(&open, w, cx)))
+                        .on_reopen(cx.listener(move |this, _, w, cx| this.reopen_thread(&reopen, w, cx)))
+                        .on_delete(cx.listener(move |this, _, w, cx| this.delete_done(delete.clone(), w, cx)))
+                        .into_any_element(),
+                )
+            }
+        })
+        .collect();
+    let hint = rows.is_empty().then(|| {
+        div().px_2p5().py_2().text_size(text::SM).text_color(color::text_3()).child("No done threads").into_any_element()
     });
-    sidebar_column(rows, &app.sidebar_scroll, bottom, foot).relative().children(pointer).into_any_element()
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(done_header(count))
+        .child(div().flex_1().min_h_0().child(sidebar_column(rows, &app.sidebar_scroll, hint.into_iter().collect(), foot)))
+        .into_any_element()
 }
 
 /// The sidebar while searching threads (`search`): the field and Include Done, then the threads

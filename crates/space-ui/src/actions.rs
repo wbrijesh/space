@@ -41,6 +41,7 @@ gpui::actions!(
         TerminalPaste,
         TerminalClear,
         ToggleSearch,
+        ToggleDoneView,
         CloseSearch,
         SearchUp,
         SearchDown,

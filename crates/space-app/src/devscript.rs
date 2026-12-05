@@ -32,7 +32,7 @@
 //! rename some name    rename the selected thread as the Rename sheet would (then print its title)
 //! title               print the selected thread's title
 //! search              print thread search: shown, the query, busy, the result rows (headers and threads), the cursor;
-//!                     and the sidebar's rows (`#` a project header, `^` under Pinned)
+//!                     and the sidebar's rows (`#` a project header, `^` under Pinned), and which view it shows
 //! transcript          print the selected thread's transcript, one line per item
 //! editmenu            print the Edit menu's items: AppKit action and key equivalent
 //! sidechat            print the selected thread's side chat: focused, its input, the composer's, items, running
@@ -447,6 +447,7 @@ pub fn spawn_from_env(window: AnyWindowHandle, cx: &mut App) {
                             });
                             eprintln!("script: search {search:?} results={:?}", rows(app.search_rows()));
                             eprintln!("script: sidebar {:?} done={:?}", rows(inbox.collect()), rows(app.done_rows()));
+                            eprintln!("script: view {}", if app.showing_done() { "done" } else if app.searching() { "search" } else if app.show_settings { "settings" } else { "inbox" });
                         }
                     });
                 }

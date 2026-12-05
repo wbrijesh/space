@@ -1,6 +1,7 @@
-// The phone's own say over the list's projects, per Mac: the ones pinned (they lead, in the order
-// pinned) and the ones collapsed (the inbox's and Done's apart), kept in localStorage. The Mac
-// keeps its own; the list comes laid out from the Mac otherwise (space_core::sidebar).
+// The phone's own say over the list, per Mac: the projects pinned (they lead, in the order pinned)
+// and collapsed (the inbox's and Done's apart), and whether it shows the Done view, kept in
+// localStorage. The Mac keeps its own; the list comes laid out from the Mac otherwise
+// (space_core::sidebar).
 
 import { useSyncExternalStore } from "react";
 
@@ -10,16 +11,18 @@ export interface ProjectPrefs {
   pinned: string[];
   collapsed: string[];
   collapsedDone: string[];
+  /** The list shows only done threads (the Done view), not the inbox. */
+  doneView: boolean;
 }
 
-const EMPTY: ProjectPrefs = { pinned: [], collapsed: [], collapsedDone: [] };
+const EMPTY: ProjectPrefs = { pinned: [], collapsed: [], collapsedDone: [], doneView: false };
 const key = (host: string) => `space.projects.${host}`;
 
 function read(host: string): ProjectPrefs {
   try {
     const p = JSON.parse(localStorage.getItem(key(host)) ?? "null") as Partial<ProjectPrefs> | null;
     const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-    return { pinned: list(p?.pinned), collapsed: list(p?.collapsed), collapsedDone: list(p?.collapsedDone) };
+    return { pinned: list(p?.pinned), collapsed: list(p?.collapsed), collapsedDone: list(p?.collapsedDone), doneView: p?.doneView === true };
   } catch {
     return EMPTY;
   }
@@ -56,6 +59,12 @@ export function togglePinned(host: string, path: string) {
 export function toggleCollapsed(host: string, path: string, done: boolean) {
   const p = projectPrefs(host);
   write(host, done ? { ...p, collapsedDone: toggled(p.collapsedDone, path) } : { ...p, collapsed: toggled(p.collapsed, path) });
+}
+
+/** Show the Done view, or the inbox. */
+export function setDoneView(host: string, on: boolean) {
+  const p = projectPrefs(host);
+  if (p.doneView !== on) write(host, { ...p, doneView: on });
 }
 
 export function useProjectPrefs(host: string | undefined): ProjectPrefs {

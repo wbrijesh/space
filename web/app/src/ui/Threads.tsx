@@ -1,13 +1,14 @@
 // The thread list, as the Mac's sidebar has it: the inbox's pinned threads first, then the inbox by
-// project, then Done (folded away) by project. A project's header collapses it (a tap), offers
-// Pin Project (a long press), and starts a new thread in it (its +). The title bar's + starts one
-// in any folder threads worked in.
+// project. The title bar's Done button swaps it for the Done view (done threads by project, the last
+// done first in each), and its search button for thread search. A project's header collapses it (a
+// tap), offers Pin Project (a long press), and starts a new thread in it (its +). The title bar's +
+// starts one in any folder threads worked in.
 
 import { useEffect, useRef, useState } from "react";
 
 import type * as P from "../generated";
 import { macs } from "../macs";
-import { arrange, mostUrgent, toggleCollapsed, togglePinned, useProjectPrefs } from "../projects";
+import { arrange, mostUrgent, setDoneView, toggleCollapsed, togglePinned, useProjectPrefs } from "../projects";
 import { type SearchState, setSearch, useSearchState } from "../search";
 import { store, useStore } from "../store";
 import { Icon, Spinner } from "./icons";
@@ -22,7 +23,6 @@ const SLOP = 10;
 
 export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPair: () => void }) {
   const s = useStore();
-  const [doneOpen, setDoneOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [macsOpen, setMacsOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<P.ThreadRow | null>(null);
@@ -52,20 +52,39 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
       />
     ));
   const doneCount = s.list ? s.list.done.reduce((n, g) => n + g.threads.length, 0) : 0;
+  // Search and the Done view take turns; search wins if both were left on.
+  const doneView = prefs.doneView && !search.open;
   const macName = s.status.kind === "live" ? s.status.macName : s.mac?.name;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="safe-top shrink-0 border-b border-line bg-chrome">
         <div className="flex h-12 items-center gap-2 pl-4 pr-1.5">
           <button className="min-w-0 flex-1 text-left" onClick={() => setMacsOpen(true)}>
-            <div className="text-[17px] font-semibold">Threads</div>
+            <div className="text-[17px] font-semibold">
+              {doneView ? "Done" : "Threads"}
+              {doneView && <span className="ml-1.5 font-normal text-ink-3">{doneCount}</span>}
+            </div>
             <div className="truncate text-[12px] text-ink-3">{macName}</div>
+          </button>
+          <button
+            className={`flex h-10 w-10 items-center justify-center rounded-lg active:bg-surface disabled:opacity-40 ${doneView ? "bg-surface text-ink" : "text-ink-2"}`}
+            onClick={() => {
+              if (!host) return;
+              setSearch(host, { open: false });
+              setDoneView(host, !doneView);
+            }}
+            disabled={!host}
+            aria-label="Done threads"
+            aria-pressed={doneView}
+          >
+            <Icon name="archive" size={20} />
           </button>
           <button
             className={`flex h-10 w-10 items-center justify-center rounded-lg active:bg-surface disabled:opacity-40 ${search.open ? "bg-surface text-ink" : "text-ink-2"}`}
             onClick={() => {
               if (!host) return;
               setFocusSearch(!search.open);
+              setDoneView(host, false);
               setSearch(host, { open: !search.open });
             }}
             disabled={!host}
@@ -93,23 +112,18 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
             <Spinner size={20} />
           </div>
         )}
-        {s.list && s.list.inbox.length === 0 && s.list.done.length === 0 && <div className="px-6 py-16 text-center text-[15px] text-ink-3">No threads yet. Start one with +.</div>}
-        {s.list && (
+        {s.list && doneView && s.list.done.length === 0 && <div className="px-6 py-16 text-center text-[15px] text-ink-3">No done threads.</div>}
+        {s.list && !doneView && s.list.inbox.length === 0 && s.list.pinned.length === 0 && (
+          <div className="px-6 py-16 text-center text-[15px] text-ink-3">{s.list.done.length > 0 ? "Nothing in the inbox." : "No threads yet. Start one with +."}</div>
+        )}
+        {s.list && doneView && <div className="mx-auto max-w-3xl px-2 py-2">{groups(s.list.done, true)}</div>}
+        {s.list && !doneView && (
           <div className="mx-auto max-w-3xl px-2 py-2">
             {s.list.pinned.length > 0 && <div className="px-3 pb-1 pt-1 text-[12px] text-ink-3">Pinned</div>}
             {s.list.pinned.map((r) => (
               <Row key={`pinned-${r.id}`} row={r} onOpen={onOpen} onMenu={setMenuFor} />
             ))}
             {groups(s.list.inbox, false)}
-            {s.list.done.length > 0 && (
-              <>
-                <button className="mt-4 flex h-9 w-full items-center gap-1.5 px-3 text-left text-[13px] font-medium text-ink-2" onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
-                  Done <span className="text-ink-3">{doneCount}</span>
-                  <Icon name="right" size={14} className={`ml-auto transition-transform ${doneOpen ? "rotate-90" : ""}`} />
-                </button>
-                {doneOpen && groups(s.list.done, true)}
-              </>
-            )}
           </div>
         )}
       </ScrollArea>

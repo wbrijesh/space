@@ -492,7 +492,7 @@ pub fn all() -> Vec<Scenario> {
         },
         Scenario {
             name: "done-threads",
-            description: "Saved threads, two pinned, and done ones under the sidebar's Done header, grouped by \
+            description: "Saved threads, two pinned, and done ones in the Done view (⇧⌘D, or the title bar's Done button), grouped by \
                           project (some in folders of their own), from today back to last year (never deleted). Click a done thread to read it; its restore button (or a message) reopens it. Threads are saved \
                           in a temp folder, set back to this at each launch.",
             store: true,

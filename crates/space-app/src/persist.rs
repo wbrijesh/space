@@ -180,8 +180,7 @@ impl SpaceApp {
                 self.sidebar_scroll.scroll_to_item(row);
             }
         } else if self.done_threads.iter().any(|m| m.id == id) {
-            // Under Done, its row selected, as it was.
-            self.open_done_list(cx);
+            // Its row selected under Done, if the Done view is shown.
             self.view_done_thread(&id, window, cx);
         }
     }

@@ -11,7 +11,7 @@
 //! Space opens on it next time.
 //!
 //! The file also says whether the sidebar showed thread search, and its query (`search`): Space
-//! opens on it again, searched afresh.
+//! opens on it again, searched afresh. Or whether it showed the Done view (`done_view`).
 //!
 //! The file also says which saved thread was shown (`shown`, listed or a done one being read):
 //! a launch that opens on just a new thread shows it again once the saved threads are listed
@@ -76,6 +76,9 @@ struct DraftsFile {
     /// The search the sidebar showed, by its query ("": nothing typed yet).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     search: Option<String>,
+    /// The sidebar showed the Done view.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    done_view: bool,
 }
 
 /// The drafts file, and the drafts of threads that aren't made (see the module docs).
@@ -88,6 +91,8 @@ pub struct Drafts {
     shown: Option<String>,
     /// The search shown then.
     search: Option<String>,
+    /// The Done view was shown then.
+    done_view: bool,
     /// What was written last.
     written: Option<String>,
     /// A write is due.
@@ -101,7 +106,7 @@ impl Drafts {
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str::<DraftsFile>(&s).map_err(|e| tracing::warn!("drafts: {e}")).ok())
             .unwrap_or_default();
-        Self { path, kept: file.threads.into_iter().collect(), shown: file.shown, search: file.search, written: None, scheduled: false }
+        Self { path, kept: file.threads.into_iter().collect(), shown: file.shown, search: file.search, done_view: file.done_view, written: None, scheduled: false }
     }
 
     /// The saved thread that was shown when Space last wrote the file (once).
@@ -112,6 +117,11 @@ impl Drafts {
     /// The search the sidebar showed when Space last wrote the file (once).
     pub fn take_search(&mut self) -> Option<String> {
         self.search.take()
+    }
+
+    /// Whether the sidebar showed the Done view when Space last wrote the file (once).
+    pub fn take_done_view(&mut self) -> bool {
+        std::mem::take(&mut self.done_view)
     }
 
     /// Where the drafts' pictures are kept.
@@ -150,12 +160,12 @@ impl Drafts {
 
     /// Write `drafts` (and `pictures`, the prepared images they name) and the thread `shown`
     /// unless that's what was written last; pictures no draft names any more go.
-    fn write(&mut self, drafts: BTreeMap<String, Draft>, shown: Option<String>, search: Option<String>, pictures: &[Prepared]) -> std::io::Result<()> {
+    fn write(&mut self, drafts: BTreeMap<String, Draft>, shown: Option<String>, search: Option<String>, done_view: bool, pictures: &[Prepared]) -> std::io::Result<()> {
         let (Some(path), Some(dir)) = (self.path.clone(), self.pictures()) else { return Ok(()) };
-        let file = DraftsFile { threads: drafts, shown, search };
+        let file = DraftsFile { threads: drafts, shown, search, done_view };
         let json = serde_json::to_string_pretty(&file)?;
         // Nothing to keep, and no file to empty.
-        if self.written.as_deref() == Some(json.as_str()) || (self.written.is_none() && file.threads.is_empty() && file.shown.is_none() && file.search.is_none() && !path.exists()) {
+        if self.written.as_deref() == Some(json.as_str()) || (self.written.is_none() && file.threads.is_empty() && file.shown.is_none() && file.search.is_none() && !file.done_view && !path.exists()) {
             self.written = Some(json);
             return Ok(());
         }
@@ -249,7 +259,7 @@ impl SpaceApp {
                 pictures.append(&mut p);
             }
         }
-        if let Err(e) = self.drafts.write(drafts, self.shown_to_keep(), self.search_to_keep(cx), &pictures) {
+        if let Err(e) = self.drafts.write(drafts, self.shown_to_keep(), self.search_to_keep(cx), self.done_view && !self.show_settings, &pictures) {
             tracing::warn!("saving drafts: {e}");
         }
     }
@@ -340,7 +350,7 @@ mod tests {
         assert_eq!(p.len(), 1);
 
         let mut drafts = Drafts::load(Some(dir.path().join("drafts.json")));
-        drafts.write(BTreeMap::from([(t.id.clone(), draft.clone())]), None, None, &p).unwrap();
+        drafts.write(BTreeMap::from([(t.id.clone(), draft.clone())]), None, None, false, &p).unwrap();
         let mut back = Drafts::load(Some(dir.path().join("drafts.json")));
         let (id, read) = back.take_new().unwrap();
         assert_eq!((id, &read), (t.id.clone(), &draft));
@@ -367,13 +377,13 @@ mod tests {
             images: vec![ImageRef { path: pictures.join(p.file_name()), mime: "image/png".into(), width: 1, height: 1, name: None }],
             ..Default::default()
         };
-        drafts.write(BTreeMap::from([("x".into(), named(&a)), ("y".into(), named(&b))]), None, None, &[a.clone(), b.clone()]).unwrap();
+        drafts.write(BTreeMap::from([("x".into(), named(&a)), ("y".into(), named(&b))]), None, None, false, &[a.clone(), b.clone()]).unwrap();
         assert_eq!(std::fs::read_dir(&pictures).unwrap().count(), 2);
         // Sent from "y": its picture goes; nothing is written when nothing changed.
-        drafts.write(BTreeMap::from([("x".into(), named(&a))]), None, None, std::slice::from_ref(&a)).unwrap();
+        drafts.write(BTreeMap::from([("x".into(), named(&a))]), None, None, false, std::slice::from_ref(&a)).unwrap();
         assert!(pictures.join(a.file_name()).exists() && !pictures.join(b.file_name()).exists());
         std::fs::remove_file(&path).unwrap();
-        drafts.write(BTreeMap::from([("x".into(), named(&a))]), None, None, &[a]).unwrap();
+        drafts.write(BTreeMap::from([("x".into(), named(&a))]), None, None, false, &[a]).unwrap();
         assert!(!path.exists());
     }
 
@@ -394,7 +404,7 @@ mod tests {
         let mut drafts = Drafts::load(Some(path.clone()));
         assert!(drafts.take_shown().is_none());
         // No drafts and no file yet: the shown thread is still written.
-        drafts.write(BTreeMap::new(), Some("t1".into()), Some("needle".into()), &[]).unwrap();
+        drafts.write(BTreeMap::new(), Some("t1".into()), Some("needle".into()), true, &[]).unwrap();
         assert!(path.exists());
         let mut back = Drafts::load(Some(path.clone()));
         assert_eq!(back.take_shown().as_deref(), Some("t1"));
@@ -402,8 +412,10 @@ mod tests {
         // And the search shown then, once.
         assert_eq!(back.take_search().as_deref(), Some("needle"));
         assert!(back.take_search().is_none());
+        assert!(back.take_done_view());
+        assert!(!back.take_done_view());
         // A new thread shown: nothing to open on, and the file says so.
-        back.write(BTreeMap::new(), None, None, &[]).unwrap();
+        back.write(BTreeMap::new(), None, None, false, &[]).unwrap();
         assert!(Drafts::load(Some(path)).take_shown().is_none());
         // Older files don't have it.
         assert!(serde_json::from_str::<DraftsFile>(r#"{"threads": {}}"#).unwrap().shown.is_none());

@@ -5,9 +5,9 @@
 //! thread whose first message went last first. A pinned thread is listed in both places, a pinned
 //! project once. Nothing moves when you send, open a thread or a day passes, so positions (and
 //! ⌘-numbers) stay put. A project's header collapses it, remembered in settings; selecting a
-//! thread in a collapsed project expands it. Done threads are listed apart, under Done, grouped
-//! the same way (no Pinned section), the last done first in each project, with collapsed
-//! projects of their own. Pinning a thread is saved with it (`ThreadMeta::pinned_ms`) and kept
+//! thread in a collapsed project expands it. Done threads are listed apart, in the Done view
+//! (⇧⌘D, or the title bar's Done button, in the sidebar's place), grouped the same way (no Pinned
+//! section), the last done first in each project, with collapsed projects of their own. Pinning a thread is saved with it (`ThreadMeta::pinned_ms`) and kept
 //! while it's done; pinned and collapsed projects are in settings.
 
 use std::path::{Path, PathBuf};
@@ -16,19 +16,6 @@ use gpui::*;
 use space_core::sidebar::{Item, Layout, Row};
 
 use crate::app::{SpaceApp, now_ms};
-
-/// How long the Done list stays expanded when left alone.
-pub const DONE_COLLAPSE: std::time::Duration = std::time::Duration::from_secs(120);
-/// Overrides [`DONE_COLLAPSE`], in seconds (tests, scenarios).
-pub const DONE_COLLAPSE_ENV: &str = "SPACE_DONE_COLLAPSE_SECS";
-
-fn done_collapse_after() -> std::time::Duration {
-    std::env::var(DONE_COLLAPSE_ENV)
-        .ok()
-        .and_then(|v| v.parse::<f64>().ok())
-        .filter(|s| *s > 0.)
-        .map_or(DONE_COLLAPSE, std::time::Duration::from_secs_f64)
-}
 
 impl SpaceApp {
     /// The inbox's rows (above Done). A new thread with nothing sent isn't listed (it isn't
@@ -119,64 +106,43 @@ impl SpaceApp {
         }
     }
 
-    /// Show or hide the Done list (collapsed at launch).
-    pub(crate) fn toggle_done_list(&mut self, cx: &mut Context<Self>) {
-        if self.done_open {
-            self.done_open = false;
-            cx.notify();
+    /// ⇧⌘D or the title bar's Done button: show the Done view, or go back to the inbox.
+    pub(crate) fn toggle_done_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.showing_done() {
+            self.close_done_view(cx);
         } else {
-            self.open_done_list(cx);
+            self.open_done_view(window, cx);
         }
     }
 
-    /// Expand the Done list. It collapses again once left alone for [`DONE_COLLAPSE`]: no done
-    /// thread open to read and the pointer not on it (the time counts from when that began).
-    pub(crate) fn open_done_list(&mut self, cx: &mut Context<Self>) {
-        self.done_open = true;
-        self.done_idle_since = std::time::Instant::now();
+    /// Show the Done view: the sidebar lists only done threads (thread search and Settings
+    /// close; the sidebar opens if it's hidden).
+    pub(crate) fn open_done_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show_settings {
+            self.close_settings(window, cx);
+        }
+        if !self.sidebar_open {
+            self.toggle_sidebar(cx);
+        }
+        if let Some(search) = self.search.as_mut() {
+            search.open = false;
+        }
+        self.done_view = true;
+        self.sidebar_scroll.scroll_to_item(0);
         cx.notify();
-        if std::mem::replace(&mut self.done_watch, true) {
-            return;
-        }
-        let limit = done_collapse_after();
-        let every = crate::idle::check_every(limit);
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(every).await;
-                let go_on = this
-                    .update(cx, |this, cx| {
-                        if !this.done_open {
-                            this.done_watch = false;
-                            return false;
-                        }
-                        // The pointer counts only while the list is drawn (it isn't with the sidebar
-                        // closed or showing Settings, so it can't say when the pointer leaves).
-                        let hovered = this.done_hovered && this.sidebar_open && !this.show_settings;
-                        if hovered || this.reading_done().is_some() {
-                            this.done_idle_since = std::time::Instant::now();
-                        } else if this.done_idle_since.elapsed() >= limit {
-                            this.done_open = false;
-                            this.done_watch = false;
-                            cx.notify();
-                            return false;
-                        }
-                        true
-                    })
-                    .unwrap_or(false);
-                if !go_on {
-                    break;
-                }
-            }
-        })
-        .detach();
     }
 
-    /// The pointer came onto the Done list or left it.
-    pub(crate) fn done_hover(&mut self, on: bool) {
-        if self.done_hovered != on {
-            self.done_hovered = on;
-            self.done_idle_since = std::time::Instant::now();
+    /// Back to the inbox.
+    pub(crate) fn close_done_view(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.done_view) {
+            self.sidebar_scroll.scroll_to_item(0);
+            cx.notify();
         }
+    }
+
+    /// The sidebar shows the Done view now (not Settings, not search).
+    pub(crate) fn showing_done(&self) -> bool {
+        self.done_view && !self.show_settings && !self.searching()
     }
 
     /// `TogglePinThread`: pin or unpin the selected thread.
