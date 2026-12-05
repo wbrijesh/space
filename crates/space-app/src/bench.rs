@@ -189,15 +189,39 @@ const BENCH_SESSION: &str = "bench-session";
 /// shows the same text each run, whatever the machine's speed (it would otherwise follow the wall
 /// clock, and the instruction count with it). Changed in place: `AnimationClock::update` would
 /// redraw every window.
-pub fn step_stream_word(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {
+///
+/// Every [`REPLY_WORDS`] words a tool call finishes and a new reply begins, so a word lands in a reply of the
+/// same length on average however many iterations the run takes (in one ever-growing reply, the
+/// count would follow the iterations Criterion chose, and so the machine).
+pub fn step_stream_word(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>, words: &mut u32) {
     let clock = cx.global_mut::<space_ui::clock::AnimationClock>();
     if !clock.is_paused() {
         clock.pause();
     }
     clock.step(std::time::Duration::from_secs_f64(1. / 120.));
-    let event = space_core::HostEvent::Session { session_id: BENCH_SESSION.into(), event: SessionEvent::AgentText { text: " and then".into() } };
-    app.host_events(vec![event], cx);
+    let session = |event| space_core::HostEvent::Session { session_id: BENCH_SESSION.into(), event };
+    let mut batch = Vec::new();
+    *words += 1;
+    if (*words).is_multiple_of(REPLY_WORDS) {
+        // A finished tool call: the words after it are a new reply, in the same turn.
+        batch.push(session(SessionEvent::ToolCall(ToolCallInfo {
+            id: format!("read-{words}"),
+            title: "Read src/lib.rs".into(),
+            kind: "read".into(),
+            status: ToolStatus::Completed,
+            output: String::new(),
+            locations: Vec::new(),
+            blocked: None,
+            held: None,
+            subagent: false,
+        })));
+    }
+    batch.push(session(SessionEvent::AgentText { text: " and then".into() }));
+    app.host_events(batch, cx);
 }
+
+/// The words in each streamed reply (see [`step_stream_word`]).
+pub const REPLY_WORDS: u32 = 64;
 
 /// One iteration: the sidebar redraws on its own, as a working thread's dots step does.
 pub fn step_sidebar_tick(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {
@@ -221,6 +245,28 @@ pub fn step_type(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Space
     input.update(cx, |s, cx| {
         let mut text = s.value().to_string();
         if text.len() >= 40 {
+            text.clear();
+        }
+        text.push('a');
+        s.set_value(text, window, cx);
+    });
+}
+
+/// Open thread search on `space` (its field focused), as ⌘F in the sidebar does.
+pub fn open_search(cx: &mut BenchAppContext, space: &BenchSpace) {
+    let entity = space.space.clone();
+    cx.update(|cx| {
+        let _ = space.window.update(cx, |_, window, cx| entity.update(cx, |app, cx| app.open_search(None, window, cx)));
+    });
+    settle(cx);
+}
+
+/// One iteration: a character typed into thread search (it starts over at 20 characters).
+pub fn step_search_type(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>) {
+    let Some(input) = app.search.as_ref().map(|s| s.input.clone()) else { return };
+    input.update(cx, |s, cx| {
+        let mut text = s.value().to_string();
+        if text.len() >= 20 {
             text.clear();
         }
         text.push('a');

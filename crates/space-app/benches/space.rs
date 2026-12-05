@@ -50,7 +50,8 @@ fn dots_step(cx: &mut BenchAppContext) {
 #[gpui::bench(fps = 120)]
 fn stream_long(cx: &mut BenchAppContext) {
     let space = bench::open(cx, &Fixture { items: 500, running: true, ..Default::default() });
-    let r = measure(cx, &space, bench::step_stream_word);
+    let mut words = 0;
+    let r = measure(cx, &space, move |app, window, cx| bench::step_stream_word(app, window, cx, &mut words));
     never("stream_long", "sidebar", r.sidebar);
 }
 
@@ -80,6 +81,15 @@ fn scroll(cx: &mut BenchAppContext) {
     never("scroll", "sidebar", r.sidebar);
 }
 
+/// A key typed into thread search, 2,000 threads in the sidebar.
+#[gpui::bench(fps = 120)]
+fn search_type(cx: &mut BenchAppContext) {
+    let space = bench::open(cx, &Fixture { threads: 2000, projects: 40, ..Default::default() });
+    bench::open_search(cx, &space);
+    let r = measure(cx, &space, bench::step_search_type);
+    never("search_type", "transcript", r.transcript);
+}
+
 /// A re-render with 2,000 threads in the sidebar across 40 projects.
 #[gpui::bench(fps = 120)]
 fn sidebar_2000(cx: &mut BenchAppContext) {
@@ -88,5 +98,5 @@ fn sidebar_2000(cx: &mut BenchAppContext) {
 }
 
 
-gpui::bench_group!(benches, idle, spinner, dots_step, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000);
+gpui::bench_group!(benches, idle, spinner, dots_step, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000, search_type);
 gpui::bench_main!(benches);

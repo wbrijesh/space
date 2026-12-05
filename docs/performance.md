@@ -134,14 +134,18 @@ measures the frames it asks for.
   changes Rust code, dependencies or the gate itself (about a minute). A regression stops the
   commit; an intended one is recorded with `just perf-baseline --accept-regression "why"` and
   committed with the change.
-- **Deterministic:** a scenario measures the same work every run (within about 0.2%). Anything
+- **Deterministic:** a scenario measures the same work every run (within about 1.5%). Anything
   timed follows the animation clock, and a scenario where that matters steps it (the stream steps
-  one 120 Hz frame per iteration), never the wall clock.
+  one 120 Hz frame per iteration), never the wall clock. Nothing grows with the iteration count
+  either (the streamed reply starts over every 64 words, after a tool call): Criterion picks the
+  count from timings. The gate and the baseline use the same settings, so they compare alike.
+- **Not in the gate:** `search_type` (a key in thread search, 2,000 threads) runs in
+  `just perf full`, which keeps the pre-commit gate under 90 s.
 - **Not measured:** icon rasterization (GPUI's benchmark app has no asset source).
 - **Invariants:** a scenario also fails if a part of the window renders that its change doesn't
   touch (`never(...)` in `space.rs`): an idle window renders nothing; a spinner frame never the
   transcript; a dot step never the transcript; a streamed word never the sidebar; a key never the transcript or the sidebar; a
-  scroll never the sidebar. They count renders (`bench::renders`), so they hold on any machine.
+  scroll never the sidebar; a key in thread search never the transcript. They count renders (`bench::renders`), so they hold on any machine.
 - **Settled first:** a fixture runs its frames and tasks for 300 ms after opening (markdown
   parses land), so nothing from opening is measured.
 - **Adding a scenario:** a `step_*` function in `bench.rs`, a `#[gpui::bench]` in `space.rs`, a

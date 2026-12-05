@@ -30,3 +30,7 @@ draw_p99_ms = 50.0
 
 [sidebar_2000]
 draw_p99_ms = 8.33
+
+[search_type]
+# A key in thread search, 2,000 threads: one 120 Hz frame.
+draw_p99_ms = 8.33
