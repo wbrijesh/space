@@ -1,7 +1,8 @@
-//! Searching saved threads (`host.search_threads`), by
+//! Searching saved threads (`host.search_threads`, and phones' `search`), by
 //! [`space_core::search`]. Each thread's text is read from the store the first time a search
 //! needs it, then kept current from its session events as they pass, and read again when its
-//! summary was saved after it was read (a rename, a turn written by another server). Nothing is
+//! summary was saved after it was read (a rename, a turn written by another server); writes
+//! waiting are flushed first, so a thread just used is found as it is. Nothing is
 //! kept on disk: the first search after a start reads every thread (tens of milliseconds for
 //! hundreds of threads).
 
@@ -12,6 +13,9 @@ use std::sync::Mutex;
 use space_core::protocol::service::ThreadMeta;
 use space_core::search::{Doc, Query, ThreadHit, matches};
 use space_core::{Host, SessionEvent, format};
+
+/// How long a search waits for what's waiting to be written.
+const FLUSH: std::time::Duration = std::time::Duration::from_millis(500);
 
 #[derive(Default)]
 pub(crate) struct Index {
@@ -45,6 +49,8 @@ impl Index {
         if query.is_empty() {
             return Ok(Vec::new());
         }
+        // What's waiting to be written goes first, so a thread just used is searched as it is.
+        host.flush_saves(FLUSH).await;
         let metas = host.list_threads().await?;
         for m in &metas {
             let fresh = self.docs.lock().unwrap().get(&m.id).is_some_and(|(read, _)| *read >= m.updated_ms);

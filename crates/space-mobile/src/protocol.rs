@@ -41,6 +41,9 @@ pub const UPDATE: &str = "update";
 pub const CONFIGURE: &str = "configure";
 /// `{}` → [`Vec<Project>`]: folders threads worked in, for a new thread.
 pub const PROJECTS: &str = "projects";
+/// [`SearchParams`] → [`SearchResults`]: the saved threads matching, as the Mac's thread search
+/// finds them (`space_core::search`).
+pub const SEARCH: &str = "search";
 /// `{}` → `null`: is the connection alive? (The app asks when it comes back to the front.)
 pub const PING: &str = "ping";
 /// [`UploadStart`] → [`UploadStarted`]: an attachment for a thread's next message, sent in chunks.
@@ -297,6 +300,45 @@ pub struct ThreadChanged {
 pub struct NewThreadParams {
     /// One of [`PROJECTS`]'s paths.
     pub project: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SearchParams {
+    pub query: String,
+    /// Done threads too.
+    pub done: bool,
+}
+
+/// The threads that matched, by project as the list groups them (a phone puts its pinned
+/// projects first), the inbox's before done ones in each.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SearchResults {
+    pub groups: Vec<SearchGroup>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SearchGroup {
+    pub path: String,
+    pub name: String,
+    pub parent: Option<String>,
+    pub threads: Vec<SearchRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SearchRow {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+    /// The line it matched in, when that isn't its title.
+    pub snippet: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -27,4 +27,4 @@ mod typescript;
 
 /// The version of [`protocol`] and [`view`]: what a build of the phone app is made for. Bumped
 /// with any change to what goes over the wire (the test in `src/typescript.rs` insists).
-pub const MOBILE_PROTOCOL: u32 = 4;
+pub const MOBILE_PROTOCOL: u32 = 5;

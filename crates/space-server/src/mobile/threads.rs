@@ -100,6 +100,7 @@ impl Hub {
             p::UPDATE => ok(self.update(args(params)?).await?),
             p::CONFIGURE => ok(self.configure(args(params)?).await?),
             p::PROJECTS => ok(self.projects().await),
+            p::SEARCH => ok(self.search(args(params)?).await?),
             p::PING => ok(()),
             p::APPLY_UPDATE => ok(self.apply_update(args(params)?)?),
             p::UPLOAD_START => {
@@ -246,6 +247,44 @@ impl Hub {
             }
         }
         list
+    }
+
+    /// The saved threads matching `query`, grouped as the list is, the inbox's before done ones
+    /// in each project.
+    async fn search(&self, params: p::SearchParams) -> Result<p::SearchResults, (i64, String)> {
+        let server = self.server().ok_or_else(|| cant("Space is quitting"))?;
+        let hits = server.search_threads(&params.query, params.done).await.map_err(|e| cant(format!("{e:#}")))?;
+        let metas = self.metas().await;
+        // An inbox thread sorts above every done one: its time with the top bit set.
+        const INBOX: u64 = 1 << 63;
+        let found: Vec<(&space_core::search::ThreadHit, &ThreadMeta, PathBuf)> = hits
+            .iter()
+            .filter_map(|h| metas.get(&h.thread_id).map(|m| (h, m, self.project_of(Path::new(&m.project)))))
+            .collect();
+        let items: Vec<sidebar::Item<String>> = found
+            .iter()
+            .map(|(h, m, project)| sidebar::Item {
+                key: h.thread_id.clone(),
+                pinned: false,
+                at_ms: if m.done_ms.is_some() { m.created_ms & !INBOX } else { INBOX | m.created_ms },
+                project,
+            })
+            .collect();
+        let home = format::dirs_home();
+        let mut results = p::SearchResults::default();
+        for row in sidebar::rows(&items, &sidebar::Layout { home: home.as_deref(), ..Default::default() }) {
+            match row {
+                sidebar::Row::Project(h) => results.groups.push(p::SearchGroup { path: h.root.display().to_string(), name: h.name, parent: h.parent, threads: Vec::new() }),
+                sidebar::Row::Thread { key, .. } => {
+                    let Some((hit, meta, _)) = found.iter().find(|(h, _, _)| h.thread_id == key) else { continue };
+                    if let Some(group) = results.groups.last_mut() {
+                        group.threads.push(p::SearchRow { id: key, title: meta.title.clone(), done: meta.done_ms.is_some(), snippet: hit.hit.snippet.clone() });
+                    }
+                }
+                sidebar::Row::PinnedHeader => {}
+            }
+        }
+        Ok(results)
     }
 
     /// The phone on `conn` has seen what `thread` said so far (it opened it, or left it).

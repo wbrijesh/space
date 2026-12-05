@@ -69,8 +69,8 @@ export function useProjectPrefs(host: string | undefined): ProjectPrefs {
 }
 
 /** The groups with the pinned ones first, in the order they were pinned; the rest as they came. */
-export function arrange(groups: P.ProjectGroup[], pinned: string[]): P.ProjectGroup[] {
-  const rank = (g: P.ProjectGroup) => {
+export function arrange<G extends { path: string }>(groups: G[], pinned: string[]): G[] {
+  const rank = (g: G) => {
     const i = pinned.indexOf(g.path);
     return i < 0 ? pinned.length : i;
   };

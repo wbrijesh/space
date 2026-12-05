@@ -1,6 +1,6 @@
 // Generated from crates/space-mobile by `just mobile-protocol`. Do not edit: change the Rust types.
 
-export const MOBILE_PROTOCOL = 4;
+export const MOBILE_PROTOCOL = 5;
 export const HELLO = "hello";
 export const PAIR = "pair";
 export const SIGN_IN = "signIn";
@@ -15,6 +15,7 @@ export const ANSWER = "answer";
 export const UPDATE = "update";
 export const CONFIGURE = "configure";
 export const PROJECTS = "projects";
+export const SEARCH = "search";
 export const PING = "ping";
 export const UPLOAD_START = "uploadStart";
 export const UPLOAD_CHUNK = "uploadChunk";
@@ -218,6 +219,27 @@ path: string,
  * With `~` for home.
  */
 label: string, name: string, };
+
+export type SearchParams = { query: string, 
+/**
+ * Done threads too.
+ */
+done: boolean, };
+
+/**
+ * The threads that matched, by project as the list groups them (a phone puts its pinned
+ * projects first), the inbox's before done ones in each.
+ */
+
+export type SearchResults = { groups: Array<SearchGroup>, };
+
+export type SearchGroup = { path: string, name: string, parent: string | null, threads: Array<SearchRow>, };
+
+export type SearchRow = { id: string, title: string, done: boolean, 
+/**
+ * The line it matched in, when that isn't its title.
+ */
+snippet: string | null, };
 
 export type SendParams = { threadId: string, 
 /**

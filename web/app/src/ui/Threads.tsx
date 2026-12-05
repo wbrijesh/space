@@ -3,11 +3,12 @@
 // Pin Project (a long press), and starts a new thread in it (its +). The title bar's + starts one
 // in any folder threads worked in.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type * as P from "../generated";
 import { macs } from "../macs";
 import { arrange, mostUrgent, toggleCollapsed, togglePinned, useProjectPrefs } from "../projects";
+import { type SearchState, setSearch, useSearchState } from "../search";
 import { store, useStore } from "../store";
 import { Icon, Spinner } from "./icons";
 import { ScrollArea } from "./ScrollArea";
@@ -28,6 +29,9 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
   const [projectMenu, setProjectMenu] = useState<P.ProjectGroup | null>(null);
   const host = s.mac?.host;
   const prefs = useProjectPrefs(host);
+  const search = useSearchState(host);
+  // The field gets the keyboard when search is opened here, not when the list comes back to it.
+  const [focusSearch, setFocusSearch] = useState(false);
   const newIn = async (path: string) => {
     const id = await store.newThread(path);
     if (id) onOpen(id);
@@ -58,6 +62,19 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
             <div className="truncate text-[12px] text-ink-3">{macName}</div>
           </button>
           <button
+            className={`flex h-10 w-10 items-center justify-center rounded-lg active:bg-surface disabled:opacity-40 ${search.open ? "bg-surface text-ink" : "text-ink-2"}`}
+            onClick={() => {
+              if (!host) return;
+              setFocusSearch(!search.open);
+              setSearch(host, { open: !search.open });
+            }}
+            disabled={!host}
+            aria-label="Search threads"
+            aria-pressed={search.open}
+          >
+            <Icon name="search" size={20} />
+          </button>
+          <button
             className="flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 active:bg-surface disabled:opacity-40"
             onClick={() => setNewOpen(true)}
             disabled={s.status.kind !== "live"}
@@ -67,6 +84,9 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
           </button>
         </div>
       </header>
+      {search.open && host ? (
+        <SearchView host={host} state={search} focus={focusSearch} onOpen={onOpen} />
+      ) : (
       <ScrollArea className="min-h-0 flex-1" contentClassName="pb-[env(safe-area-inset-bottom)]" onRefresh={() => store.pull()}>
         {!s.list && (
           <div className="flex justify-center py-16 text-ink-3">
@@ -93,6 +113,7 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
           </div>
         )}
       </ScrollArea>
+      )}
       {newOpen && (
         <NewThread
           onClose={() => setNewOpen(false)}
@@ -165,6 +186,87 @@ function useLongPress(onLong: () => void) {
       },
     },
   };
+}
+
+/** Thread search: the field and Include Done, then the threads that match by project (the phone's
+ * pinned projects first), each with the line it matched in. A result opens its thread; coming back,
+ * the search is still here. */
+function SearchView({ host, state, focus, onOpen }: { host: string; state: SearchState; focus: boolean; onOpen: (id: string) => void }) {
+  const prefs = useProjectPrefs(host);
+  const [results, setResults] = useState<P.SearchResults | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!state.query.trim()) {
+      setResults(null);
+      setBusy(false);
+      return;
+    }
+    let live = true;
+    setBusy(true);
+    const t = setTimeout(() => {
+      store
+        .search(state.query, state.done)
+        .then(
+          (r) => live && setResults(r),
+          () => live && setResults({ groups: [] }),
+        )
+        .finally(() => live && setBusy(false));
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [state.query, state.done]);
+  const groups = results ? arrange(results.groups, prefs.pinned) : [];
+  const hint = !state.query.trim() ? "Search titles, projects and what was said" : busy && !results ? "Searching…" : groups.length === 0 ? "No threads match" : null;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 px-3 pt-2">
+        <div className="flex h-10 items-center gap-2 rounded-lg bg-surface px-3">
+          <Icon name="search" size={16} className="text-ink-3" />
+          <input
+            className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-3"
+            placeholder="Search threads"
+            value={state.query}
+            autoFocus={focus}
+            enterKeyHint="search"
+            onChange={(e) => setSearch(host, { query: e.target.value })}
+          />
+          {state.query && (
+            <button className="text-ink-3" onClick={() => setSearch(host, { query: "" })} aria-label="Clear">
+              <Icon name="x" size={16} />
+            </button>
+          )}
+        </div>
+        <button className="flex h-10 w-full items-center px-1 text-left text-[13px] text-ink-2" role="switch" aria-checked={state.done} onClick={() => setSearch(host, { done: !state.done })}>
+          <span className="flex-1">Include Done</span>
+          <span className={`flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${state.done ? "bg-accent" : "bg-surface-2"}`}>
+            <span className={`h-4 w-4 rounded-full bg-ink transition-transform ${state.done ? "translate-x-4" : ""}`} />
+          </span>
+        </button>
+      </div>
+      <ScrollArea className="min-h-0 flex-1" contentClassName="pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto max-w-3xl px-2 pb-2">
+          {hint && <div className="px-3 py-4 text-[14px] text-ink-3">{hint}</div>}
+          {groups.map((g) => (
+            <div key={g.path}>
+              <div className="mt-3 flex min-h-8 items-center gap-1.5 px-3 text-[13px] font-medium text-ink-2">
+                <span className="shrink-0">{g.name}</span>
+                {g.parent && <span className="truncate font-normal text-ink-3">{g.parent}</span>}
+                {prefs.pinned.includes(g.path) && <Icon name="pin" size={14} className="ml-auto text-ink-3" />}
+              </div>
+              {g.threads.map((r) => (
+                <button key={r.id} className="flex min-h-11 w-full flex-col justify-center rounded-lg px-3 py-2 text-left active:bg-surface" onClick={() => onOpen(r.id)}>
+                  <div className={`w-full truncate text-[15.5px] ${r.done ? "text-ink-2" : ""}`}>{r.title}</div>
+                  {r.snippet && <div className="w-full truncate text-[12.5px] text-ink-3">{r.snippet}</div>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </ScrollArea>
+    </div>
+  );
 }
 
 /** A project's header and, unless it's collapsed, its threads. */

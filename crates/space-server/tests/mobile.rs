@@ -212,6 +212,13 @@ async fn a_phone_pairs_starts_a_thread_and_follows_its_turn() {
     // Listed again under its project.
     assert_eq!(list["inbox"][0]["threads"][0]["id"].as_str(), Some(id.as_str()));
 
+    // Found by search: by its new title, and by what the agent said (with the line it said it in).
+    let found = phone.call("search", json!({ "query": "harness", "done": false })).await.unwrap();
+    assert_eq!(found["groups"][0]["threads"][0]["id"].as_str(), Some(id.as_str()), "{found}");
+    let found = phone.call("search", json!({ "query": "it's a harness", "done": false })).await.unwrap();
+    assert_eq!(found["groups"][0]["threads"][0]["snippet"].as_str().map(|s| s.contains("It's a harness")), Some(true), "{found}");
+    assert!(phone.call("search", json!({ "query": "nowhere to be found", "done": false })).await.unwrap()["groups"].as_array().unwrap().is_empty());
+
     // Reconnecting: sign in with the token, and the thread reads the same.
     drop(phone);
     let mut phone = Phone::new(port).await;

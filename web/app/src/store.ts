@@ -253,6 +253,11 @@ class Store {
     return this.call<P.Project[]>(P.PROJECTS, {});
   }
 
+  /** The saved threads matching `query` (done ones too with `done`), as the Mac's search finds them. */
+  search(query: string, done: boolean): Promise<P.SearchResults> {
+    return this.call<P.SearchResults>(P.SEARCH, { query, done } satisfies P.SearchParams);
+  }
+
   /** Requests as the attachments code makes them. */
   readonly caller = { call: <T>(method: string, params: unknown) => this.call<T>(method, params) };
 
