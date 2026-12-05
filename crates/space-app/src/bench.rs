@@ -184,7 +184,17 @@ const BENCH_SESSION: &str = "bench-session";
 
 /// One iteration: the agent streams a word into the selected thread's reply, through the event
 /// pump's own path (`SpaceApp::host_events`).
+///
+/// The animation clock is paused and steps one 120 Hz frame per iteration, so the stream reveal
+/// shows the same text each run, whatever the machine's speed (it would otherwise follow the wall
+/// clock, and the instruction count with it). Changed in place: `AnimationClock::update` would
+/// redraw every window.
 pub fn step_stream_word(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {
+    let clock = cx.global_mut::<space_ui::clock::AnimationClock>();
+    if !clock.is_paused() {
+        clock.pause();
+    }
+    clock.step(std::time::Duration::from_secs_f64(1. / 120.));
     let event = space_core::HostEvent::Session { session_id: BENCH_SESSION.into(), event: SessionEvent::AgentText { text: " and then".into() } };
     app.host_events(vec![event], cx);
 }

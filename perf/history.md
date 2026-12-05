@@ -48,3 +48,10 @@ per iteration before → after, and the frame's draw p99 on the machine it was r
 | 2026-12-05 | b42760a | switch_thread | 423.4 M → 290.2 M (-31.4%) | 33.08 ms |
 | 2026-12-05 | b42760a | scroll | 10.0 M → 12.0 M (+19.6%) | 4.69 ms · accepted: scroll: the step now scrolls as the wheel does (the list moves, the transcript region is notified); it used to hold the view above the bottom and notify the whole app |
 | 2026-12-05 | b42760a | sidebar_2000 | 37.1 M → 36.3 M (-2.1%) | 7.32 ms |
+| 2026-12-06 | 4e5d590 | idle | 1.6 K → 1.6 K (-0.1%) | — |
+| 2026-12-06 | 4e5d590 | spinner | 5.7 K → 5.7 K (+0.0%) | 0.45 ms |
+| 2026-12-06 | 4e5d590 | stream_long | 16.2 M → 30.0 M (+85.7%) | 2.43 ms · accepted: stream_long: the clock now steps one 120 Hz frame per iteration (deterministic); it followed the wall clock, which revealed less text per frame and varied by about 5% between runs |
+| 2026-12-06 | 4e5d590 | type_in_composer | 5.5 M → 5.5 M (-0.0%) | 0.95 ms |
+| 2026-12-06 | 4e5d590 | switch_thread | 290.2 M → 290.4 M (+0.0%) | 31.95 ms |
+| 2026-12-06 | 4e5d590 | scroll | 12.0 M → 12.0 M (-0.0%) | 4.91 ms |
+| 2026-12-06 | 4e5d590 | sidebar_2000 | 36.3 M → 36.3 M (-0.0%) | 7.38 ms |

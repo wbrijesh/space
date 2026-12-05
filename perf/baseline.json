@@ -1,78 +1,78 @@
 {
-  "commit": "b42760a",
+  "commit": "4e5d590",
   "machine": "Apple M5 Pro",
   "scenarios": {
     "idle": {
-      "instructions": 1614.0,
+      "instructions": 1613.0,
       "allocations": 1.0,
       "bytes": 24.007,
-      "iteration_ms": 7.218699999999999e-05
+      "iteration_ms": 7.027099999999999e-05
     },
     "spinner": {
-      "instructions": 5656.0,
+      "instructions": 5657.0,
       "allocations": 4.0,
       "bytes": 264.192,
-      "draw_p50_ms": 0.497,
-      "draw_p99_ms": 0.497,
-      "draw_max_ms": 0.497,
+      "draw_p50_ms": 0.451,
+      "draw_p99_ms": 0.451,
+      "draw_max_ms": 0.451,
       "frames": 1,
       "invalidations": 2.0,
-      "iteration_ms": 0.00024675
+      "iteration_ms": 0.00025045
     },
     "stream_long": {
-      "instructions": 16171000.0,
-      "allocations": 3558.0,
-      "bytes": 1521000.0,
-      "draw_p50_ms": 0.423,
-      "draw_p99_ms": 3.025,
-      "draw_max_ms": 3.211,
-      "frames": 1611,
-      "invalidations": 2.57,
-      "iteration_ms": 1.5237
+      "instructions": 30037000.0,
+      "allocations": 5556.0,
+      "bytes": 2593000.0,
+      "draw_p50_ms": 0.429,
+      "draw_p99_ms": 2.429,
+      "draw_max_ms": 2.636,
+      "frames": 1900,
+      "invalidations": 1.96,
+      "iteration_ms": 2.1001
     },
     "type_in_composer": {
-      "instructions": 5467000.0,
+      "instructions": 5466000.0,
       "allocations": 1034.0,
-      "bytes": 229636.0,
-      "draw_p50_ms": 0.253,
-      "draw_p99_ms": 0.893,
-      "draw_max_ms": 1.773,
+      "bytes": 229621.0,
+      "draw_p50_ms": 0.249,
+      "draw_p99_ms": 0.955,
+      "draw_max_ms": 1.946,
       "frames": 3388,
       "invalidations": 3.0,
-      "iteration_ms": 0.38919
+      "iteration_ms": 0.37955
     },
     "switch_thread": {
-      "instructions": 290238000.0,
-      "allocations": 94512.0,
-      "bytes": 82330000.0,
-      "draw_p50_ms": 15.606,
-      "draw_p99_ms": 33.079,
-      "draw_max_ms": 33.227,
+      "instructions": 290369000.0,
+      "allocations": 94511.0,
+      "bytes": 82329000.0,
+      "draw_p50_ms": 15.442,
+      "draw_p99_ms": 31.949,
+      "draw_max_ms": 32.375,
       "frames": 126,
       "invalidations": 4.78,
-      "iteration_ms": 20.749
+      "iteration_ms": 20.558
     },
     "scroll": {
-      "instructions": 11968000.0,
+      "instructions": 11964000.0,
       "allocations": 2676.0,
       "bytes": 1350000.0,
-      "draw_p50_ms": 0.554,
-      "draw_p99_ms": 4.686,
-      "draw_max_ms": 6.427,
+      "draw_p50_ms": 0.556,
+      "draw_p99_ms": 4.907,
+      "draw_max_ms": 5.829,
       "frames": 1758,
       "invalidations": 3.65,
-      "iteration_ms": 0.81459
+      "iteration_ms": 0.82917
     },
     "sidebar_2000": {
-      "instructions": 36298000.0,
+      "instructions": 36285000.0,
       "allocations": 3279.0,
       "bytes": 1810000.0,
-      "draw_p50_ms": 1.615,
-      "draw_p99_ms": 7.32,
-      "draw_max_ms": 7.692,
+      "draw_p50_ms": 1.639,
+      "draw_p99_ms": 7.385,
+      "draw_max_ms": 7.643,
       "frames": 567,
       "invalidations": 4.0,
-      "iteration_ms": 1.9077
+      "iteration_ms": 1.9032
     }
   }
 }
