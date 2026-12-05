@@ -104,6 +104,24 @@ For every change that touches UI or the event path:
 |---|---|
 | `just build` | Prints how long the Rust build took (`build-rust: 11 s (incremental)`) and keeps it in `target/perf/build-times.jsonl`; warns when an incremental build passes 120 s |
 | `just build-times` | The last builds' times (and the pre-commit hook's stages) |
+| `just perf` | The quick set of window benchmarks (~75 s) compared with `perf/baseline.json`: per scenario the time per iteration, the frame's draw p99, foreground instructions and allocations, and the budget verdict (`perf/budgets.toml`). Fails if a scenario needs more than 2% more instructions than the baseline |
+| `just perf full` / `just perf <scenario>…` | Every scenario with more samples / just those |
+| `just perf-baseline` | Records the current numbers as the baseline and adds them to `perf/history.md`; refuses a regression unless `--accept-regression "why"` |
+
+### The benchmarks
+
+`crates/space-app/benches/space.rs` opens **Space's real window** offscreen on GPUI's benchmark
+platform (`#[gpui::bench]`, Criterion), drawn through the real Metal renderer with the real text
+system. Fixtures (`crates/space-app/src/bench.rs`) build threads by applying session events
+directly, as the event pump does, so every run draws the same thing; there's no agent or server.
+Each iteration makes one change (a streamed word, a key, a scroll step, a thread switch) and
+measures the frames it asks for.
+
+- **Instructions are the gate:** foreground instructions per iteration don't depend on load or
+  heat, so a change past 2% is real. Wall times are for the budgets, on this machine.
+- **Not measured:** icon rasterization (GPUI's benchmark app has no asset source).
+- **Adding a scenario:** a `step_*` function in `bench.rs`, a `#[gpui::bench]` in `space.rs`, a
+  budget in `perf/budgets.toml`, then `just perf-baseline`.
 
 ### The build that's measured
 

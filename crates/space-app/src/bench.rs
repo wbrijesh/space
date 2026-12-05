@@ -1,0 +1,279 @@
+//! Benchmark fixtures (`benches/`): Space's real window, offscreen, on GPUI's benchmark platform.
+//!
+//! The window is the one Space opens (`app::open_main_window`), with the app's setup
+//! (`app::init`), drawn through the real Metal renderer and shaped with the real text system. It
+//! runs on a private host with no plugins (no agent, no store): threads are built by applying
+//! session events directly, as the event pump would, so every run draws exactly the same thing.
+//! Icons don't load (GPUI's benchmark app has no asset source), so their rasterization isn't
+//! measured; text, layout and everything else is.
+//!
+//! Each `step_*` function is one iteration of a scenario: it changes what a user or the agent
+//! would, and notifies as the app does. `gpui::BenchAppContext::bench_renderer` then delivers the
+//! frames that change asks for and measures them.
+
+use std::path::PathBuf;
+
+use gpui::*;
+use space_core::session::{ToolCallInfo, ToolStatus};
+use space_core::{DiscoveryOptions, HostOptions, SessionEvent};
+
+pub use crate::app::SpaceApp;
+use crate::app::Options;
+
+/// Every benchmark window is this size, so frames are comparable.
+pub const WINDOW: Size<Pixels> = Size { width: px(1440.), height: px(900.) };
+
+/// What a benchmark window shows.
+#[derive(Debug, Clone)]
+pub struct Fixture {
+    /// Threads in the sidebar (each with a short transcript), across `projects` folders.
+    pub threads: usize,
+    pub projects: usize,
+    /// Transcript items in the selected thread (user messages, replies, thoughts, tool calls).
+    pub items: usize,
+    /// The selected thread is working (a turn running: spinner, streaming).
+    pub running: bool,
+}
+
+impl Default for Fixture {
+    fn default() -> Self {
+        Fixture { threads: 30, projects: 4, items: 40, running: false }
+    }
+}
+
+/// Space's window in a benchmark, and what keeps its host alive.
+pub struct BenchSpace {
+    pub space: Entity<SpaceApp>,
+    pub window: AnyWindowHandle,
+    /// Thread keys: the selected one (with `Fixture::items`) and another as big, to switch to.
+    pub selected: u64,
+    pub other: u64,
+    _runtime: tokio::runtime::Runtime,
+    dir: PathBuf,
+}
+
+impl Drop for BenchSpace {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Open Space's window on `cx` showing `fixture`, settled (nothing pending).
+pub fn open(cx: &mut BenchAppContext, fixture: &Fixture) -> BenchSpace {
+    let dir = std::env::temp_dir().join(format!("space-bench-{}", std::process::id()));
+    let projects: Vec<PathBuf> = (0..fixture.projects.max(1)).map(|i| dir.join(format!("project-{i:02}"))).collect();
+    for p in &projects {
+        std::fs::create_dir_all(p).expect("making a fixture folder");
+    }
+    // The host: private, no plugins, nothing kept on disk.
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("space-bench").enable_all().build().expect("a runtime");
+    let mut host_options = HostOptions::for_project(&projects[0]);
+    host_options.discovery = DiscoveryOptions { bundled_roots: Vec::new(), user_root: None, project_root: None };
+    host_options.space_dir = None;
+    let (core, core_events) = space_core::Host::new(runtime.handle().clone(), host_options);
+    let (host, events) = runtime.block_on(space_client::start_private(core, core_events)).expect("a private host");
+    let options = Options {
+        project_dir: projects[0].clone(),
+        last_folder: false,
+        agent: None,
+        seed: Vec::new(),
+        select: None,
+        notify: false,
+        settings_path: None,
+        open_settings: false,
+        open_trajectory: false,
+        open_terminal: false,
+        open_files: false,
+        open_changes: false,
+    };
+    let (_clicks_tx, clicks) = futures::channel::mpsc::unbounded();
+    let (window, space) = cx.update(|cx| {
+        crate::app::init(cx);
+        let window_options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: WINDOW })),
+            titlebar: Some(TitlebarOptions { title: Some("Space".into()), appears_transparent: true, traffic_light_position: Some(point(px(13.), px(11.))) }),
+            app_owns_titlebar_drag: true,
+            ..Default::default()
+        };
+        let (window, space) = crate::app::open_main_window(window_options, host, events, options, clicks, cx);
+        // Active, so frames aren't held to the inactive-window rate.
+        let _ = window.update(cx, |_, window, _| window.activate_window());
+        (window, space)
+    });
+    cx.run_until_idle();
+
+    let (selected, other) = cx.update(|cx| {
+        window
+            .update(cx, |_, window, cx| {
+                space.update(cx, |app, cx| {
+                    let mut rng = Lcg(0x5eed);
+                    for i in 0..fixture.threads {
+                        let key = app.add_thread(projects[i % projects.len()].clone());
+                        for e in transcript(&mut rng, 6, i) {
+                            apply(app, key, &e);
+                        }
+                    }
+                    let other = app.add_thread(projects[0].clone());
+                    for e in transcript(&mut rng, fixture.items, 9_000) {
+                        apply(app, other, &e);
+                    }
+                    let selected = app.add_thread(projects[0].clone());
+                    for e in transcript(&mut rng, fixture.items, 9_001) {
+                        apply(app, selected, &e);
+                    }
+                    if fixture.running {
+                        apply(app, selected, &SessionEvent::UserMessage { text: "Keep going.".into(), quote: None, attachments: Vec::new(), images: Vec::new(), texts: Vec::new(), at_ms: None, id: None, steered: false });
+                        apply(app, selected, &SessionEvent::TurnStarted);
+                        apply(app, selected, &SessionEvent::AgentText { text: "Working on it".into() });
+                    }
+                    app.select_thread(selected, window, cx);
+                    cx.notify();
+                    (selected, other)
+                })
+            })
+            .expect("the benchmark window is open")
+    });
+    cx.run_until_idle();
+    BenchSpace { space, window, selected, other, _runtime: runtime, dir }
+}
+
+/// A session event into thread `key`, as the event pump applies it.
+fn apply(app: &mut SpaceApp, key: u64, event: &SessionEvent) {
+    if let Some(thread) = app.thread_mut(key) {
+        thread.apply(event);
+        if matches!(event, SessionEvent::UserMessage { .. }) && thread.last_sent_ms == 0 {
+            thread.last_sent_ms = crate::app::now_ms();
+        }
+    }
+}
+
+/// One iteration: the agent streams a word into the selected thread's reply.
+pub fn step_stream_word(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {
+    let Some(key) = app.selected else { return };
+    apply(app, key, &SessionEvent::AgentText { text: " and then".into() });
+    cx.notify();
+}
+
+/// One iteration: nothing changes; the frames that run anyway (animation) are measured.
+pub fn step_nothing(_: &mut SpaceApp, _: &mut Window, _: &mut Context<SpaceApp>) {}
+
+/// One iteration: a full re-render of an unchanged window.
+pub fn step_refresh(_: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {
+    cx.notify();
+}
+
+/// One iteration: a character typed into the composer.
+pub fn step_type(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>) {
+    let input = app.input.clone();
+    input.update(cx, |s, cx| {
+        let mut text = s.value().to_string();
+        if text.len() > 200 {
+            text.clear();
+        }
+        text.push('a');
+        s.set_value(text, window, cx);
+    });
+}
+
+/// One iteration: switch between the two big threads.
+pub fn step_switch(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>, bench: (u64, u64)) {
+    let next = if app.selected == Some(bench.0) { bench.1 } else { bench.0 };
+    app.select_thread(next, window, cx);
+}
+
+/// One iteration: scroll the transcript up a step, back to the bottom every 20.
+pub fn step_scroll(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>, turn: &mut u32) {
+    *turn += 1;
+    if (*turn).is_multiple_of(20) {
+        app.transcript_scroll.jump_to_bottom();
+    } else {
+        app.transcript_scroll.scroll_up_from_bottom(px(60. * (*turn % 20) as f32));
+    }
+    cx.notify();
+}
+
+/// A transcript of `items` items, the same for the same `rng` and `salt`: user messages, then
+/// replies with markdown (paragraphs, lists, code), thoughts and tool calls, as real turns look.
+fn transcript(rng: &mut Lcg, items: usize, salt: usize) -> Vec<SessionEvent> {
+    let mut events = Vec::new();
+    let mut made = 0;
+    let mut turn = 0;
+    while made < items {
+        turn += 1;
+        events.push(SessionEvent::UserMessage {
+            text: format!("Turn {turn} of thread {salt}: {}", sentence(rng, 14)),
+            quote: None,
+            attachments: Vec::new(),
+            images: Vec::new(),
+            texts: Vec::new(),
+            at_ms: None,
+            id: Some(format!("m{salt}-{turn}")),
+            steered: false,
+        });
+        events.push(SessionEvent::TurnStarted);
+        made += 1;
+        if made < items {
+            events.push(SessionEvent::AgentThought { text: sentence(rng, 30) });
+            made += 1;
+        }
+        if made < items {
+            let id = format!("t{salt}-{turn}");
+            events.push(SessionEvent::ToolCall(ToolCallInfo {
+                id: id.clone(),
+                title: format!("bash: cargo test -p crate{}", rng.next() % 9),
+                kind: "execute".into(),
+                status: ToolStatus::Completed,
+                output: (0..8).map(|_| sentence(rng, 9)).collect::<Vec<_>>().join("\n"),
+                locations: Vec::new(),
+                blocked: None,
+                held: None,
+                subagent: false,
+            }));
+            made += 1;
+        }
+        if made < items {
+            events.push(SessionEvent::AgentText { text: reply(rng) });
+            made += 1;
+        }
+        events.push(SessionEvent::turn_ended("end_turn"));
+    }
+    events
+}
+
+fn reply(rng: &mut Lcg) -> String {
+    let mut text = String::new();
+    for _ in 0..2 {
+        text.push_str(&sentence(rng, 40));
+        text.push_str("\n\n");
+    }
+    for i in 0..4 {
+        text.push_str(&format!("{}. **{}** {}\n", i + 1, word(rng), sentence(rng, 12)));
+    }
+    text.push_str("\n```rust\nfn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {\n    div().size_full().child(self.title.clone())\n}\n```\n\n");
+    text.push_str(&sentence(rng, 25));
+    text
+}
+
+fn sentence(rng: &mut Lcg, words: usize) -> String {
+    let mut s: String = (0..words).map(|_| word(rng)).collect::<Vec<_>>().join(" ");
+    s.push('.');
+    s
+}
+
+fn word(rng: &mut Lcg) -> &'static str {
+    const WORDS: &[&str] = &[
+        "the", "thread", "renders", "layout", "frame", "agent", "streams", "a", "reply", "with", "markdown", "and", "code", "blocks", "while", "sidebar",
+        "lists", "projects", "window", "budget", "text", "shapes", "glyphs", "into", "lines", "server", "keeps", "sessions", "open", "tool", "calls", "run",
+    ];
+    WORDS[(rng.next() % WORDS.len() as u64) as usize]
+}
+
+/// A tiny deterministic generator (no `rand` dependency): the same seed, the same fixture.
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 >> 33
+    }
+}

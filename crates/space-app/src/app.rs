@@ -132,13 +132,20 @@ fn current_key_down_is_repeat() -> bool {
 
 pub fn run(host: Host, events: EventReceiver, launch: Launch) {
     gpui::application().with_assets(SpaceAssets).run(move |cx: &mut App| {
-        gpui::init(cx);
-        space_ui::init(cx);
+        init(cx);
         // Images in replies that come from the web (https only; see `reply_image_source`).
         match reqwest_client::ReqwestClient::user_agent(&format!("Space/{}", env!("CARGO_PKG_VERSION"))) {
             Ok(client) => cx.set_http_client(std::sync::Arc::new(client)),
             Err(e) => tracing::warn!("no HTTP client for images: {e:#}"),
         }
+        launch_app(host, events, launch, cx);
+    });
+}
+
+/// What every Space app sets up before a window: GPUI and Space's UI, key bindings.
+pub(crate) fn init(cx: &mut App) {
+        gpui::init(cx);
+        space_ui::init(cx);
         #[cfg(feature = "dev")]
         crate::dev::init(cx);
         cx.bind_keys([
@@ -256,6 +263,10 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
         ]);
         ignore_held_shortcuts(cx);
         crate::native_edit::init();
+}
+
+/// The menus, the main window (or the gallery), and quitting with the last window.
+fn launch_app(host: Host, events: EventReceiver, launch: Launch, cx: &mut App) {
         #[allow(unused_mut)]
         let mut menus = vec![
             Menu {
@@ -380,10 +391,7 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
             window_min_size: Some(size(px(760.), px(520.))),
             ..Default::default()
         };
-        let (handle, space) = gpui::open_window(window_options, cx, |window, cx| {
-            cx.new(|cx| SpaceApp::new(host, events, options, clicks, window, cx))
-        })
-        .expect("failed to open window");
+        let (handle, space) = open_main_window(window_options, host, events, options, clicks, cx);
         // ⌘Q with another window in front (the gallery) or none: ask in the main window.
         let space = space.downgrade();
         cx.on_action(move |_: &Quit, cx| {
@@ -395,7 +403,19 @@ pub fn run(host: Host, events: EventReceiver, launch: Launch) {
         #[cfg(feature = "dev")]
         devscript::spawn_from_env(handle, cx);
         let _ = handle;
-    });
+}
+
+/// Space's window, on `host`. `clicks`: the notifications clicked (a thread's key each).
+pub(crate) fn open_main_window(
+    window_options: WindowOptions,
+    host: Host,
+    events: EventReceiver,
+    options: Options,
+    clicks: futures::channel::mpsc::UnboundedReceiver<u64>,
+    cx: &mut App,
+) -> (AnyWindowHandle, Entity<SpaceApp>) {
+    gpui::open_window(window_options, cx, |window, cx| cx.new(|cx| SpaceApp::new(host, events, options, clicks, window, cx)))
+        .expect("failed to open window")
 }
 
 pub struct SpaceApp {

@@ -93,6 +93,16 @@ build-ts:
     rm -f .*.bun-build
     codesign --force --sign - target/debug/space-ts
 
+# Space's window benchmarks (offscreen, the real window): the quick set, or `full`, or named
+# scenarios, compared with perf/baseline.json; fails past 2% more instructions (docs/performance.md)
+perf *args: build
+    @python3 scripts/perf.py {{args}}
+
+# Record the current benchmark numbers as the baseline (refuses a regression unless
+# `--accept-regression "why"`), and add them to perf/history.md
+perf-baseline *args: build
+    @python3 scripts/perf.py --save {{args}}
+
 # How long builds have taken lately (target/perf/build-times.jsonl; `just build` prints each one)
 build-times n="20":
     @tail -n {{n}} target/perf/build-times.jsonl 2>/dev/null | sed -E 's/.*"when":"([^"]*)".*"label":"([^"]*)".*"kind":"([^"]*)".*"secs":([0-9]+).*"commit":"([^"]*)".*/\1  \5  \2 \3: \4 s/' || echo "no builds recorded yet"

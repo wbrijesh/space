@@ -1,0 +1,24 @@
+# Frame budgets per benchmark scenario (crates/space-app/benches/space.rs), on the reference
+# machine, judged by `just perf` (docs/performance.md). They only ever get tighter.
+#
+# draw_p99_ms: the 99th percentile of drawing one frame. 8.33 ms is one frame at 120 Hz.
+
+[spinner]
+# A spinner rotates on the GPU: frames present without drawing anything.
+draw_p99_ms = 0.5
+
+[stream_long]
+draw_p99_ms = 8.33
+
+[type_in_composer]
+draw_p99_ms = 8.33
+
+[scroll]
+draw_p99_ms = 8.33
+
+[switch_thread]
+# Opening a 500-item thread, to its first full frame.
+draw_p99_ms = 50.0
+
+[sidebar_2000]
+draw_p99_ms = 8.33

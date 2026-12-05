@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "space_app"
+path = "src/lib.rs"
+
 [[bin]]
 # Capitalized: macOS names an unbundled app after its executable (menu bar, Dock).
 name = "Space"
@@ -14,9 +18,14 @@ path = "src/main.rs"
 # Dev tooling: component gallery (⌥⌘G, --gallery), scenarios (--scenario), animation-clock
 # controls, input scripts. On by default; ship with `--no-default-features` (`just release`).
 default = ["dev"]
-dev = ["space-ui/dev", "dep:schemars"]
+# Dev builds (`just build`) also carry GPUI's benchmark support, so the app, its tests and its
+# benchmarks (`benches/`, `just perf`) share one build of GPUI rather than two.
+dev = ["space-ui/dev", "dep:schemars", "dep:gpui-bench"]
 
 [dependencies]
+# GPUI's benchmark platform (offscreen windows, the headless Metal renderer, frame and allocation
+# metrics); dev builds only. Same version as gpui-kit's `gpui`, so one copy.
+gpui-bench = { package = "gpui-pre-platform", version = "=0.3.11", features = ["bench-support"], optional = true }
 space-media.workspace = true
 # QR codes for pairing a phone (Settings ▸ Mobile).
 qrcodegen = "1.8"
@@ -59,4 +68,11 @@ objc2-user-notifications = { version = "0.3", features = [
 ] }
 
 [dev-dependencies]
+criterion = { version = "0.8.2", default-features = false }
 tempfile.workspace = true
+
+# `just perf`: Space's real window, offscreen, under the scenarios in benches/space.rs.
+[[bench]]
+name = "space"
+harness = false
+required-features = ["dev"]
