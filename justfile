@@ -84,12 +84,14 @@ build-rust:
 
 # Every bundled TypeScript plugin runs from one Bun executable, next to the Rust plugins. Bun writes
 # a temporary executable to the current folder (and leaves it there if the build fails), so it runs
-# from target/, which `just clean` empties.
+# from target/, which `just clean` empties. Bun's own ad-hoc signature doesn't pass macOS 27.2.1's
+# check (the kernel kills the executable on launch), so it's signed again here.
 build-ts:
     bun install
     mkdir -p target/debug
     cd target && bun build --compile ../plugins/space-ts.ts --outfile debug/space-ts
     rm -f .*.bun-build
+    codesign --force --sign - target/debug/space-ts
 
 # Free disk space: build output, Bun's leftover temporary files, and records of removed worktrees
 clean:
@@ -115,6 +117,7 @@ release:
     mkdir -p target/release
     cd target && bun build --compile --minify ../plugins/space-ts.ts --outfile release/space-ts
     rm -f .*.bun-build
+    codesign --force --sign - target/release/space-ts
     scripts/bundle.sh release
 
 # Copy the release app to ~/Applications, where Spotlight and Launchpad find it. It has the same
