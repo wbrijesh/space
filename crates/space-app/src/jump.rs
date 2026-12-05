@@ -1,7 +1,8 @@
 //! Jumping to threads from the keyboard.
 //!
-//! Holding ⌘ numbers the sidebar rows in view, from the top of what's shown (1, 2, … 10, 11 …:
-//! scrolling renumbers them). Typing a number while ⌘ is held picks a row, and letting go of ⌘
+//! Holding ⌘ numbers the thread rows in view, from the top of what's shown (1, 2, … 10, 11 …:
+//! scrolling renumbers them). Headers aren't numbered; a pinned thread, listed under Pinned and
+//! under its project, has a number in each place. Typing a number while ⌘ is held picks a row, and letting go of ⌘
 //! goes to it, so two digits work (⌘ held, 1, 2, release: row 12). That works at once, but the
 //! numbers only show once ⌘ has been held for [`NUMBERS_AFTER`]: a quick ⌘ shortcut, or ⌘ and a
 //! number you know, doesn't flash them. Rows the digits typed so far
@@ -14,6 +15,7 @@ use std::time::Duration;
 use gpui::*;
 
 use crate::app::SpaceApp;
+use crate::pin::SidebarRow;
 
 /// How long ⌘ alone is held before the sidebar shows the rows' numbers. Someone who knows the
 /// number has typed it well before this; holding ⌘ this long means looking for them.
@@ -72,18 +74,18 @@ impl SpaceApp {
         .detach();
     }
 
-    /// While ⌘ alone has been held a while (and the sidebar is open): each listed row's number,
-    /// if it has one, and whether the digits typed so far lead to it.
-    pub(crate) fn row_shortcuts(&self) -> Vec<Option<(SharedString, bool)>> {
-        let count = self.listed_threads().len();
+    /// While ⌘ alone has been held a while (and the sidebar is open): each sidebar row's number
+    /// (`rows` as [`SpaceApp::sidebar_rows`]), if it has one, and whether the digits typed so far
+    /// lead to it.
+    pub(crate) fn row_shortcuts(&self, rows: &[SidebarRow]) -> Vec<Option<(SharedString, bool)>> {
         if !self.cmd_numbers || self.cmd_other || !self.sidebar_open {
-            return vec![None; count];
+            return vec![None; rows.len()];
         }
-        let view = self.rows_in_view(count);
-        (0..count)
+        let numbered = numbered_rows(rows, self.rows_in_view(rows.len()));
+        (0..rows.len())
             .map(|ix| {
-                view.contains(&ix).then(|| {
-                    let number = (ix - view.start + 1).to_string();
+                numbered.iter().position(|r| *r == ix).map(|n| {
+                    let number = (n + 1).to_string();
                     let matches = number.starts_with(&self.cmd_digits);
                     (number.into(), matches)
                 })
@@ -94,7 +96,7 @@ impl SpaceApp {
     /// A key went down with ⌘ held: a digit adds to the number (two at most: a third starts
     /// over); anything else is a shortcut, which forgets it. `true`: the digit was taken.
     pub(crate) fn cmd_key(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) -> bool {
-        if is_number_key(keystroke) && !self.cmd_other && self.sidebar_open && !self.listed_threads().is_empty() {
+        if is_number_key(keystroke) && !self.cmd_other && self.sidebar_open && self.sidebar_rows().iter().any(|r| matches!(r, SidebarRow::Thread { .. })) {
             if self.cmd_digits.len() >= 2 {
                 self.cmd_digits.clear();
             }
@@ -113,22 +115,22 @@ impl SpaceApp {
     pub(crate) fn cmd_released(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let digits = std::mem::take(&mut self.cmd_digits);
         let Ok(n) = digits.parse::<usize>() else { return };
-        let listed = self.listed_threads();
-        let view = self.rows_in_view(listed.len());
-        if n == 0 || n > view.len() {
-            return;
-        }
-        let key = listed[view.start + n - 1];
+        let rows = self.sidebar_rows();
+        let numbered = numbered_rows(&rows, self.rows_in_view(rows.len()));
+        let Some(SidebarRow::Thread { key, .. }) = n.checked_sub(1).and_then(|n| numbered.get(n)).map(|ix| &rows[*ix]) else { return };
+        let key = *key;
         self.select_thread(key, window, cx);
     }
 
     /// ⌘⌥↓ (`delta` 1) / ⌘⌥↑ (-1): the next or previous thread in the sidebar, the open ones
-    /// then the done ones (as listed under Done). Past the last open thread, ↓ goes on into Done,
+    /// (each once, as first listed; not those in collapsed projects) then the done ones (as
+    /// listed under Done). Past the last open thread, ↓ goes on into Done,
     /// expanding it, and opens its first thread to read; from a done thread it steps through
     /// Done, and ↑ from the first goes back to the open ones. From a new thread (not listed), ↓
     /// goes to the first.
     pub(crate) fn step_thread(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         let listed = self.listed_threads();
+        let row_count = self.sidebar_rows().len();
         let done: Vec<String> = self.done_sections().into_iter().map(|(m, _)| m.id.clone()).collect();
         let at = if self.show_settings {
             None
@@ -145,8 +147,11 @@ impl SpaceApp {
         };
         let Some(ix) = next else { return };
         if let Some(key) = listed.get(ix) {
-            self.select_thread(*key, window, cx);
-            self.sidebar_scroll.scroll_to_item(ix);
+            let key = *key;
+            self.select_thread(key, window, cx);
+            if let Some(row) = self.row_of(key) {
+                self.sidebar_scroll.scroll_to_item(row);
+            }
         } else {
             let ix = ix - listed.len();
             if !self.done_open {
@@ -154,7 +159,12 @@ impl SpaceApp {
             }
             self.view_done_thread(&done[ix], window, cx);
             // After Done's header.
-            self.sidebar_scroll.scroll_to_item(space_ui::components::shell::sidebar_bottom_item(listed.len(), 1 + ix));
+            self.sidebar_scroll.scroll_to_item(space_ui::components::shell::sidebar_bottom_item(row_count, 1 + ix));
         }
     }
+}
+
+/// The thread rows among `view` (row indices), top to bottom: what ⌘-numbers count.
+fn numbered_rows(rows: &[SidebarRow], view: Range<usize>) -> Vec<usize> {
+    view.filter(|ix| matches!(rows.get(*ix), Some(SidebarRow::Thread { .. }))).collect()
 }

@@ -57,13 +57,51 @@ pub fn abbreviate_home(path: &Path) -> String {
     path.display().to_string()
 }
 
-fn dirs_home() -> Option<PathBuf> {
+pub fn dirs_home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
 /// Last path component (the project name).
 pub fn dir_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// The project a folder is part of: the nearest git repository at or above it, or the folder
+/// itself when there's none. A worktree belongs to its repository's project (it's that code, on
+/// another branch). The search stops below `home`, so a home folder kept as a repository
+/// (dotfiles) doesn't make everything under it one project; `home` itself is its own project.
+pub fn project_root(dir: &Path, home: Option<&Path>) -> PathBuf {
+    let mut cur = Some(dir);
+    while let Some(d) = cur {
+        if home == Some(d) && d != dir {
+            break;
+        }
+        let dot_git = d.join(".git");
+        if dot_git.is_dir() {
+            return d.to_path_buf();
+        }
+        if dot_git.is_file() {
+            return worktree_main(d, &dot_git).unwrap_or_else(|| d.to_path_buf());
+        }
+        cur = d.parent();
+    }
+    dir.to_path_buf()
+}
+
+/// [`project_root`] under the user's home folder.
+pub fn project_of(dir: &Path) -> PathBuf {
+    project_root(dir, dirs_home().as_deref())
+}
+
+/// A linked worktree's main repository: its `.git` file says `gitdir: <repo>/.git/worktrees/<name>`.
+/// `None` for anything else with a `.git` file (a submodule is a project of its own).
+fn worktree_main(dir: &Path, dot_git: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(dot_git).ok()?;
+    let gitdir = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
+    let gitdir = if gitdir.is_absolute() { gitdir } else { dir.join(gitdir) };
+    let worktrees = gitdir.parent()?;
+    let repo_git = worktrees.parent()?;
+    (worktrees.file_name()? == "worktrees" && repo_git.file_name()? == ".git").then(|| repo_git.parent().map(Path::to_path_buf)).flatten()
 }
 
 /// Current git branch of the repository containing `dir` (short sha when detached).
@@ -436,6 +474,40 @@ mod tests {
         assert_eq!(chars_label(123_456), "123k chars");
         assert_eq!(chars_label(1_250_000), "1.2M chars");
         assert_eq!(chars_label(1), "1 char");
+    }
+
+    #[test]
+    fn a_folder_belongs_to_the_nearest_repository() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let home = root.join("home");
+        let mk = |p: &Path| std::fs::create_dir_all(p).unwrap();
+        // A repository, a folder inside it, and a submodule inside that.
+        let repo = home.join("code/app");
+        mk(&repo.join(".git"));
+        mk(&repo.join("crates/core/src"));
+        let sub = repo.join("vendor/lib");
+        mk(&sub);
+        std::fs::write(sub.join(".git"), "gitdir: ../../.git/modules/lib\n").unwrap();
+        // A worktree of it, elsewhere.
+        let wt = home.join("trees/app-fix");
+        mk(&wt);
+        mk(&repo.join(".git/worktrees/app-fix"));
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", repo.join(".git/worktrees/app-fix").display())).unwrap();
+        // No repository at all.
+        let plain = home.join("notes/ideas");
+        mk(&plain);
+        let at = |d: &Path| project_root(d, Some(&home));
+        assert_eq!(at(&repo), repo);
+        assert_eq!(at(&repo.join("crates/core/src")), repo, "inside a repo: the repo");
+        assert_eq!(at(&sub), sub, "a submodule is its own project");
+        assert_eq!(at(&wt), repo, "a worktree is its repo's");
+        assert_eq!(at(&plain), plain, "no repo: the folder itself");
+        // A home folder kept as a repository: folders under it aren't all one project…
+        mk(&home.join(".git"));
+        assert_eq!(at(&plain), plain);
+        // …but home itself is a project.
+        assert_eq!(at(&home), home);
     }
 
     #[test]

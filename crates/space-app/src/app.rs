@@ -1055,6 +1055,8 @@ impl SpaceApp {
             return;
         }
         self.show_settings = false;
+        // Its project shows, expanded, wherever it was chosen from (Pinned, Back, a notification).
+        self.reveal_thread(key);
         if self.selected != Some(key) {
             self.close_find(false, window, cx);
             let left = self.selected;

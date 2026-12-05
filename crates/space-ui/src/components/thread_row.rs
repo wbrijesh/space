@@ -1,7 +1,8 @@
 //! Sidebar thread row: one line with the thread title and an activity indicator; on hover an
 //! archive button marks it done. Right-click for Pin, Rename Thread… and Mark as Done. A done
 //! thread's row (under the Done header) is dimmer: a click opens it to read, and on hover a
-//! restore button reopens it; right-click for Reopen Thread and Delete Thread….
+//! restore button reopens it; right-click for Reopen Thread and Delete Thread…. Open threads are
+//! grouped under [`ProjectHeader`]s.
 
 use gpui::assets::IconName;
 use gpui::component::Icon;
@@ -49,6 +50,20 @@ impl RowIndicator {
             _ => Self::None,
         }
     }
+
+    /// The most pressing of `indicators`, by the priority of [`RowIndicator::resolve_paused`]
+    /// (a collapsed project shows its hidden threads' this way).
+    pub fn most_urgent(indicators: impl IntoIterator<Item = Self>) -> Self {
+        let rank = |i: &Self| match i {
+            Self::None => 0,
+            Self::Unread => 1,
+            Self::UnreadError => 2,
+            Self::Working => 3,
+            Self::NeedsInput => 4,
+            Self::Paused => 5,
+        };
+        indicators.into_iter().max_by_key(rank).unwrap_or(Self::None)
+    }
 }
 
 #[derive(IntoElement)]
@@ -64,6 +79,8 @@ pub struct ThreadRow {
     /// Something runs in one of its terminals (or has new output): a terminal mark when
     /// nothing else shows.
     terminal: bool,
+    /// Pinned (listed under its project as well as under Pinned): a pin when nothing else shows.
+    pinned: bool,
     on_click: Option<ClickHandler>,
     on_done: Option<ClickHandler>,
     /// A done thread's: reopen it (the restore button on hover).
@@ -87,6 +104,7 @@ impl ThreadRow {
             indicator: RowIndicator::None,
             force_hover: false,
             terminal: false,
+            pinned: false,
             on_click: None,
             on_done: None,
             on_reopen: None,
@@ -121,6 +139,13 @@ impl ThreadRow {
 
     pub fn terminal(mut self, terminal: bool) -> Self {
         self.terminal = terminal;
+        self
+    }
+
+    /// A pin on the right when it shows nothing else (its copy under its project; the one under
+    /// Pinned doesn't need it).
+    pub fn pinned(mut self, pinned: bool) -> Self {
+        self.pinned = pinned;
         self
     }
 
@@ -188,6 +213,9 @@ impl RenderOnce for ThreadRow {
             self.terminal.then(|| {
                 gpui::component::Icon::new(gpui::assets::IconName::SquareTerminal).size(size::ICON).text_color(color::text_3()).into_any_element()
             })
+        });
+        let indicator = indicator.or_else(|| {
+            self.pinned.then(|| Icon::new(IconName::Pin).size(size::ICON_SM).text_color(color::text_3()).into_any_element())
         });
         let hover_bg = color::surface();
         // Whether the pointer is on the row, kept by `on_hover` below, so the hover button is
@@ -278,6 +306,130 @@ pub fn section_header(label: impl Into<SharedString>, first: bool) -> Div {
                 .text_color(color::text_3())
                 .child(label.into()),
         )
+}
+
+/// The header over a project's threads: its folder's name (and, dim, the folder it's in, when
+/// another project has the same name). A click collapses or expands it. On hover, a + starts a
+/// new thread in it and, collapsed, how many threads it holds shows; collapsed and not hovered,
+/// the most pressing indicator among its threads ([`RowIndicator::most_urgent`]).
+#[derive(IntoElement)]
+pub struct ProjectHeader {
+    id: SharedString,
+    name: SharedString,
+    parent: Option<SharedString>,
+    collapsed: bool,
+    count: usize,
+    indicator: RowIndicator,
+    first: bool,
+    force_hover: bool,
+    on_toggle: Option<ClickHandler>,
+    on_new: Option<ClickHandler>,
+}
+
+impl ProjectHeader {
+    /// `id`: unique among the headers (the project's folder).
+    pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            parent: None,
+            collapsed: false,
+            count: 0,
+            indicator: RowIndicator::None,
+            first: false,
+            force_hover: false,
+            on_toggle: None,
+            on_new: None,
+        }
+    }
+
+    pub fn parent(mut self, parent: Option<impl Into<SharedString>>) -> Self {
+        self.parent = parent.map(Into::into);
+        self
+    }
+
+    /// Collapsed, holding `count` threads, the most pressing of whose indicators is `indicator`.
+    pub fn collapsed(mut self, collapsed: bool, count: usize, indicator: RowIndicator) -> Self {
+        self.collapsed = collapsed;
+        self.count = count;
+        self.indicator = indicator;
+        self
+    }
+
+    /// Nothing above it: no space either.
+    pub fn first(mut self, first: bool) -> Self {
+        self.first = first;
+        self
+    }
+
+    pub fn force_hover(mut self, hover: bool) -> Self {
+        self.force_hover = hover;
+        self
+    }
+
+    pub fn on_toggle(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_toggle = Some(std::rc::Rc::new(f));
+        self
+    }
+
+    pub fn on_new(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_new = Some(std::rc::Rc::new(f));
+        self
+    }
+}
+
+impl RenderOnce for ProjectHeader {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Kept by `on_hover`, so what shows on hover is chosen here (see `ThreadRow`).
+        let hovered = window.use_keyed_state(SharedString::from(format!("project-hover-{}", self.id)), cx, |_, _| false);
+        let hover = self.force_hover || *hovered.read(cx);
+        let indicator = match self.indicator {
+            _ if !self.collapsed || hover => None,
+            RowIndicator::None => None,
+            RowIndicator::Working => Some(Dots::new().into_any_element()),
+            RowIndicator::NeedsInput => Some(status_dot(color::yellow()).into_any_element()),
+            RowIndicator::Paused => Some(Icon::new(IconName::CirclePause).size(size::ICON).text_color(color::yellow()).into_any_element()),
+            RowIndicator::Unread => Some(status_dot(color::blue()).into_any_element()),
+            RowIndicator::UnreadError => Some(status_dot(color::red()).into_any_element()),
+        };
+        let new = self.on_new.filter(|_| hover).map(|f| {
+            icon_button(SharedString::from(format!("project-new-{}", self.id)), IconName::Plus, true, false)
+                .size(px(20.))
+                .tip("New Thread Here")
+                .on_click(move |e, w, cx| {
+                    cx.stop_propagation();
+                    f(e, w, cx)
+                })
+        });
+        let header = div()
+            .id(SharedString::from(format!("project-{}", self.id)))
+            .on_hover(move |on, _, cx| {
+                hovered.update(cx, |h, cx| {
+                    if *h != *on {
+                        *h = *on;
+                        cx.notify();
+                    }
+                })
+            })
+            .h(size::THREAD_ROW_H)
+            .px_2p5()
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .rounded(radius::MD)
+            .cursor_pointer()
+            .text_size(text::XS)
+            .text_color(if hover { color::text() } else { color::text_2() })
+            .child(div().flex_none().child(self.name))
+            .children(self.parent.map(|p| div().min_w_0().truncate().text_color(color::text_3()).child(p)))
+            .when(self.collapsed, |d| d.child(Icon::new(IconName::ChevronRight).size(size::ICON_SM).text_color(color::text_3())))
+            .child(div().flex_1())
+            .when(self.collapsed && hover, |d| d.child(div().flex_none().text_color(color::text_3()).child(self.count.to_string())))
+            .children(indicator.map(|i| div().flex_none().flex().items_center().child(i)))
+            .children(new)
+            .when_some(self.on_toggle, |d, f| d.on_click(move |e, w, cx| f(e, w, cx)));
+        div().when(!self.first, |d| d.pt(size::SIDEBAR_SECTION_GAP)).child(header)
+    }
 }
 
 /// The header of the Done list, anchored at the sidebar's bottom above Settings: "Done" (a step brighter than
@@ -390,17 +542,23 @@ pub fn previews() -> Vec<crate::preview::ComponentPreview> {
                 row("done", |r| r.done(true)),
                 row("done, hover", |r| r.done(true).force_hover(true).on_reopen(|_, _, _| {})),
                 row("done, open to read", |r| r.done(true).selected(true)),
-                Example::new("pinned, the rest by date, Done collapsed", |_, _| {
+                row("pinned, under its project", |r| r.pinned(true)),
+                Example::new("pinned, then by project, Done collapsed", |_, _| {
                     let row = |title: &'static str| ThreadRow::new(SharedString::from(format!("list-{title}")), title);
+                    let project = |name: &'static str| ProjectHeader::new(name, name).on_new(|_, _, _| {});
                     div()
                         .flex()
                         .flex_col()
                         .gap_0p5()
-                        .child(div().child(section_header("Pinned", true)).child(row("Release checklist")))
-                        .child(row("Guardrail notes"))
-                        .child(div().child(section_header("Today", false)).child(row("Fix the failing smoke test in space-core")))
-                        .child(div().child(section_header("Yesterday", false)).child(row("Bump the gpui-kit version")))
-                        .child(div().child(section_header("Previous 7 Days", false)).child(row("Explain how plugin discovery works")))
+                        .child(section_header("Pinned", true))
+                        .child(row("Release checklist"))
+                        .child(project("api").parent(Some("work")))
+                        .child(row("Explain how plugin discovery works"))
+                        .child(project("api").parent(Some("scratch")).collapsed(true, 4, RowIndicator::Unread))
+                        .child(project("space"))
+                        .child(row("Fix the failing smoke test in space-core"))
+                        .child(row("Release checklist").pinned(true))
+                        .child(project("~").collapsed(true, 2, RowIndicator::None).force_hover(true))
                         .child(done_header(14, false, false))
                         .into_any_element()
                 })

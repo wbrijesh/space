@@ -26,7 +26,9 @@ use space_ui::components::trajectory::{TrajectoryHandlers, TrajectoryView};
 use space_ui::components::shell::{
     banner, confirm_card, empty_heading, panel, problem_card, side_panel, sidebar_bottom_item, sidebar_column, sidebar_foot,
 };
-use space_ui::components::thread_row::{RowIndicator, ThreadRow, done_header, section_header};
+use space_ui::components::thread_row::{ProjectHeader, RowIndicator, ThreadRow, done_header, section_header};
+
+use crate::pin::SidebarRow;
 use space_ui::components::title_bar::{TitleBar, TitleBarNav};
 use gpui::component::Icon;
 use gpui::assets::IconName as Lucide;
@@ -450,49 +452,63 @@ fn sidebar(app: &SpaceApp, cx: &mut Context<SpaceApp>) -> impl IntoElement {
             .collect();
         return sidebar_column(rows, &app.sidebar_scroll, Vec::new(), foot);
     }
-    let shortcuts = app.row_shortcuts();
-    // Pinned threads first, under "Pinned", then the rest under date headers by when you last
-    // sent a message in each (`listed_threads`); a new thread isn't listed until its first
-    // message is sent (the new-thread button shows it's the current one). Headers are drawn in a
-    // row's own element, so the list keeps one element per row (⌘ numbers find rows by position).
-    let listed: Vec<&Thread> = app.listed_threads().into_iter().filter_map(|key| app.thread(key)).collect();
-    let pinned = listed.iter().take_while(|t| t.pinned_ms.is_some()).count();
-    let used: Vec<u64> = listed.iter().map(|t| t.last_used_ms()).collect();
-    let headers = format::open_list_headers(pinned, &used, crate::app::now_ms(), format::local_offset_secs());
+    // Pinned threads first, under "Pinned", then every thread under its project's header
+    // (`sidebar_rows`); a new thread isn't listed until its first message is sent (the new-thread
+    // button shows it's the current one). Headers are rows of their own; ⌘-numbers count only
+    // the threads'.
+    let listed = app.sidebar_rows();
+    let shortcuts = app.row_shortcuts(&listed);
+    // A thread row's indicator. On the Settings page no thread is shown, so none is selected.
+    let indicator_of = |t: &Thread| {
+        let selected = app.selected == Some(t.key) && !app.show_settings;
+        let failed = matches!(format::thread_preview(&t.state), Preview::Error(_)) || t.error.is_some();
+        // Paused: a tool call waits for the guardrail, or the model request for the network.
+        RowIndicator::resolve_paused(
+            t.state.held().is_some() || (t.state.running && t.state.retry.is_some()),
+            selected,
+            t.state.running || (t.queued.is_some() && t.error.is_none()),
+            t.state.pending_permission().is_some(),
+            t.unread > 0,
+            failed,
+        )
+    };
     let rows: Vec<AnyElement> = listed
         .iter()
         .enumerate()
         .zip(shortcuts)
-        .map(|((ix, t), shortcut)| {
-            let key = t.key;
-            // On the Settings page no thread is shown, so none is highlighted.
-            let selected = app.selected == Some(key) && !app.show_settings;
-            let failed = matches!(format::thread_preview(&t.state), Preview::Error(_)) || t.error.is_some();
-            // Paused: a tool call waits for the guardrail, or the model request for the network.
-            let indicator = RowIndicator::resolve_paused(
-                t.state.held().is_some() || (t.state.running && t.state.retry.is_some()),
-                selected,
-                t.state.running || (t.queued.is_some() && t.error.is_none()),
-                t.state.pending_permission().is_some(),
-                t.unread > 0,
-                failed,
-            );
-            let row = ThreadRow::new(("thread", key as usize), t.title())
-                .selected(selected)
-                .indicator(indicator)
-                .terminal(!selected && app.terminals.active(key))
-                .shortcut(shortcut)
-                .on_click(cx.listener(move |this, _, w, cx| this.select_thread(key, w, cx)))
-                .on_pin(t.pinned_ms.is_some(), !t.is_empty(), cx.listener(move |this, _, _, cx| this.toggle_pin(key, cx)))
-                .on_rename(cx.listener(move |this, _, w, cx| this.rename_thread(key, w, cx)))
-                .on_done(cx.listener(move |this, _, w, cx| this.mark_done(key, w, cx)));
-            if let Some(label) = headers.get(ix).cloned().flatten() {
-                div().child(section_header(label, ix == 0)).child(row).into_any_element()
-            } else if ix > 0 && ix == pinned {
-                // One date section: no header, just a gap after the pinned threads.
-                div().pt(size::SIDEBAR_SECTION_GAP).child(row).into_any_element()
-            } else {
-                row.into_any_element()
+        .filter_map(|((ix, row), shortcut)| match row {
+            SidebarRow::PinnedHeader => Some(section_header("Pinned", ix == 0).into_any_element()),
+            SidebarRow::Project(p) => {
+                let indicator = RowIndicator::most_urgent(p.keys.iter().filter_map(|k| app.thread(*k)).map(indicator_of));
+                let (toggle, new) = (p.root.clone(), p.root.clone());
+                Some(
+                    ProjectHeader::new(p.root.to_string_lossy().into_owned(), p.name.clone())
+                        .parent(p.parent.clone())
+                        .collapsed(p.collapsed, p.keys.len(), indicator)
+                        .first(ix == 0)
+                        .on_toggle(cx.listener(move |this, _, _, cx| this.toggle_project(&toggle, cx)))
+                        .on_new(cx.listener(move |this, _, w, cx| this.new_thread(Some(new.clone()), w, cx)))
+                        .into_any_element(),
+                )
+            }
+            SidebarRow::Thread { key, pinned, in_pinned } => {
+                let (key, t) = (*key, app.thread(*key)?);
+                let selected = app.selected == Some(key) && !app.show_settings;
+                // Two rows can show one thread (a pinned one), so each has its own id.
+                let id = SharedString::from(format!("thread-{key}{}", if *in_pinned { "-pinned" } else { "" }));
+                Some(
+                    ThreadRow::new(id, t.title())
+                        .selected(selected)
+                        .indicator(indicator_of(t))
+                        .terminal(!selected && app.terminals.active(key))
+                        .pinned(*pinned && !*in_pinned)
+                        .shortcut(shortcut)
+                        .on_click(cx.listener(move |this, _, w, cx| this.select_thread(key, w, cx)))
+                        .on_pin(t.pinned_ms.is_some(), !t.is_empty(), cx.listener(move |this, _, _, cx| this.toggle_pin(key, cx)))
+                        .on_rename(cx.listener(move |this, _, w, cx| this.rename_thread(key, w, cx)))
+                        .on_done(cx.listener(move |this, _, w, cx| this.mark_done(key, w, cx)))
+                        .into_any_element(),
+                )
             }
         })
         .collect();

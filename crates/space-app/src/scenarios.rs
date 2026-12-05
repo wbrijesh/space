@@ -49,6 +49,9 @@ pub struct Scenario {
     /// are from your home folder, so they wait for your approval.
     pub bundled: &'static [(&'static str, &'static str)],
     pub home: &'static [(&'static str, &'static str)],
+    /// Folders of the scenario's own made git repositories (a `.git` folder each), under the
+    /// folder threads' `folder`s are in.
+    pub repos: &'static [&'static str],
 }
 
 /// A thread saved before the scenario starts: made `created` days ago, marked done `done` days
@@ -71,6 +74,9 @@ pub struct ScenarioThread {
     pub steps: Vec<Step>,
     /// Project-relative folder for the thread (default: the project).
     pub subdir: Option<&'static str>,
+    /// A folder of the scenario's own for the thread instead (made at launch, in a temp folder;
+    /// see [`Scenario::repos`]), so it can show several projects.
+    pub folder: Option<&'static str>,
     pub draft: Option<String>,
     /// Hold the transcript this many px above the bottom (as if scrolled up) once it's that long.
     pub scrolled_up: Option<f32>,
@@ -335,6 +341,21 @@ pub fn all() -> Vec<Scenario> {
                 error_thread(),
                 explain_thread(),
             ],
+            ..Default::default()
+        },
+        Scenario {
+            name: "projects",
+            description: "Threads in four projects (two repositories of the same name, a subfolder of one, a plain folder) \
+                          and one pinned: Pinned on top, then each project under its header, A to Z.",
+            threads: vec![
+                ScenarioThread { folder: Some("work/api"), ..done_thread("Bump the gpui-kit version", "Bumped `gpui-kit` to 0.9.0; all tests pass.") },
+                ScenarioThread { folder: Some("scratch/api"), ..done_thread("Fix the flaky stub test", "The test raced the stub's exit; it now waits for the status.") },
+                ScenarioThread { folder: Some("work/space/crates/core"), pinned: true, ..done_thread("Release checklist", "Tag, upload, update the cask.") },
+                ScenarioThread { folder: Some("notes"), ..done_thread("Guardrail notes", "Fail closed: a held call never runs unchecked.") },
+                ScenarioThread { folder: Some("work/space"), ..working_thread() },
+                ScenarioThread { folder: Some("work/space"), ..explain_thread() },
+            ],
+            repos: &["work/api", "scratch/api", "work/space"],
             ..Default::default()
         },
         Scenario {
@@ -699,6 +720,14 @@ pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, 
     }
     // Scenario-only Keychain items.
     let secrets = space_core::Secrets::new("dev.brijesh.space.scenario");
+    let folders = root.join("projects");
+    let _ = std::fs::remove_dir_all(&folders);
+    for repo in scenario.repos {
+        std::fs::create_dir_all(folders.join(repo).join(".git"))?;
+    }
+    for folder in scenario.threads.iter().filter_map(|t| t.folder) {
+        std::fs::create_dir_all(folders.join(folder))?;
+    }
     let settings_path = root.join("settings.json");
     match scenario.settings {
         Some(json) => std::fs::write(&settings_path, json)?,
@@ -729,7 +758,7 @@ pub fn prepare(scenario: &Scenario, project_dir: &Path) -> Result<(HostOptions, 
         .iter()
         .map(|t| SeedThread {
             prompt: t.prompt.map(Into::into),
-            cwd: t.subdir.map(|d| project_dir.join(d)),
+            cwd: t.folder.map(|d| folders.join(d)).or_else(|| t.subdir.map(|d| project_dir.join(d))),
             draft: t.draft.clone(),
             mode: None,
             scrolled_up: t.scrolled_up,

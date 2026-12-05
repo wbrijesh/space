@@ -51,6 +51,9 @@ pub struct Thread {
     /// The agent session to load to continue a saved conversation.
     pub resume: Option<String>,
     pub cwd: PathBuf,
+    /// The project it's in ([`format::project_of`] its folder): its group in the
+    /// sidebar. Worked out when the thread is made (each launch, for saved ones).
+    pub project: PathBuf,
     pub branch: Option<String>,
     pub session: Option<Session>,
     pub state: SessionState,
@@ -169,6 +172,7 @@ impl Thread {
             done_ms: None,
             resume: None,
             branch: format::git_branch(&cwd),
+            project: format::project_of(&cwd),
             cwd,
             session: None,
             state: SessionState::default(),
@@ -218,12 +222,6 @@ impl Thread {
     /// (waiting for the agent to start).
     pub fn started_ms(&self) -> u64 {
         if self.last_sent_ms == 0 { crate::app::now_ms() } else { self.created_ms }
-    }
-
-    /// When you last used it (sent a message in it), for the sidebar's date sections; now while
-    /// its first message is on its way.
-    pub fn last_used_ms(&self) -> u64 {
-        if self.last_sent_ms == 0 { crate::app::now_ms() } else { self.last_sent_ms }
     }
 
     /// Something is in its composer (its text as last left; the shown thread's is the input's).
