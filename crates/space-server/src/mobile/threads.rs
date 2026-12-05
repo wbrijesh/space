@@ -10,7 +10,7 @@ use serde_json::Value;
 use space_core::protocol::ConfigureSession;
 use space_core::protocol::service::ThreadMeta;
 use space_core::remote::Queued;
-use space_core::{PermissionDecision, SessionEvent, SessionState, TranscriptItem, UserInput, format};
+use space_core::{PermissionDecision, SessionEvent, SessionState, TranscriptItem, UserInput, format, sidebar};
 use space_mobile::protocol::{self as p, codes};
 use space_mobile::view::{self, Facts, QueuedMessage, ThreadView};
 
@@ -66,18 +66,19 @@ impl Hub {
         self.touch();
         match method {
             p::THREADS => {
-                let params: p::ThreadsParams = args(params)?;
-                conn.set_offset(params.utc_offset_minutes);
+                conn.listing();
                 self.metas().await;
-                ok(self.thread_list(params.utc_offset_minutes * 60))
+                ok(self.thread_list(conn))
             }
             p::OPEN => {
                 let p::ThreadRef { thread_id } = args(params)?;
+                self.seen(conn, &thread_id);
                 ok(self.open(conn, &thread_id).await?)
             }
             p::CLOSE => {
                 let p::ThreadRef { thread_id } = args(params)?;
                 conn.close_thread(&thread_id);
+                self.seen(conn, &thread_id);
                 self.update_watching();
                 ok(())
             }
@@ -186,38 +187,77 @@ impl Hub {
 
     // ----- the list ----------------------------------------------------------------------------
 
-    /// The sidebar for a phone `offset_secs` ahead of UTC.
-    pub(super) fn thread_list(&self, offset_secs: i32) -> p::ThreadList {
+    /// The sidebar for phone connection `conn` (its row icons say what's new since it last had
+    /// each thread open).
+    pub(super) fn thread_list(&self, conn: &Conn) -> p::ThreadList {
         let Some(server) = self.server() else { return Default::default() };
         let metas: Vec<ThreadMeta> = self.metas.lock().unwrap().values().filter(|m| m.side_of.is_none()).cloned().collect();
-        let now = now_ms();
-        let row = |m: &ThreadMeta, header: Option<String>| {
+        let device = conn.device_id();
+        let row = |m: &ThreadMeta| {
             let sessions = server.thread_sessions(&m.id);
+            let activity = self.activity.lock().unwrap();
+            let working = sessions.iter().any(|s| s.is_running()) || self.starting.lock().unwrap().contains(&m.id);
+            let paused = sessions.iter().any(|s| activity.paused(s.id(), s.is_running()));
+            let shown = conn.has_open(&m.id);
+            let unread = device.as_deref().is_some_and(|d| activity.unread(d, &m.id));
             p::ThreadRow {
                 id: m.id.clone(),
                 title: m.title.clone(),
-                project: format::abbreviate_home(Path::new(&m.project)),
-                project_name: format::dir_name(Path::new(&m.project)),
-                header,
                 pinned: m.pinned_ms.is_some(),
                 done_ms: m.done_ms,
-                running: sessions.iter().any(|s| s.is_running()) || self.starting.lock().unwrap().contains(&m.id),
-                needs_you: sessions.iter().any(|s| self.waiting_in(s.id())),
+                icon: super::activity::icon(paused, shown, working, sessions.iter().any(|s| self.waiting_in(s.id())), unread, activity.failed(&m.id)),
             }
         };
-        let (mut done, mut inbox): (Vec<_>, Vec<_>) = metas.into_iter().partition(|m| m.done_ms.is_some());
-        // As the Mac's sidebar: by when you last sent a message in each, then when each started.
-        let used = |m: &ThreadMeta| m.last_sent_ms.unwrap_or(m.created_ms);
-        inbox.sort_by_key(|m| format::inbox_order(m.pinned_ms.is_some(), m.created_ms, used(m), now, offset_secs));
-        let pinned = inbox.iter().take_while(|m| m.pinned_ms.is_some()).count();
-        let used: Vec<u64> = inbox.iter().map(used).collect();
-        let headers = format::inbox_headers(pinned, &used, now, offset_secs);
-        done.sort_by_key(|m| std::cmp::Reverse(m.done_ms));
-        let done_headers = format::date_headers(&done, |m| m.done_ms.unwrap_or(now), now, offset_secs);
-        p::ThreadList {
-            open: inbox.iter().zip(headers).map(|(m, h)| row(m, h)).collect(),
-            done: done_headers.into_iter().map(|(m, h)| row(m, h)).collect(),
+        let projects: Vec<PathBuf> = metas.iter().map(|m| self.project_of(Path::new(&m.project))).collect();
+        let home = format::dirs_home();
+        let lay = |done: bool| {
+            let items: Vec<sidebar::Item<String>> = metas
+                .iter()
+                .zip(&projects)
+                .filter(|(m, _)| m.done_ms.is_some() == done)
+                .map(|(m, project)| sidebar::Item {
+                    key: m.id.clone(),
+                    pinned: m.pinned_ms.is_some() && !done,
+                    at_ms: if done { m.done_ms.unwrap_or(0) } else { m.created_ms },
+                    project,
+                })
+                .collect();
+            sidebar::rows(&items, &sidebar::Layout { home: home.as_deref(), pinned_section: !done, ..Default::default() })
+        };
+        let by_id = |id: &str| metas.iter().find(|m| m.id == id);
+        let mut list = p::ThreadList::default();
+        for (done, rows) in [(false, lay(false)), (true, lay(true))] {
+            for r in rows {
+                match r {
+                    sidebar::Row::PinnedHeader => {}
+                    sidebar::Row::Project(h) => {
+                        let group = p::ProjectGroup { path: h.root.display().to_string(), name: h.name, parent: h.parent, threads: Vec::new() };
+                        if done { list.done.push(group) } else { list.inbox.push(group) }
+                    }
+                    sidebar::Row::Thread { key, in_pinned, .. } => {
+                        let Some(row) = by_id(&key).map(row) else { continue };
+                        let groups = if done { &mut list.done } else { &mut list.inbox };
+                        match groups.last_mut() {
+                            Some(group) if !in_pinned => group.threads.push(row),
+                            _ => list.pinned.push(row),
+                        }
+                    }
+                }
+            }
         }
+        list
+    }
+
+    /// The phone on `conn` has seen what `thread` said so far (it opened it, or left it).
+    fn seen(&self, conn: &Conn, thread: &str) {
+        if let Some(device) = conn.device_id() {
+            self.activity.lock().unwrap().seen(&device, thread, now_ms());
+        }
+    }
+
+    /// The project folder `dir` is in ([`format::project_of`]), worked out once per folder.
+    fn project_of(&self, dir: &Path) -> PathBuf {
+        self.projects_of.lock().unwrap().entry(dir.to_path_buf()).or_insert_with(|| format::project_of(dir)).clone()
     }
 
     async fn projects(&self) -> Vec<p::Project> {
@@ -313,17 +353,7 @@ impl Hub {
             ..Default::default()
         };
         self.fresh.lock().unwrap().insert(meta.id.clone(), meta.clone());
-        Ok(p::ThreadRow {
-            id: meta.id,
-            title: meta.title,
-            project: format::abbreviate_home(&path),
-            project_name: format::dir_name(&path),
-            header: None,
-            pinned: false,
-            done_ms: None,
-            running: false,
-            needs_you: false,
-        })
+        Ok(p::ThreadRow { id: meta.id, title: meta.title, pinned: false, done_ms: None, icon: p::RowIcon::None })
     }
 
     async fn send(self: &Arc<Self>, conn: &Arc<Conn>, params: p::SendParams) -> Result<p::Sent, (i64, String)> {

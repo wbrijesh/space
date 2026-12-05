@@ -18,7 +18,7 @@ use crate::view::{ThreadView, ViewChange};
 pub const PAIR: &str = "pair";
 /// [`SignInParams`] → [`SignedIn`].
 pub const SIGN_IN: &str = "signIn";
-/// [`ThreadsParams`] → [`ThreadList`].
+/// `null` → [`ThreadList`]; from then on [`THREADS_CHANGED`] sends it again as it changes.
 pub const THREADS: &str = "threads";
 /// [`ThreadRef`] → [`ThreadView`]: and follow it ([`THREAD_CHANGED`]) until [`CLOSE`].
 pub const OPEN: &str = "open";
@@ -217,23 +217,32 @@ pub struct Choice {
 
 // ----- the thread list ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ThreadsParams {
-    /// The phone's time zone, minutes ahead of UTC: the list's date headers are by its days.
-    /// Also used for [`THREADS_CHANGED`] on this connection.
-    pub utc_offset_minutes: i32,
-}
-
-/// The sidebar, as the Mac shows it: open threads (pinned first, then newest first) and done
-/// ones (last done first), each with the date header of the section it starts, if any.
+/// The sidebar, laid out as the Mac's (`space_core::sidebar`): the inbox's pinned threads, then
+/// the inbox by project (pinned threads again under theirs), then Done by project. Projects come
+/// alphabetically with `~` last; a phone puts the ones it pinned first and collapses projects
+/// itself. Threads are newest first in each project: the inbox's by when their first message
+/// went, Done's by when they were done.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ThreadList {
-    pub open: Vec<ThreadRow>,
-    pub done: Vec<ThreadRow>,
+    pub pinned: Vec<ThreadRow>,
+    pub inbox: Vec<ProjectGroup>,
+    pub done: Vec<ProjectGroup>,
+}
+
+/// A project and its threads.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectGroup {
+    /// Its folder: what new threads in it start in, and what a phone keeps pins and collapse by.
+    pub path: String,
+    /// The folder's name (`~` for home).
+    pub name: String,
+    /// The folder it's in, when another project listed has the same name.
+    pub parent: Option<String>,
+    pub threads: Vec<ThreadRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -242,19 +251,26 @@ pub struct ThreadList {
 pub struct ThreadRow {
     pub id: String,
     pub title: String,
-    /// The folder it works in, with `~` for home.
-    pub project: String,
-    /// The folder's name.
-    pub project_name: String,
-    /// The date section this row starts ("Today", "Pinned", "October"), if it starts one.
-    pub header: Option<String>,
     pub pinned: bool,
-    /// When it was marked done (Unix ms); `None`: open.
+    /// When it was marked done (Unix ms); `None`: in the inbox.
     pub done_ms: Option<u64>,
-    /// A turn is running.
-    pub running: bool,
-    /// It waits for an answer to a permission request.
-    pub needs_you: bool,
+    pub icon: RowIcon,
+}
+
+/// What a row shows on its right, as the Mac's sidebar: the most pressing of paused > waiting for
+/// you > working > a new error > a new reply ("new": since this phone last had it open). A thread
+/// open on the phone shows no dots (you're looking at it), only work and pauses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum RowIcon {
+    #[default]
+    None,
+    Working,
+    NeedsYou,
+    Paused,
+    Unread,
+    Error,
 }
 
 // ----- one thread --------------------------------------------------------------------------------

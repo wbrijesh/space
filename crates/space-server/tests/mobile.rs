@@ -153,7 +153,7 @@ async fn a_phone_pairs_starts_a_thread_and_follows_its_turn() {
     let mut phone = Phone::new(port).await;
 
     // Nothing before pairing; a wrong code is refused.
-    assert_eq!(phone.call("threads", json!({ "utcOffsetMinutes": 330 })).await.unwrap_err().0, -32010);
+    assert_eq!(phone.call("threads", json!(null)).await.unwrap_err().0, -32010);
     assert_eq!(phone.call("pair", json!({ "code": "WRONG-CODE", "deviceName": "iPhone" })).await.unwrap_err().0, -32011);
     let paired = phone.call("pair", json!({ "code": code, "deviceName": "iPhone" })).await.unwrap();
     let token = paired["token"].as_str().unwrap().to_string();
@@ -166,8 +166,8 @@ async fn a_phone_pairs_starts_a_thread_and_follows_its_turn() {
     assert!(projects.as_array().unwrap().iter().any(|p| p["path"] == project.as_str()), "{projects}");
     let row = phone.call("newThread", json!({ "project": project })).await.unwrap();
     let id = row["id"].as_str().unwrap().to_string();
-    let list = phone.call("threads", json!({ "utcOffsetMinutes": 330 })).await.unwrap();
-    assert!(list["open"].as_array().unwrap().is_empty());
+    let list = phone.call("threads", json!(null)).await.unwrap();
+    assert!(list["inbox"].as_array().unwrap().is_empty() && list["pinned"].as_array().unwrap().is_empty());
     let mut view: ThreadView = serde_json::from_value(phone.call("open", json!({ "threadId": id })).await.unwrap()).unwrap();
     assert!(view.blocks.is_empty());
 
@@ -184,8 +184,12 @@ async fn a_phone_pairs_starts_a_thread_and_follows_its_turn() {
     assert_eq!(view.head.title, "hello");
 
     // Now it's listed, and saved.
-    let list = phone.call("threads", json!({ "utcOffsetMinutes": 330 })).await.unwrap();
-    assert_eq!(list["open"][0]["id"], id.as_str());
+    let list = phone.call("threads", json!(null)).await.unwrap();
+    // Under its project (the folder: no repository there), one line, nothing new on it while
+    // this phone has it open.
+    let group = &list["inbox"][0];
+    assert_eq!((group["path"].as_str(), group["name"].as_str()), (Some(project.as_str()), Some("project")));
+    assert_eq!((group["threads"][0]["id"].as_str(), group["threads"][0]["icon"].as_str()), (Some(id.as_str()), Some("none")));
 
     // A permission card, answered from the phone.
     phone.call("send", json!({ "threadId": id, "messageId": "m2", "text": "delete it" })).await.unwrap();
@@ -203,8 +207,10 @@ async fn a_phone_pairs_starts_a_thread_and_follows_its_turn() {
 
     // Pinned and renamed from the phone: the list says so.
     phone.call("update", json!({ "threadId": id, "pinned": true, "title": "Harness" })).await.unwrap();
-    let list = phone.call("threads", json!({ "utcOffsetMinutes": 330 })).await.unwrap();
-    assert_eq!((list["open"][0]["pinned"].as_bool(), list["open"][0]["title"].as_str(), list["open"][0]["header"].as_str()), (Some(true), Some("Harness"), Some("Pinned")));
+    let list = phone.call("threads", json!(null)).await.unwrap();
+    assert_eq!((list["pinned"][0]["pinned"].as_bool(), list["pinned"][0]["title"].as_str()), (Some(true), Some("Harness")));
+    // Listed again under its project.
+    assert_eq!(list["inbox"][0]["threads"][0]["id"].as_str(), Some(id.as_str()));
 
     // Reconnecting: sign in with the token, and the thread reads the same.
     drop(phone);

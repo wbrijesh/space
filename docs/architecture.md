@@ -253,8 +253,11 @@ under their project (the nearest git repository above the thread's folder, a wor
 repository's; else the folder; worked out at launch, not saved), pinned projects first in the order
 pinned, then alphabetical with `~` last, and within one by when each first message went (`createdMs`).
 The layout is `space_core::sidebar`. Pinned and collapsed projects are kept in settings
-(`pinnedProjects`, `collapsedProjects`, and Done's own `collapsedDoneProjects`). The phone lists them under date headers by when you last sent a message
-in each (`lastSentMs`, read once from the messages of threads saved before it was kept). It's deleted
+(`pinnedProjects`, `collapsedProjects`, and Done's own `collapsedDoneProjects`). The phone gets the same layout from
+the server (`ThreadList`: the pinned threads, then the inbox and Done as project groups), keeping its
+own pinned and collapsed projects in localStorage; its rows show the Mac's icons, what's new being since
+that phone last had the thread open (`mobile::activity`, followed from session events while the server
+runs). It's deleted
 (`store/delete`, observers get `thread/deleted`) once older than Settings ▸ Threads allows, or sooner by
 hand (`delete_done`: its row's menu, or ⌘⌫ while reading it, after a native confirm; no undo), its side
 chat with it. Deleted while read, it's dropped as when you leave it, and the thread you came from is shown (off Back). A new thread

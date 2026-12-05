@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { isLongPaste, shrink, upload } from "../attachments";
 import type * as P from "../generated";
+import { allRows } from "../projects";
 import { type Outgoing, store, useStore } from "../store";
 import { type Draft, DraftStrip } from "./Attachments";
 import { Blocks, PlanCard } from "./Blocks";
@@ -37,7 +38,7 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
     if (el) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
   };
 
-  const title = view?.head.title ?? s.list?.open.concat(s.list.done).find((r) => r.id === id)?.title ?? "";
+  const title = view?.head.title ?? (s.list ? allRows(s.list) : []).find((r) => r.id === id)?.title ?? "";
   const head = view?.head;
   return (
     <div className="flex min-h-0 flex-1 flex-col">

@@ -1,10 +1,13 @@
-// The thread list, as the Mac's sidebar has it: pinned first, then by date, done ones folded
-// away under Done. A new thread starts in one of the folders threads worked in.
+// The thread list, as the Mac's sidebar has it: the inbox's pinned threads first, then the inbox by
+// project, then Done (folded away) by project. A project's header collapses it (a tap), offers
+// Pin Project (a long press), and starts a new thread in it (its +). The title bar's + starts one
+// in any folder threads worked in.
 
 import { useRef, useState } from "react";
 
 import type * as P from "../generated";
 import { macs } from "../macs";
+import { arrange, mostUrgent, toggleCollapsed, togglePinned, useProjectPrefs } from "../projects";
 import { store, useStore } from "../store";
 import { Icon, Spinner } from "./icons";
 import { ScrollArea } from "./ScrollArea";
@@ -22,6 +25,29 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
   const [newOpen, setNewOpen] = useState(false);
   const [macsOpen, setMacsOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<P.ThreadRow | null>(null);
+  const [projectMenu, setProjectMenu] = useState<P.ProjectGroup | null>(null);
+  const host = s.mac?.host;
+  const prefs = useProjectPrefs(host);
+  const newIn = async (path: string) => {
+    const id = await store.newThread(path);
+    if (id) onOpen(id);
+  };
+  const groups = (list: P.ProjectGroup[], done: boolean) =>
+    arrange(list, prefs.pinned).map((g) => (
+      <Project
+        key={g.path}
+        group={g}
+        pinned={prefs.pinned.includes(g.path)}
+        collapsed={(done ? prefs.collapsedDone : prefs.collapsed).includes(g.path)}
+        done={done}
+        onToggle={() => host && toggleCollapsed(host, g.path, done)}
+        onMenu={() => setProjectMenu(g)}
+        onNew={done ? undefined : () => void newIn(g.path)}
+        onOpen={onOpen}
+        onRowMenu={setMenuFor}
+      />
+    ));
+  const doneCount = s.list ? s.list.done.reduce((n, g) => n + g.threads.length, 0) : 0;
   const macName = s.status.kind === "live" ? s.status.macName : s.mac?.name;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -47,19 +73,21 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
             <Spinner size={20} />
           </div>
         )}
-        {s.list && s.list.open.length === 0 && s.list.done.length === 0 && <div className="px-6 py-16 text-center text-[15px] text-ink-3">No threads yet. Start one with +.</div>}
+        {s.list && s.list.inbox.length === 0 && s.list.done.length === 0 && <div className="px-6 py-16 text-center text-[15px] text-ink-3">No threads yet. Start one with +.</div>}
         {s.list && (
           <div className="mx-auto max-w-3xl px-2 py-2">
-            {s.list.open.map((r, i) => (
-              <Row key={r.id} row={r} first={i === 0} onOpen={onOpen} onMenu={setMenuFor} />
+            {s.list.pinned.length > 0 && <div className="px-3 pb-1 pt-1 text-[12px] text-ink-3">Pinned</div>}
+            {s.list.pinned.map((r) => (
+              <Row key={`pinned-${r.id}`} row={r} onOpen={onOpen} onMenu={setMenuFor} />
             ))}
+            {groups(s.list.inbox, false)}
             {s.list.done.length > 0 && (
               <>
                 <button className="mt-4 flex h-9 w-full items-center gap-1.5 px-3 text-left text-[13px] font-medium text-ink-2" onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}>
-                  Done <span className="text-ink-3">{s.list.done.length}</span>
+                  Done <span className="text-ink-3">{doneCount}</span>
                   <Icon name="right" size={14} className={`ml-auto transition-transform ${doneOpen ? "rotate-90" : ""}`} />
                 </button>
-                {doneOpen && s.list.done.map((r, i) => <Row key={r.id} row={r} first={i === 0} onOpen={onOpen} onMenu={setMenuFor} dim />)}
+                {doneOpen && groups(s.list.done, true)}
               </>
             )}
           </div>
@@ -75,6 +103,19 @@ export function Threads({ onOpen, onPair }: { onOpen: (id: string) => void; onPa
         />
       )}
       {macsOpen && <Macs onClose={() => setMacsOpen(false)} onPair={onPair} />}
+      {projectMenu && host && (
+        <Sheet title={projectMenu.name} onClose={() => setProjectMenu(null)}>
+          <button
+            className="flex h-12 w-full items-center px-4 text-left text-[16px] active:bg-surface-2"
+            onClick={() => {
+              togglePinned(host, projectMenu.path);
+              setProjectMenu(null);
+            }}
+          >
+            {prefs.pinned.includes(projectMenu.path) ? "Unpin Project" : "Pin Project"}
+          </button>
+        </Sheet>
+      )}
       {menuFor && (
         <ThreadMenu head={{ id: menuFor.id, title: menuFor.title, pinned: menuFor.pinned, done: menuFor.doneMs !== null }} onClose={() => setMenuFor(null)} />
       )}
@@ -126,27 +167,84 @@ function useLongPress(onLong: () => void) {
   };
 }
 
-function Row({ row: r, first, onOpen, onMenu, dim = false }: { row: P.ThreadRow; first: boolean; onOpen: (id: string) => void; onMenu: (row: P.ThreadRow) => void; dim?: boolean }) {
-  const press = useLongPress(() => onMenu(r));
+/** A project's header and, unless it's collapsed, its threads. */
+function Project(props: {
+  group: P.ProjectGroup;
+  pinned: boolean;
+  collapsed: boolean;
+  done: boolean;
+  onToggle: () => void;
+  onMenu: () => void;
+  onNew?: () => void;
+  onOpen: (id: string) => void;
+  onRowMenu: (row: P.ThreadRow) => void;
+}) {
+  const { group: g, pinned, collapsed, done } = props;
+  const press = useLongPress(props.onMenu);
+  const icon = collapsed ? mostUrgent(g.threads.map((r) => r.icon)) : "none";
   return (
     <>
-      {r.header && <div className={`px-3 pb-1 text-[12px] text-ink-3 ${first ? "pt-1" : "pt-4"}`}>{r.header}</div>}
-      <button
-        className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left active:bg-surface"
-        {...press.handlers}
-        onClick={() => {
-          // The tap that ended a long press doesn't open the thread.
-          if (press.fired.current) press.fired.current = false;
-          else onOpen(r.id);
-        }}
-      >
-        <div className="min-w-0 flex-1">
-          <div className={`truncate text-[15.5px] ${dim ? "text-ink-2" : ""}`}>{r.title}</div>
-          <div className="truncate text-[12.5px] text-ink-3">{r.projectName}</div>
-        </div>
-        {r.needsYou ? <span className="h-2 w-2 shrink-0 rounded-full bg-warn" aria-label="Needs you" /> : r.running ? <Spinner size={16} /> : null}
-      </button>
+      <div className="mt-3 flex min-h-10 items-center">
+        <button
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-3 text-left text-[13px] font-medium text-ink-2 active:bg-surface"
+          {...press.handlers}
+          onClick={() => {
+            if (press.fired.current) press.fired.current = false;
+            else props.onToggle();
+          }}
+          aria-expanded={!collapsed}
+        >
+          <span className="shrink-0">{g.name}</span>
+          {g.parent && <span className="truncate font-normal text-ink-3">{g.parent}</span>}
+          {collapsed && <Icon name="right" size={14} className="text-ink-3" />}
+          <span className="flex-1" />
+          {collapsed && <span className="font-normal text-ink-3">{g.threads.length}</span>}
+          {icon !== "none" ? <RowMark icon={icon} /> : pinned ? <Icon name="pin" size={14} className="text-ink-3" /> : null}
+        </button>
+        {props.onNew && (
+          <button className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-3 active:bg-surface" onClick={props.onNew} aria-label={`New thread in ${g.name}`}>
+            <Icon name="plus" size={18} />
+          </button>
+        )}
+      </div>
+      {!collapsed && g.threads.map((r) => <Row key={r.id} row={r} onOpen={props.onOpen} onMenu={props.onRowMenu} dim={done} pin={r.pinned && !done} />)}
     </>
+  );
+}
+
+/** What a row shows on its right ([`P.RowIcon`]). */
+function RowMark({ icon }: { icon: P.RowIcon }) {
+  switch (icon) {
+    case "working":
+      return <Spinner size={16} />;
+    case "needsYou":
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-warn" aria-label="Needs you" />;
+    case "paused":
+      return <Icon name="pause" size={16} className="text-warn" />;
+    case "unread":
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-label="New reply" />;
+    case "error":
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-bad" aria-label="Failed" />;
+    case "none":
+      return null;
+  }
+}
+
+function Row({ row: r, onOpen, onMenu, dim = false, pin = false }: { row: P.ThreadRow; onOpen: (id: string) => void; onMenu: (row: P.ThreadRow) => void; dim?: boolean; pin?: boolean }) {
+  const press = useLongPress(() => onMenu(r));
+  return (
+    <button
+      className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left active:bg-surface"
+      {...press.handlers}
+      onClick={() => {
+        // The tap that ended a long press doesn't open the thread.
+        if (press.fired.current) press.fired.current = false;
+        else onOpen(r.id);
+      }}
+    >
+      <div className={`min-w-0 flex-1 truncate text-[15.5px] ${dim ? "text-ink-2" : ""}`}>{r.title}</div>
+      {r.icon !== "none" ? <RowMark icon={r.icon} /> : pin ? <Icon name="pin" size={14} className="text-ink-3" /> : null}
+    </button>
   );
 }
 

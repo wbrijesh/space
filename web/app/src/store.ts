@@ -91,8 +91,6 @@ export function shownIds(view: P.ThreadView): Set<string> {
   return ids;
 }
 
-const offset = () => -new Date().getTimezoneOffset();
-
 class Store {
   private state: State = {
     mac: null,
@@ -190,7 +188,7 @@ class Store {
   }
 
   private readList(): Promise<void> {
-    return this.call<P.ThreadList>(P.THREADS, { utcOffsetMinutes: offset() } satisfies P.ThreadsParams).then(
+    return this.call<P.ThreadList>(P.THREADS, null).then(
       (list) => this.set({ list }),
       (e) => this.notify(e),
     );

@@ -43,8 +43,8 @@ const MAX_MESSAGE: usize = 1 << 20;
 pub struct Conn {
     out: mpsc::Sender<Message>,
     pub(super) device: Mutex<Option<Device>>,
-    /// The phone's time zone (minutes ahead of UTC), once it asked for the list.
-    offset: Mutex<Option<i32>>,
+    /// The phone asked for the list: it gets it again as it changes.
+    listed: AtomicBool,
     threads: Mutex<HashMap<String, Open>>,
     /// Threads being opened: their events start at the host's marker.
     opening: Mutex<HashSet<String>>,
@@ -182,22 +182,27 @@ impl Conn {
         self.opening.lock().unwrap().remove(thread);
     }
 
+    /// The phone has `thread` open.
+    pub(super) fn has_open(&self, thread: &str) -> bool {
+        self.threads.lock().unwrap().contains_key(thread)
+    }
+
     /// A thread's state as followed here (`None`: not open, or not read yet).
     pub(super) fn state_of(&self, thread: &str) -> Option<SessionState> {
         self.threads.lock().unwrap().get(thread).and_then(|o| o.state.clone())
     }
 
-    pub(super) fn set_offset(&self, minutes: i32) {
-        *self.offset.lock().unwrap() = Some(minutes);
+    pub(super) fn listing(&self) {
+        self.listed.store(true, Ordering::SeqCst);
     }
 
     /// Send what changed since the last time.
     fn flush(&self, hub: &Hub) {
         if self.list_dirty.swap(false, Ordering::SeqCst)
             && self.signed_in()
-            && let Some(offset) = *self.offset.lock().unwrap()
+            && self.listed.load(Ordering::SeqCst)
         {
-            self.notify(protocol::THREADS_CHANGED, hub.thread_list(offset * 60));
+            self.notify(protocol::THREADS_CHANGED, hub.thread_list(self));
         }
         if self.update_dirty.swap(false, Ordering::SeqCst) {
             let update = hub.mac_update();
@@ -270,7 +275,7 @@ pub async fn serve(hub: Arc<Hub>, stream: TcpStream) {
     let conn = Arc::new(Conn {
         out,
         device: Mutex::new(None),
-        offset: Mutex::new(None),
+        listed: AtomicBool::new(false),
         threads: Mutex::new(HashMap::new()),
         opening: Mutex::new(HashSet::new()),
         list_dirty: AtomicBool::new(false),

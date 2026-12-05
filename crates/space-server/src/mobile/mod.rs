@@ -11,6 +11,7 @@
 //! folded into a [`space_core::SessionState`], and the view sent as it changes. Doing things in
 //! a thread goes through the server ([`threads`]), as the app's own calls do.
 
+mod activity;
 mod attachments;
 mod conn;
 pub mod devices;
@@ -69,6 +70,10 @@ pub struct Hub {
     sent: Mutex<HashMap<String, Vec<(String, bool)>>>,
     /// Permission requests waiting, by session.
     waiting: Mutex<HashMap<String, HashSet<u64>>>,
+    /// The rest of what rows show (pauses, failures, what's new to each phone).
+    activity: Mutex<activity::Activity>,
+    /// Each folder's project, as worked out so far.
+    projects_of: Mutex<HashMap<std::path::PathBuf, std::path::PathBuf>>,
     /// Attachments phones upload and fetch.
     attachments: attachments::Attachments,
     /// What the agent last said it offers.
@@ -98,6 +103,8 @@ impl Hub {
             gates: Mutex::new(HashMap::new()),
             sent: Mutex::new(HashMap::new()),
             waiting: Mutex::new(HashMap::new()),
+            activity: Mutex::default(),
+            projects_of: Mutex::default(),
             attachments: attachments::Attachments::new(space_dir),
             models: Mutex::new(Vec::new()),
             efforts: Mutex::new(Vec::new()),
@@ -397,7 +404,8 @@ impl Hub {
 
     /// A session event of thread `thread` (if the session has one).
     pub fn session_event(&self, session_id: &str, thread: Option<&str>, event: &SessionEvent) {
-        let list_changed = match event {
+        let shows = self.activity.lock().unwrap().apply(session_id, thread, event, now_ms());
+        let list_changed = shows | match event {
             SessionEvent::PermissionRequested(r) => {
                 self.waiting.lock().unwrap().entry(session_id.to_string()).or_default().insert(r.request_id);
                 true

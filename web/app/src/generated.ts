@@ -1,6 +1,6 @@
 // Generated from crates/space-mobile by `just mobile-protocol`. Do not edit: change the Rust types.
 
-export const MOBILE_PROTOCOL = 3;
+export const MOBILE_PROTOCOL = 4;
 export const HELLO = "hello";
 export const PAIR = "pair";
 export const SIGN_IN = "signIn";
@@ -153,45 +153,47 @@ whenIdle: boolean, };
 
 export type UpdateChanged = { update: MacUpdate | null, };
 
-export type ThreadsParams = { 
 /**
- * The phone's time zone, minutes ahead of UTC: the list's date headers are by its days.
- * Also used for [`THREADS_CHANGED`] on this connection.
- */
-utcOffsetMinutes: number, };
-
-/**
- * The sidebar, as the Mac shows it: open threads (pinned first, then newest first) and done
- * ones (last done first), each with the date header of the section it starts, if any.
+ * The sidebar, laid out as the Mac's (`space_core::sidebar`): the inbox's pinned threads, then
+ * the inbox by project (pinned threads again under theirs), then Done by project. Projects come
+ * alphabetically with `~` last; a phone puts the ones it pinned first and collapses projects
+ * itself. Threads are newest first in each project: the inbox's by when their first message
+ * went, Done's by when they were done.
  */
 
-export type ThreadList = { open: Array<ThreadRow>, done: Array<ThreadRow>, };
+export type ThreadList = { pinned: Array<ThreadRow>, inbox: Array<ProjectGroup>, done: Array<ProjectGroup>, };
 
-export type ThreadRow = { id: string, title: string, 
 /**
- * The folder it works in, with `~` for home.
+ * A project and its threads.
  */
-project: string, 
+
+export type ProjectGroup = { 
 /**
- * The folder's name.
+ * Its folder: what new threads in it start in, and what a phone keeps pins and collapse by.
  */
-projectName: string, 
+path: string, 
 /**
- * The date section this row starts ("Today", "Pinned", "October"), if it starts one.
+ * The folder's name (`~` for home).
  */
-header: string | null, pinned: boolean, 
+name: string, 
 /**
- * When it was marked done (Unix ms); `None`: open.
+ * The folder it's in, when another project listed has the same name.
  */
-doneMs: number | null, 
+parent: string | null, threads: Array<ThreadRow>, };
+
+export type ThreadRow = { id: string, title: string, pinned: boolean, 
 /**
- * A turn is running.
+ * When it was marked done (Unix ms); `None`: in the inbox.
  */
-running: boolean, 
+doneMs: number | null, icon: RowIcon, };
+
 /**
- * It waits for an answer to a permission request.
+ * What a row shows on its right, as the Mac's sidebar: the most pressing of paused > waiting for
+ * you > working > a new error > a new reply ("new": since this phone last had it open). A thread
+ * open on the phone shows no dots (you're looking at it), only work and pauses.
  */
-needsYou: boolean, };
+
+export type RowIcon = "none" | "working" | "needsYou" | "paused" | "unread" | "error";
 
 export type ThreadRef = { threadId: string, };
 
