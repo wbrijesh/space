@@ -153,9 +153,10 @@ both threads once first, and `open_thread` drops the kept text views each time):
   touch (`never(...)` in `space.rs`): an idle window renders nothing; a spinner frame never the
   transcript; a dot step never the transcript; a streamed word never the sidebar; a key never the transcript or the sidebar; a
   scroll never the sidebar; a key in thread search never the transcript. They count renders (`bench::renders`), so they hold on any machine.
-- **Settled first:** a fixture runs its frames and tasks in 300 ms rounds after opening until
-  one passes with the transcript quiet (markdown parses land later on a slower machine), so
-  nothing from opening is measured.
+- **Settled first:** after opening, a fixture runs its tasks, background work and frames until
+  none are left, then until a 100 ms round passes with the transcript quiet (markdown parses
+  land later on a slower machine), so nothing from opening is measured. Criterion runs a
+  scenario's setup again for every sample, so setup is paid ~12 times: keep it to one settle.
 - **Adding a scenario:** a `step_*` function in `bench.rs`, a `#[gpui::bench]` in `space.rs`, a
   budget in `perf/budgets.toml`, then `just perf-baseline`.
 

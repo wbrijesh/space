@@ -153,13 +153,15 @@ pub fn open(cx: &mut BenchAppContext, fixture: &Fixture) -> BenchSpace {
 }
 
 /// Let what opening started finish before anything is measured: the replies' markdown parses in
-/// the background and lands a frame or two later (later on a slower or busier machine). Frames
-/// and tasks run in rounds of 300 ms until one passes without the transcript rendering, up to
-/// 3 s. A working thread's animations never stop (the sidebar's dots step), so it's quiet in the
-/// transcript, not "until idle".
+/// the background and lands a frame or two later (later on a slower or busier machine). Ready
+/// tasks, in-flight background work and the frames they ask for run until none are left
+/// (`run_until_idle`: it doesn't wait for timers not yet due, like the dots' ticker); then a
+/// 100 ms round must pass without the transcript rendering, else again, up to 3 s. Criterion
+/// runs a scenario's setup again for every sample, so this is paid ~12 times per scenario.
 fn settle(cx: &mut BenchAppContext) {
-    const ROUND: std::time::Duration = std::time::Duration::from_millis(300);
-    for _ in 0..10 {
+    const ROUND: std::time::Duration = std::time::Duration::from_millis(100);
+    for _ in 0..30 {
+        cx.run_until_idle();
         let before = renders().transcript;
         let done = std::rc::Rc::new(std::cell::Cell::new(false));
         let timer = cx.background_executor().timer(ROUND);
@@ -171,6 +173,7 @@ fn settle(cx: &mut BenchAppContext) {
             })
             .detach();
         cx.run_until(|| done.get().then_some(()));
+        cx.run_until_idle();
         if renders().transcript == before {
             break;
         }
@@ -319,8 +322,9 @@ pub fn prepare_scroll(cx: &mut BenchAppContext, space: &BenchSpace) {
         cx.update(|cx| {
             let _ = space.window.update(cx, |_, window, cx| entity.update(cx, |app, cx| step_scroll(app, window, cx, &mut turn)));
         });
-        settle(cx);
+        cx.run_until_idle();
     }
+    settle(cx);
 }
 
 /// Steps up before [`step_scroll`] goes back to the bottom.
