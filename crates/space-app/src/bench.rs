@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use gpui::*;
 use space_core::session::{ToolCallInfo, ToolStatus};
-use space_core::{DiscoveryOptions, HostOptions, SessionEvent};
+use space_core::{DiscoveryOptions, HostOptions, SessionEvent, TranscriptItem};
 
 pub use crate::app::SpaceApp;
 use crate::regions::Kind;
@@ -201,38 +201,31 @@ const BENCH_SESSION: &str = "bench-session";
 /// clock, and the instruction count with it). Changed in place: `AnimationClock::update` would
 /// redraw every window.
 ///
-/// Every [`REPLY_WORDS`] words a tool call finishes and a new reply begins, so a word lands in a reply of the
-/// same length on average however many iterations the run takes (in one ever-growing reply, the
-/// count would follow the iterations Criterion chose, and so the machine).
+/// One iteration: a word streamed into the selected thread's reply, the clock stepped one 120 Hz
+/// frame. Every [`REPLY_WORDS`] words the reply is taken away (as nothing in the app does: no
+/// event, no render) and the next word starts a new one in its place, so what a word costs
+/// depends only on where it is in a reply that many words long, and the transcript never grows.
+/// Each sample covers several whole replies: the count no longer follows the iterations
+/// Criterion chose (and so the machine), as one ever-growing reply's would.
 pub fn step_stream_word(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>, words: &mut u32) {
     let clock = cx.global_mut::<space_ui::clock::AnimationClock>();
     if !clock.is_paused() {
         clock.pause();
     }
     clock.step(std::time::Duration::from_secs_f64(1. / 120.));
-    let session = |event| space_core::HostEvent::Session { session_id: BENCH_SESSION.into(), event };
-    let mut batch = Vec::new();
     *words += 1;
-    if (*words).is_multiple_of(REPLY_WORDS) {
-        // A finished tool call: the words after it are a new reply, in the same turn.
-        batch.push(session(SessionEvent::ToolCall(ToolCallInfo {
-            id: format!("read-{words}"),
-            title: "Read src/lib.rs".into(),
-            kind: "read".into(),
-            status: ToolStatus::Completed,
-            output: String::new(),
-            locations: Vec::new(),
-            blocked: None,
-            held: None,
-            subagent: false,
-        })));
+    if (*words).is_multiple_of(REPLY_WORDS)
+        && let Some(thread) = app.selected.and_then(|key| app.thread_mut(key))
+        && matches!(thread.state.items.last(), Some(TranscriptItem::Agent(_)))
+    {
+        thread.state.items.pop();
     }
-    batch.push(session(SessionEvent::AgentText { text: " and then".into() }));
-    app.host_events(batch, cx);
+    let event = SessionEvent::AgentText { text: " and then".into() };
+    app.host_events(vec![space_core::HostEvent::Session { session_id: BENCH_SESSION.into(), event }], cx);
 }
 
 /// The words in each streamed reply (see [`step_stream_word`]).
-pub const REPLY_WORDS: u32 = 64;
+pub const REPLY_WORDS: u32 = 16;
 
 /// One iteration: the sidebar redraws on its own, as a working thread's dots step does.
 pub fn step_sidebar_tick(app: &mut SpaceApp, _: &mut Window, cx: &mut Context<SpaceApp>) {

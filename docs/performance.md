@@ -140,12 +140,12 @@ measures the frames it asks for.
 - **Deterministic:** a scenario measures the same work every run (within about 1.5%). Anything
   timed follows the animation clock, and a scenario where that matters steps it (the stream steps
   one 120 Hz frame per iteration), never the wall clock. Nothing grows with the iteration count
-  either (the streamed reply starts over every 64 words, after a tool call; scrolling passes once
-  over its range before measuring, so no reply is first seen while measured; `switch_thread` shows
-both threads once first, and `open_thread` drops the kept text views each time): Criterion picks the
-  count from timings. The gate and the baseline use the same settings, so they compare alike.
-  Still sensitive: `stream_long`'s samples cover part of a 64-word reply each, so a much slower
-  run (`--constrained`, a heavily loaded machine) reads fewer instructions.
+  either: Criterion picks the count from timings, so it differs by machine and load. The streamed
+  reply is taken away every 16 words and starts again in its place (each sample covers several
+  whole replies, and the transcript never grows); scrolling passes once over its range before
+  measuring, so no reply is first seen while measured; `switch_thread` shows both threads once
+  first, and `open_thread` drops the kept text views each time. The gate and the baseline use the
+  same settings, so they compare alike.
 - **Not in the gate:** `search_type` (a key in thread search, 2,000 threads) runs in
   `just perf full`, which keeps the pre-commit gate under 90 s.
 - **Not measured:** icon rasterization (GPUI's benchmark app has no asset source).

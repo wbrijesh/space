@@ -96,3 +96,12 @@ per iteration before → after, and the frame's draw p99 on the machine it was r
 | 2026-12-06 | 4fce734 | open_thread | — → 282.7 M (new) | 39.55 ms |
 | 2026-12-06 | 4fce734 | scroll | 11.1 M → 11.1 M (-0.1%) | 5.41 ms |
 | 2026-12-06 | 4fce734 | sidebar_2000 | 11.8 M → 11.9 M (+0.6%) | 6.49 ms |
+| 2026-12-06 | 0e5af92 | idle | 1.6 K → 1.6 K (+0.0%) | — |
+| 2026-12-06 | 0e5af92 | spinner | 5.7 K → 5.7 K (-0.2%) | 0.46 ms |
+| 2026-12-06 | 0e5af92 | dots_step | 6.3 M → 6.3 M (-0.1%) | 0.95 ms |
+| 2026-12-06 | 0e5af92 | stream_long | 30.3 M → 23.6 M (-22.3%) | 0.84 ms |
+| 2026-12-06 | 0e5af92 | type_in_composer | 5.4 M → 5.4 M (+0.1%) | 0.50 ms |
+| 2026-12-06 | 0e5af92 | switch_thread | 58.9 M → 58.6 M (-0.5%) | 13.11 ms |
+| 2026-12-06 | 0e5af92 | open_thread | 282.7 M → 281.6 M (-0.4%) | 27.23 ms |
+| 2026-12-06 | 0e5af92 | scroll | 11.1 M → 11.1 M (+0.1%) | 1.78 ms |
+| 2026-12-06 | 0e5af92 | sidebar_2000 | 11.9 M → 11.8 M (-0.8%) | 4.58 ms |
