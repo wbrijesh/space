@@ -249,7 +249,22 @@ pub mod size {
 /// Type scale and font families.
 pub mod text {
     use super::*;
-    pub const UI_FONT: &str = ".SystemUIFont";
+    /// IBM Plex Sans, embedded ([`FONTS`]). Static faces, not the system's SF Pro: SF is a variable
+    /// font, and CoreText applies its variations to every glyph it shapes, about a fifth of the
+    /// main thread while a reply streams (docs/performance.md, Known costs).
+    pub const UI_FONT: &str = "IBM Plex Sans";
+    /// The UI font's faces: the weights Space uses (regular, medium, semibold, bold), upright and
+    /// italic. Licensed under the SIL Open Font License (`crates/space-ui/fonts/OFL.txt`).
+    pub const FONTS: &[&[u8]] = &[
+        include_bytes!("../../fonts/IBMPlexSans-Regular.ttf"),
+        include_bytes!("../../fonts/IBMPlexSans-Italic.ttf"),
+        include_bytes!("../../fonts/IBMPlexSans-Medium.ttf"),
+        include_bytes!("../../fonts/IBMPlexSans-MediumItalic.ttf"),
+        include_bytes!("../../fonts/IBMPlexSans-SemiBold.ttf"),
+        include_bytes!("../../fonts/IBMPlexSans-SemiBoldItalic.ttf"),
+        include_bytes!("../../fonts/IBMPlexSans-Bold.ttf"),
+        include_bytes!("../../fonts/IBMPlexSans-BoldItalic.ttf"),
+    ];
     pub const MONO_FONT: &str = "Menlo";
 
     pub const XS: Pixels = px(11.);

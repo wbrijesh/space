@@ -187,11 +187,12 @@ parked, minimized or hidden 0.02 to 0.03. An active window animates at full rate
 
 ### Known costs
 
-- **Shaping SF.** The UI font, `.SystemUIFont` (SF Pro), is a variable font: CoreText applies its
+- **The UI font is static.** SF Pro (`.SystemUIFont`) is a variable font: CoreText applies its
   variation deltas whenever it shapes new text (`ItemVariationStore::ValueForDeltaSet`, about 20%
-  of the main thread while a reply streams, `just profile stream_long`). A static font measured
-  13% fewer instructions streaming, 20% typing and 7.5% switching threads; no static SF ships with
-  macOS, so it's a design decision, not taken.
+  of the main thread while a reply streamed). Space embeds IBM Plex Sans instead, static faces
+  in the four weights it uses, upright and italic (`theme::text::FONTS`): 13.5% fewer
+  instructions streaming, 18% typing, 20% switching threads. Keep the UI font static; a new
+  weight is another embedded face, not a variable font.
 
 ### In the app
 

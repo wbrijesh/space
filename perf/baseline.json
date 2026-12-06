@@ -1,100 +1,100 @@
 {
-  "commit": "0e5af92",
+  "commit": "a7157ab",
   "machine": "Apple M5 Pro",
   "scenarios": {
     "idle": {
-      "instructions": 1614.0,
+      "instructions": 1613.0,
       "allocations": 1.0,
       "bytes": 24.007,
-      "iteration_ms": 7.5675e-05
+      "iteration_ms": 7.935699999999999e-05
     },
     "spinner": {
       "instructions": 5660.0,
       "allocations": 4.0,
-      "bytes": 264.192,
-      "draw_p50_ms": 0.454,
-      "draw_p99_ms": 0.456,
-      "draw_max_ms": 0.456,
+      "bytes": 264.193,
+      "draw_p50_ms": 0.401,
+      "draw_p99_ms": 0.438,
+      "draw_max_ms": 0.438,
       "frames": 2,
       "invalidations": 2.0,
-      "iteration_ms": 0.00024859999999999997
+      "iteration_ms": 0.00025041
     },
     "dots_step": {
-      "instructions": 6333000.0,
+      "instructions": 6357000.0,
       "allocations": 2175.0,
-      "bytes": 415846.0,
-      "draw_p50_ms": 0.339,
-      "draw_p99_ms": 0.947,
-      "draw_max_ms": 2.076,
-      "frames": 3278,
+      "bytes": 415803.0,
+      "draw_p50_ms": 0.343,
+      "draw_p99_ms": 0.772,
+      "draw_max_ms": 1.758,
+      "frames": 3333,
       "invalidations": 1.0,
-      "iteration_ms": 0.4132
+      "iteration_ms": 0.4157
     },
     "stream_long": {
-      "instructions": 23552000.0,
-      "allocations": 4697.0,
-      "bytes": 2089999.9999999998,
-      "draw_p50_ms": 0.409,
-      "draw_p99_ms": 0.844,
-      "draw_max_ms": 1.268,
-      "frames": 2654,
-      "invalidations": 1.79,
-      "iteration_ms": 1.2426
+      "instructions": 19571000.0,
+      "allocations": 4644.0,
+      "bytes": 2056000.0,
+      "draw_p50_ms": 0.406,
+      "draw_p99_ms": 0.554,
+      "draw_max_ms": 1.074,
+      "frames": 3450,
+      "invalidations": 1.75,
+      "iteration_ms": 1.0818
     },
     "type_in_composer": {
-      "instructions": 5435000.0,
+      "instructions": 4447000.0,
       "allocations": 1028.0,
-      "bytes": 228990.0,
-      "draw_p50_ms": 0.234,
-      "draw_p99_ms": 0.5,
-      "draw_max_ms": 1.031,
-      "frames": 3663,
+      "bytes": 229014.0,
+      "draw_p50_ms": 0.223,
+      "draw_p99_ms": 0.474,
+      "draw_max_ms": 1.119,
+      "frames": 4048,
       "invalidations": 3.0,
-      "iteration_ms": 0.34323000000000004
+      "iteration_ms": 0.30075999999999997
     },
     "switch_thread": {
-      "instructions": 58597000.0,
-      "allocations": 11127.0,
+      "instructions": 46829000.0,
+      "allocations": 11126.0,
       "bytes": 6847000.0,
-      "draw_p50_ms": 2.267,
-      "draw_p99_ms": 13.107,
-      "draw_max_ms": 14.639,
+      "draw_p50_ms": 1.802,
+      "draw_p99_ms": 10.699,
+      "draw_max_ms": 11.854,
       "frames": 550,
       "invalidations": 4.57,
-      "iteration_ms": 4.4001
+      "iteration_ms": 3.8912
     },
     "open_thread": {
-      "instructions": 281624000.0,
-      "allocations": 94392.0,
-      "bytes": 82254000.0,
-      "draw_p50_ms": 15.172,
-      "draw_p99_ms": 27.23,
-      "draw_max_ms": 27.41,
-      "frames": 126,
-      "invalidations": 4.78,
-      "iteration_ms": 18.89
+      "instructions": 268903000.0,
+      "allocations": 94394.0,
+      "bytes": 82256000.0,
+      "draw_p50_ms": 14.68,
+      "draw_p99_ms": 26.493,
+      "draw_max_ms": 26.526,
+      "frames": 157,
+      "invalidations": 4.74,
+      "iteration_ms": 18.601
     },
     "scroll": {
-      "instructions": 11104000.0,
+      "instructions": 11066000.0,
       "allocations": 2568.0,
       "bytes": 1291000.0,
-      "draw_p50_ms": 0.534,
-      "draw_p99_ms": 1.776,
-      "draw_max_ms": 3.32,
+      "draw_p50_ms": 0.535,
+      "draw_p99_ms": 1.896,
+      "draw_max_ms": 3.447,
       "frames": 1944,
       "invalidations": 3.64,
-      "iteration_ms": 0.72966
+      "iteration_ms": 0.74004
     },
     "sidebar_2000": {
-      "instructions": 11768000.0,
+      "instructions": 11785000.0,
       "allocations": 3229.0,
       "bytes": 1803000.0,
-      "draw_p50_ms": 0.764,
-      "draw_p99_ms": 4.575,
-      "draw_max_ms": 5.046,
+      "draw_p50_ms": 0.765,
+      "draw_p99_ms": 4.391,
+      "draw_max_ms": 5.382,
       "frames": 1135,
       "invalidations": 4.0,
-      "iteration_ms": 0.91698
+      "iteration_ms": 0.93837
     }
   }
 }
