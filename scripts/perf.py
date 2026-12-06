@@ -33,7 +33,7 @@ HISTORY = ROOT / "perf" / "history.md"
 # More foreground instructions than the baseline by more than this fails.
 TOLERANCE = 0.02
 
-QUICK = ["idle", "spinner", "dots_step", "stream_long", "type_in_composer", "switch_thread", "scroll", "sidebar_2000"]
+QUICK = ["idle", "spinner", "dots_step", "stream_long", "type_in_composer", "switch_thread", "open_thread", "scroll", "sidebar_2000"]
 # The other scenarios (search_type) run in `just perf full` and by name, not in the pre-commit gate,
 # which stays under 90 s.
 # Criterion settings: instructions are stable, so a few samples are enough for the gate.

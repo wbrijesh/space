@@ -25,6 +25,10 @@ use space_ui::theme::color;
 
 use crate::app::SpaceApp;
 
+/// Threads whose replies' text views are kept after they're no longer shown, so switching back
+/// to one parses nothing (a long thread's replies take tens of milliseconds to parse).
+const KEPT_THREADS: usize = 4;
+
 /// The text views of the shown thread's replies, by item index.
 #[derive(Default)]
 pub(crate) struct Replies {
@@ -131,7 +135,12 @@ impl SpaceApp {
     fn sync_replies(&mut self, key: u64, streaming: Option<(usize, usize)>, cx: &mut Context<Self>) {
         let mut replies = std::mem::take(&mut self.replies);
         if replies.key != Some(key) {
-            replies = Replies { key: Some(key), ..Default::default() };
+            let kept = self.kept_replies.iter().position(|r| r.key == Some(key)).map(|i| self.kept_replies.remove(i));
+            let was = std::mem::replace(&mut replies, kept.unwrap_or_else(|| Replies { key: Some(key), ..Default::default() }));
+            if was.key.is_some() {
+                self.kept_replies.insert(0, was);
+                self.kept_replies.truncate(KEPT_THREADS);
+            }
         }
         let Some(thread) = self.thread(key) else {
             self.replies = replies;
@@ -162,6 +171,14 @@ impl SpaceApp {
         replies.marked.retain(|ix| replies.states.contains_key(ix));
         replies.observed.retain(|ix, _| replies.states.contains_key(ix));
         self.replies = replies;
+    }
+
+    /// Drop thread `key`'s replies' text views, shown or kept (its items were rewritten).
+    pub(crate) fn forget_replies(&mut self, key: u64) {
+        if self.replies.key == Some(key) {
+            self.replies = Replies::default();
+        }
+        self.kept_replies.retain(|r| r.key != Some(key));
     }
 
     /// Search again if the query or the thread's text changed; go to a match if asked.

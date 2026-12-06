@@ -525,6 +525,8 @@ pub struct SpaceApp {
     pub(crate) search: Option<crate::search::Search>,
     /// The shown thread's replies' text views (see [`crate::find`]).
     pub(crate) replies: crate::find::Replies,
+    /// Recently shown threads' replies' text views, newest first (see [`crate::find`]).
+    pub(crate) kept_replies: Vec<crate::find::Replies>,
     /// The sidebar's thread list (which rows are in view, for ⌘ numbers).
     /// The sidebar's rows, as a list (only those on screen are built).
     pub(crate) sidebar_list: ListState,
@@ -924,6 +926,7 @@ impl SpaceApp {
             find: None,
             search: None,
             replies: Default::default(),
+            kept_replies: Vec::new(),
             settings,
             show_settings: false,
             settings_tab: Default::default(),

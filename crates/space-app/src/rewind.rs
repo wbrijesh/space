@@ -423,8 +423,8 @@ impl SpaceApp {
         thread.recall.end();
         let resent = edit.as_ref().map(|m| m.id.clone());
         thread.undo.push(UndoEntry { session, session_id, backup, resent, composer: None });
+        self.forget_replies(key);
         if selected {
-            self.replies = Default::default();
             self.copied = None;
             self.usage_open = None;
             self.transcript_scroll.jump_to_bottom();
@@ -490,14 +490,11 @@ impl SpaceApp {
         }
         let composer = entry.composer;
         self.emit_local(key, SessionEvent::RewindUndone, cx);
-        let selected = self.selected == Some(key);
         if let Some(thread) = self.thread_mut(key) {
             thread.to_composer = None;
             thread.composer_undo = composer.map(|c| (c.text, c.attachments, c.images, c.pastes, c.quote, c.rewound));
         }
-        if selected {
-            self.replies = Default::default();
-        }
+        self.forget_replies(key);
         if self.rewind.notice.as_ref().is_some_and(|n| n.key == key) {
             self.rewind.notice = None;
         }

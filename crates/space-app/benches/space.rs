@@ -64,12 +64,21 @@ fn type_in_composer(cx: &mut BenchAppContext) {
     never("type_in_composer", "sidebar", r.sidebar);
 }
 
-/// Switching between two 500-item threads.
+/// Switching between two 500-item threads, both shown before.
 #[gpui::bench(fps = 120)]
 fn switch_thread(cx: &mut BenchAppContext) {
     let space = bench::open(cx, &Fixture { items: 500, ..Default::default() });
+    bench::prepare_switch(cx, &space);
     let pair = (space.selected, space.other);
     cx.bench_renderer(space.space.clone(), move |app, window, cx| bench::step_switch(app, window, cx, pair));
+}
+
+/// Opening a 500-item thread not shown before (its replies parsed).
+#[gpui::bench(fps = 120)]
+fn open_thread(cx: &mut BenchAppContext) {
+    let space = bench::open(cx, &Fixture { items: 500, ..Default::default() });
+    let pair = (space.selected, space.other);
+    cx.bench_renderer(space.space.clone(), move |app, window, cx| bench::step_open(app, window, cx, pair));
 }
 
 /// Scrolling a 500-item thread.
@@ -99,5 +108,5 @@ fn sidebar_2000(cx: &mut BenchAppContext) {
 }
 
 
-gpui::bench_group!(benches, idle, spinner, dots_step, stream_long, type_in_composer, switch_thread, scroll, sidebar_2000, search_type);
+gpui::bench_group!(benches, idle, spinner, dots_step, stream_long, type_in_composer, switch_thread, open_thread, scroll, sidebar_2000, search_type);
 gpui::bench_main!(benches);

@@ -288,6 +288,27 @@ pub fn step_switch(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<Spa
     app.select_thread(next, window, cx);
 }
 
+/// One iteration: open the other big thread as if never shown, its replies' text views made
+/// (and their markdown parsed) again.
+pub fn step_open(app: &mut SpaceApp, window: &mut Window, cx: &mut Context<SpaceApp>, bench: (u64, u64)) {
+    let next = if app.selected == Some(bench.0) { bench.1 } else { bench.0 };
+    app.forget_replies(next);
+    app.select_thread(next, window, cx);
+}
+
+/// Show both threads of [`step_switch`] once, so measuring sees only switches back to a thread
+/// shown before (the first sight is [`step_open`]'s).
+pub fn prepare_switch(cx: &mut BenchAppContext, space: &BenchSpace) {
+    let pair = (space.selected, space.other);
+    for _ in 0..2 {
+        let entity = space.space.clone();
+        cx.update(|cx| {
+            let _ = space.window.update(cx, |_, window, cx| entity.update(cx, |app, cx| step_switch(app, window, cx, pair)));
+        });
+        settle(cx);
+    }
+}
+
 /// Scroll once through what [`step_scroll`] covers, frame by frame, so every reply it shows has been
 /// laid out (and its markdown parsed) before measuring: a first sight costs more, and a run with
 /// fewer iterations (a slower or busier machine) would otherwise count more of them.

@@ -84,6 +84,8 @@ re-renders with its parent.
   copies a reply (`to_string()`, `format!`) to draw it.
 - **Element ids are stable** (a thread's id, an item's id), never built from a shifting index or
   a changing value: GPUI reuses layout and text measurement by id.
+- **Parsed markdown is kept, not redone.** A thread's replies' text views (`find::Replies`) stay
+  for the last few threads shown, so switching back parses nothing; only a rewind drops them.
 
 ### Main thread
 
@@ -139,7 +141,8 @@ measures the frames it asks for.
   timed follows the animation clock, and a scenario where that matters steps it (the stream steps
   one 120 Hz frame per iteration), never the wall clock. Nothing grows with the iteration count
   either (the streamed reply starts over every 64 words, after a tool call; scrolling passes once
-  over its range before measuring, so no reply is first seen while measured): Criterion picks the
+  over its range before measuring, so no reply is first seen while measured; `switch_thread` shows
+both threads once first, and `open_thread` drops the kept text views each time): Criterion picks the
   count from timings. The gate and the baseline use the same settings, so they compare alike.
   Still sensitive: `stream_long`'s samples cover part of a 64-word reply each, so a much slower
   run (`--constrained`, a heavily loaded machine) reads fewer instructions.
