@@ -1031,13 +1031,12 @@ impl SpaceApp {
 
     /// Project directories seen so far (for the folder menu), project dir first.
     pub(crate) fn recent_dirs(&self) -> Vec<PathBuf> {
-        let mut dirs = vec![self.project_dir.clone()];
-        for t in self.threads.iter().rev() {
-            if !dirs.contains(&t.cwd) {
-                dirs.push(t.cwd.clone());
-            }
-        }
-        dirs
+        let mut seen = std::collections::HashSet::new();
+        std::iter::once(&self.project_dir)
+            .chain(self.threads.iter().rev().map(|t| &t.cwd))
+            .filter(|dir| seen.insert(*dir))
+            .cloned()
+            .collect()
     }
 
     // ----- host events ------------------------------------------------------------------

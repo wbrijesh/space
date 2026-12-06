@@ -1662,7 +1662,14 @@ fn composer(app: &SpaceApp, thread: &Thread, cx: &mut Context<SpaceApp>) -> AnyE
         .quote(thread.quote.clone().map(Into::into))
         .controls(ComposerControls {
             cwd: thread.cwd.clone(),
-            dirs: app.recent_dirs(),
+            // Only the folder menu lists them, and it's open only on a new thread.
+            dirs: if thread.is_empty()
+                && matches!(app.usage_open.as_deref(), Some(crate::branches::FOLDER_MENU | crate::branches::BRANCH_PAGE))
+            {
+                app.recent_dirs()
+            } else {
+                Vec::new()
+            },
             thread_empty: thread.is_empty(),
             branch: app.branch_choice(thread, cx),
             status: {
