@@ -1008,6 +1008,9 @@ pub(crate) fn transcript_region(app: &mut SpaceApp, window: &mut Window, cx: &mu
 /// Block `k` of the shown thread's transcript, centred in the column (the first with room above
 /// it, the last with room for the bottom fade), for the transcript's list.
 fn transcript_block_element(app: &mut SpaceApp, blocks: &[space_ui::components::transcript::Block], k: usize, window: &mut Window, cx: &mut Context<SpaceApp>) -> AnyElement {
+    if let (Some(key), Some(block)) = (app.selected, blocks.get(k)) {
+        app.make_replies(key, block.items.clone(), cx);
+    }
     let app = &*app;
     let (Some(thread), Some(block)) = (app.current(), blocks.get(k)) else {
         return div().into_any_element();

@@ -84,8 +84,10 @@ re-renders with its parent.
   copies a reply (`to_string()`, `format!`) to draw it.
 - **Element ids are stable** (a thread's id, an item's id), never built from a shifting index or
   a changing value: GPUI reuses layout and text measurement by id.
-- **Parsed markdown is kept, not redone.** A thread's replies' text views (`find::Replies`) stay
-  for the last few threads shown, so switching back parses nothing; only a rewind drops them.
+- **Markdown is parsed when shown, then kept.** A reply's text view (`find::Replies`) is made when
+  the transcript first builds its block (`make_replies`), not for the whole thread when it opens;
+  the streaming reply's, and with find open every reply's, are made up front. They stay for the
+  last few threads shown, so switching back parses nothing; only a rewind drops them.
 
 ### Main thread
 

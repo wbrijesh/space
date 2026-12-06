@@ -43,6 +43,30 @@ pub(crate) struct Replies {
     observed: HashMap<usize, Subscription>,
 }
 
+impl Replies {
+    /// Reply `ix` (`md`), as much of it as is shown: its text view given what changed, or made
+    /// if `make`.
+    fn sync(&mut self, ix: usize, md: &str, streaming: Option<(usize, usize)>, make: bool, cx: &mut Context<SpaceApp>) {
+        let shown = match streaming {
+            Some((at, n)) if at == ix => n.min(md.len()),
+            _ => md.len(),
+        };
+        let seen = (md.len(), shown);
+        let text = md.get(..shown).unwrap_or(md).trim();
+        match self.states.get(&ix) {
+            Some(_) if self.synced.get(&ix) == Some(&seen) => return,
+            Some(state) => state.update(cx, |s, cx| s.set_text(text, cx)),
+            None if make => {
+                let state = cx.new(|cx| TextViewState::markdown(text, cx));
+                self.observed.insert(ix, cx.observe(&state, |this, _, cx| this.regions().transcript_changed(cx)));
+                self.states.insert(ix, state);
+            }
+            None => return,
+        }
+        self.synced.insert(ix, seen);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Match {
     /// The transcript item.
@@ -132,6 +156,9 @@ impl SpaceApp {
         streaming
     }
 
+    /// Bring the shown thread's replies' text views up to date. Only those shown so far have one
+    /// ([`Self::make_replies`], as the transcript builds them), and the streaming reply; with
+    /// find open, every reply does (find searches their rendered text).
     fn sync_replies(&mut self, key: u64, streaming: Option<(usize, usize)>, cx: &mut Context<Self>) {
         let mut replies = std::mem::take(&mut self.replies);
         if replies.key != Some(key) {
@@ -142,6 +169,7 @@ impl SpaceApp {
                 self.kept_replies.truncate(KEPT_THREADS);
             }
         }
+        let all = self.find.as_ref().is_some_and(|f| f.open);
         let Some(thread) = self.thread(key) else {
             self.replies = replies;
             return;
@@ -149,27 +177,30 @@ impl SpaceApp {
         let items = &thread.state.items;
         for (ix, item) in items.iter().enumerate() {
             let TranscriptItem::Agent(md) = item else { continue };
-            let shown = match streaming {
-                Some((at, n)) if at == ix => n.min(md.len()),
-                _ => md.len(),
-            };
-            let seen = (md.len(), shown);
-            let text = md.get(..shown).unwrap_or(md).trim();
-            match replies.states.get(&ix) {
-                Some(_) if replies.synced.get(&ix) == Some(&seen) => {}
-                Some(state) => state.update(cx, |s, cx| s.set_text(text, cx)),
-                None => {
-                    let state = cx.new(|cx| TextViewState::markdown(text, cx));
-                    replies.observed.insert(ix, cx.observe(&state, |this, _, cx| this.regions().transcript_changed(cx)));
-                    replies.states.insert(ix, state);
-                }
-            }
-            replies.synced.insert(ix, seen);
+            let make = all || streaming.is_some_and(|(at, _)| at == ix);
+            replies.sync(ix, md, streaming, make, cx);
         }
         replies.states.retain(|ix, _| matches!(items.get(*ix), Some(TranscriptItem::Agent(_))));
         replies.synced.retain(|ix, _| replies.states.contains_key(ix));
         replies.marked.retain(|ix| replies.states.contains_key(ix));
         replies.observed.retain(|ix, _| replies.states.contains_key(ix));
+        self.replies = replies;
+    }
+
+    /// Text views for the shown thread's replies among `items`, about to be built: a long
+    /// thread's replies are parsed as they come into view, not all when it's opened.
+    pub(crate) fn make_replies(&mut self, key: u64, items: Range<usize>, cx: &mut Context<Self>) {
+        if self.replies.key != Some(key) {
+            return;
+        }
+        let mut replies = std::mem::take(&mut self.replies);
+        if let Some(thread) = self.thread(key) {
+            for ix in items {
+                if let Some(TranscriptItem::Agent(md)) = thread.state.items.get(ix) {
+                    replies.sync(ix, md, self.transcript_streaming, true, cx);
+                }
+            }
+        }
         self.replies = replies;
     }
 

@@ -29,8 +29,8 @@ draw_p99_ms = 8.33
 draw_p99_ms = 20.0
 
 [open_thread]
-# Opening a 500-item thread not shown before (its replies parsed), to its first full frame.
-draw_p99_ms = 50.0
+# Opening a 500-item thread not shown before (the replies on screen parsed), to its first full frame.
+draw_p99_ms = 20.0
 
 [sidebar_2000]
 draw_p99_ms = 8.33
