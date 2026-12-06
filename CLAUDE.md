@@ -61,7 +61,14 @@ Space must be smooth on a weak machine and cost nothing when idle: read
 - **No disk, subprocess or network work on the main thread,** and nothing in render that grows
   with the data. Long text is a `SharedString` held by the model, never copied per frame.
 - **Measure before and after** any change to UI or the event path, and say the result in the
-  commit message (docs/performance.md, Measuring).
+  commit message (docs/performance.md, Measuring). The pre-commit hook runs `just perf` and stops
+  a commit needing 2% more instructions, or re-rendering a part of the window it doesn't touch;
+  an intended cost goes through `just perf-baseline --accept-regression "why"`.
+- **Energy:** after touching animation, timers or window visibility, run `just perf-idle` (idle,
+  working, minimized, hidden, on another AeroSpace workspace). Nothing moves out of sight.
+- **Never `window.refresh()`** (clippy refuses it, with `request_animation_frame`,
+  `refresh_windows` and `thread::sleep`): notify the view that changed. `just profile <scenario>`
+  shows where a scenario's time goes.
 
 ## Disk use
 
