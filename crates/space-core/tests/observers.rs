@@ -154,13 +154,23 @@ async fn a_slow_observer_holds_nothing_up() {
     })
     .await
     .expect("turns waited for an observer");
-    // Only the first event reached it; the rest wait in its own queue.
-    let (mut told, mut ended) = (0, 0);
-    while let Ok(Some(e)) = tokio::time::timeout(Duration::from_millis(500), events.recv()).await {
-        told += usize::from(observed(&e).is_some());
-        ended += usize::from(matches!(e, HostEvent::Session { event: SessionEvent::TurnEnded { .. }, .. }));
+    // Only the first event reached it; the rest wait in its own queue. Its report of the first can
+    // come after the turns (a busy machine starts the plugin late), so wait for it, then for
+    // anything more.
+    let count = |(told, ended): (usize, usize), e: &HostEvent| {
+        (told + usize::from(observed(e).is_some()), ended + usize::from(matches!(e, HostEvent::Session { event: SessionEvent::TurnEnded { .. }, .. })))
+    };
+    let mut seen = (0, 0);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while (seen.0 < 1 || seen.1 < 3)
+        && let Ok(Some(e)) = tokio::time::timeout_at(deadline, events.recv()).await
+    {
+        seen = count(seen, &e);
     }
-    assert_eq!((told, ended), (1, 3));
+    while let Ok(Some(e)) = tokio::time::timeout(Duration::from_millis(500), events.recv()).await {
+        seen = count(seen, &e);
+    }
+    assert_eq!(seen, (1, 3));
 }
 
 #[tokio::test(flavor = "multi_thread")]
